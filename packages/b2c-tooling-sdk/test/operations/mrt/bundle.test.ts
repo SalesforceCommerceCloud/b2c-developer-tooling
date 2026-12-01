@@ -483,7 +483,7 @@ describe('operations/mrt/bundle', () => {
 
       expect(bundle.matchMode).to.equal('ignore_missing');
       expect(bundle.config.ssrParameters).to.deep.equal({
-        SSRFunctionNodeVersion: '24.x',
+        SSRFunctionNodeVersion: '26.x',
         EnvBasePath: '/mobify',
       });
     });
@@ -842,9 +842,9 @@ describe('operations/mrt/bundle', () => {
   });
 
   describe('DEFAULT_SSR_PARAMETERS', () => {
-    it('should have SSRFunctionNodeVersion set to 24.x', () => {
+    it('should have SSRFunctionNodeVersion set to 26.x', () => {
       expect(DEFAULT_SSR_PARAMETERS).to.have.property('SSRFunctionNodeVersion');
-      expect(DEFAULT_SSR_PARAMETERS.SSRFunctionNodeVersion).to.equal('24.x');
+      expect(DEFAULT_SSR_PARAMETERS.SSRFunctionNodeVersion).to.equal('26.x');
     });
   });
 });

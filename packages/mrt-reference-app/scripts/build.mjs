@@ -118,7 +118,7 @@ async function build() {
   const commonOptions = {
     bundle: true,
     platform: 'node',
-    target: 'node22',
+    target: 'node26',
     format,
     minify: true,
     sourcemap: enableSourceMaps ? 'linked' : false,
@@ -195,7 +195,7 @@ async function build() {
       '**/*.ttf',
       '**/*.eot',
     ],
-    ssrParameters: {SSRFunctionNodeVersion: '24.x'},
+    ssrParameters: {SSRFunctionNodeVersion: '26.x'},
   });
 
   console.log(`Total build size: ${formatSize(await dirSize(buildDir))}`);

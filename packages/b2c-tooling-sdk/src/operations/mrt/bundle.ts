@@ -40,7 +40,7 @@ export const DEFAULT_SSR_PARAMETERS: Record<string, unknown> = {
    * Node.js version for the SSR function runtime.
    * @see https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/upgrading-node-version.html
    */
-  SSRFunctionNodeVersion: '24.x',
+  SSRFunctionNodeVersion: '26.x',
 };
 
 /**
