@@ -190,7 +190,7 @@ function buildWarnings(
   if (semanticRequests === 'rejected' && firstError) {
     warnings.push(
       agenticCommerceSearch === 'not-serving'
-        ? `The API rejected searchMode=semantic (${describeFailure(firstError)}). Agentic Commerce Search is probably not turned on for this site. Turn it on in Business Manager under ${SEARCH_PREFERENCES_PATH} > Enable Agentic Commerce Search; provisioning takes about two to three days.`
+        ? `The API rejected searchMode=semantic (${describeFailure(firstError)}). Agentic Commerce Search is probably not turned on for this site. Turn it on in Business Manager under ${SEARCH_PREFERENCES_PATH} > Enable Agentic Commerce Search; provisioning has to finish before semantic search is served.`
         : `The API rejected searchMode=semantic (${describeFailure(firstError)}), but requests without searchMode failed too, so the cause may be the site ID, locale or currency rather than Agentic Commerce Search.`,
     );
   }
@@ -206,7 +206,7 @@ function buildWarnings(
       .filter((probe) => probe.effectiveSearchMode === 'lexical' && isMultiWord(probe.query))
       .map((probe) => `"${probe.query}"`);
     warnings.push(
-      `Semantic requests for multi-word queries fell back to lexical search (${fellBack.join(', ')}). Agentic Commerce Search is off for the site, or its semantic index is not ready yet; provisioning takes about two to three days after it is turned on.`,
+      `Semantic requests for multi-word queries fell back to lexical search (${fellBack.join(', ')}). Agentic Commerce Search is off for the site, or its semantic index is not ready yet after it was turned on.`,
     );
   }
 
@@ -325,8 +325,7 @@ async function probeSearchMode(
  * {@link SearchModeStatus.warnings} says why a result is not conclusive: only
  * single-word queries, an engine the API did not report, a rejected `semantic`
  * request (with the API's message), failed requests, multi-word queries that
- * fell back (the feature is off, or its semantic index is not ready, which takes
- * about two to three days after it is turned on), multi-word queries that fell back
+ * fell back (the feature is off, or its semantic index is not ready after it was turned on), multi-word queries that fell back
  * while others were served by semantic search, and semantic requests that are
  * served while requests without a `searchMode` are still served by lexical search.
  *

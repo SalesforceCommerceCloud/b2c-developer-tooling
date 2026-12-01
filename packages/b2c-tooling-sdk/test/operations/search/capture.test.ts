@@ -210,6 +210,74 @@ describe('operations/search capture', () => {
     }
   });
 
+  it('browses categories with the cgid refinement and no search phrase', async () => {
+    const requests: URL[] = [];
+    server.use(
+      http.get(SEARCH_URL, ({request}) => {
+        const url = new URL(request.url);
+        requests.push(url);
+        return HttpResponse.json(searchResult('', ['p1', 'p2'], {selectedRefinements: {cgid: 'womens'}}));
+      }),
+    );
+
+    const capture = await captureProductSearch(client, {
+      organizationId: ORG_ID,
+      siteId: 'RefArch',
+      categories: ['womens', ' mens ', 'womens'],
+      sort: 'price-low-to-high',
+      refine: ['c_color=red'],
+    });
+
+    expect(requests).to.have.length(2);
+    expect(requests.map((url) => url.searchParams.get('q'))).to.deep.equal([null, null]);
+    expect(requests.map((url) => url.searchParams.getAll('refine'))).to.deep.equal([
+      ['cgid=womens', 'c_color=red'],
+      ['cgid=mens', 'c_color=red'],
+    ]);
+    expect(requests[0].searchParams.get('sort')).to.equal('price-low-to-high');
+    expect(capture.request).to.deep.include({browse: true, sort: 'price-low-to-high', refine: ['c_color=red']});
+    expect(capture.results.map((entry) => entry.query)).to.deep.equal(['womens', 'mens']);
+    expect(capture.results[0].hits.map((hit) => hit.productId)).to.deep.equal(['p1', 'p2']);
+  });
+
+  it('leaves browse out of a keyword search capture', async () => {
+    server.use(http.get(SEARCH_URL, () => HttpResponse.json(searchResult('shirt', ['p1']))));
+
+    const capture = await captureProductSearch(client, {organizationId: ORG_ID, siteId: 'RefArch', queries: ['shirt']});
+
+    expect(capture.request).to.not.have.property('browse');
+  });
+
+  it('rejects mixed or empty targets and browse refinements without calling the API', async () => {
+    const eight = Array.from({length: 8}, (_, index) => `c_attribute${index}=x`);
+    expect(() => checkRefinements(eight, {browse: true})).to.not.throw();
+    expect(() => checkRefinements([...eight, 'c_more=x'], {browse: true})).to.throw(
+      'At most 8 refinements are allowed when browsing categories, because the category takes one (got 9)',
+    );
+    expect(() => checkRefinements(['cgid=womens'])).to.not.throw();
+
+    const cases: Array<[Partial<Parameters<typeof captureProductSearch>[1]>, string]> = [
+      [
+        {queries: ['shirt'], categories: ['womens']},
+        'Give queries or categories, not both: capture keyword search and category browse separately',
+      ],
+      [{categories: [' ']}, 'At least one query or category is required'],
+      [{}, 'At least one query or category is required'],
+      [
+        {categories: ['womens'], refine: ['cgid=mens']},
+        'Refinement "cgid=mens" cannot be used when browsing categories: the capture sets cgid for each category',
+      ],
+    ];
+    for (const [overrides, message] of cases) {
+      try {
+        await captureProductSearch(client, {organizationId: ORG_ID, siteId: 'RefArch', ...overrides});
+        expect.fail('Should have thrown');
+      } catch (error) {
+        expect((error as Error).message, JSON.stringify(overrides)).to.include(message);
+      }
+    }
+  });
+
   it('records a failed query and keeps going', async () => {
     server.use(
       http.get(SEARCH_URL, ({request}) => {

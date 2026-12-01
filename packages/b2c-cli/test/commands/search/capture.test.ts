@@ -225,6 +225,84 @@ describe('search capture', () => {
     await expectError(() => command.run(), 'at least one query');
   });
 
+  it('browses categories from flags and a file, with the cgid refinement first', async () => {
+    const requests: URL[] = [];
+    server.use(
+      http.get(SEARCH_URL, ({request}) => {
+        const url = new URL(request.url);
+        requests.push(url);
+        return HttpResponse.json(searchResult(url.searchParams.getAll('refine')[0]));
+      }),
+    );
+    const file = path.join(tmp, 'categories.txt');
+    fs.writeFileSync(file, '# top level\nmens\nwomens\n');
+    const stdout = sinon.stub(ux, 'stdout');
+
+    const command: any = await createTestCommand(SearchCapture, hooks.getConfig(), {
+      ...BASE_FLAGS,
+      category: ['womens'],
+      'categories-file': file,
+      sort: 'price-low-to-high',
+      refine: ['brand=Acme'],
+    });
+    const logged: string[] = [];
+    command.log = (message: string) => logged.push(message);
+    stubJsonEnabled(command, false);
+
+    const capture = await command.run();
+
+    expect(requests.map((url) => url.searchParams.get('q'))).to.deep.equal([null, null]);
+    expect(requests.map((url) => url.searchParams.getAll('refine'))).to.deep.equal([
+      ['cgid=womens', 'brand=Acme'],
+      ['cgid=mens', 'brand=Acme'],
+    ]);
+    expect(capture.request).to.deep.include({browse: true, sort: 'price-low-to-high', refine: ['brand=Acme']});
+    expect(capture.results.map((entry: {query: string}) => entry.query)).to.deep.equal(['womens', 'mens']);
+    expect(logged.some((message) => /^Browsing 2 category page\(s\) on site RefArch \(/.test(message))).to.equal(true);
+    const printed = stdout.args.map((args) => String(args[0])).join('\n');
+    expect(printed).to.include('Category');
+  });
+
+  it('keeps category and query flags apart', async () => {
+    expect(SearchCapture.flags.category.exclusive).to.deep.equal(['query', 'queries-file']);
+    expect(SearchCapture.flags['categories-file'].exclusive).to.deep.equal(['query', 'queries-file']);
+  });
+
+  it('requires at least one category when browsing', async () => {
+    const file = path.join(tmp, 'categories.txt');
+    fs.writeFileSync(file, '# none yet\n');
+    const command: any = await createTestCommand(SearchCapture, hooks.getConfig(), {
+      ...BASE_FLAGS,
+      'categories-file': file,
+    });
+
+    await expectError(() => command.run(), 'Provide at least one category with --category or --categories-file');
+
+    const missing: any = await createTestCommand(SearchCapture, hooks.getConfig(), {
+      ...BASE_FLAGS,
+      'categories-file': path.join(tmp, 'missing.txt'),
+    });
+    await expectError(() => missing.run(), 'Could not read categories file');
+  });
+
+  it('rejects a cgid refinement when browsing before fetching a token', async () => {
+    let tokenRequests = 0;
+    server.use(
+      http.post(TOKEN_URL, () => {
+        tokenRequests++;
+        return HttpResponse.json({}, {status: 500});
+      }),
+    );
+    const command: any = await createTestCommand(SearchCapture, hooks.getConfig(), {
+      ...BASE_FLAGS,
+      category: ['womens'],
+      refine: ['cgid=mens'],
+    });
+
+    await expectError(() => command.run(), 'cannot be used when browsing categories');
+    expect(tokenRequests).to.equal(0);
+  });
+
   it('requires a SLAS client ID', async () => {
     const command: any = await createTestCommand(SearchCapture, hooks.getConfig(), {
       ...BASE_FLAGS,

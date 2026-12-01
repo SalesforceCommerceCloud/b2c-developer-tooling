@@ -11,11 +11,11 @@ export type {SearchMode};
 export const SEARCH_CAPTURE_SCHEMA_VERSION = 1;
 
 /** Where a capture's results come from. */
-export type SearchCaptureSource = 'scapi' | 'storefront';
+export type SearchCaptureSource = 'scapi';
 
 /** The request settings shared by every query in a Shopper Search (SCAPI) capture. */
 export interface ScapiSearchCaptureRequest {
-  /** `scapi`. Captures that predate storefront support omit it. */
+  /** `scapi`. Older captures omit it. */
   source?: 'scapi';
   /** SCAPI short code the capture was taken from (informational). */
   shortCode?: string;
@@ -35,29 +35,15 @@ export interface ScapiSearchCaptureRequest {
   sort?: string;
   /** Refinements sent with each request, as `attribute=value`. Omitted when there were none. */
   refine?: string[];
-}
-
-/** The request settings shared by every query in a storefront search page capture. */
-export interface StorefrontSearchCaptureRequest {
-  source: 'storefront';
-  /** Storefront hostname. */
-  host: string;
-  /** Site ID. */
-  siteId: string;
-  /** Locale segment of the default search page path. Omitted when a custom path was requested. */
-  locale?: string;
-  /** Path of the search page that was requested. */
-  path: string;
-  /** Page size requested with the `sz` parameter. */
-  limit: number;
-  /** Extra query parameters sent with every request. */
-  params?: Record<string, string>;
-  /** True when a unique parameter was added so the page cache could not answer. */
-  bypassPageCache?: boolean;
+  /**
+   * True for a category browse capture: each entry's `query` is a category ID, sent as the
+   * `cgid` refinement without a search phrase. Omitted for keyword search captures.
+   */
+  browse?: true;
 }
 
 /** The request settings shared by every query in a capture. */
-export type SearchCaptureRequest = ScapiSearchCaptureRequest | StorefrontSearchCaptureRequest;
+export type SearchCaptureRequest = ScapiSearchCaptureRequest;
 
 /** One product hit, reduced to the fields used for comparison. */
 export interface CapturedHit {
@@ -84,8 +70,9 @@ export interface CapturedRefinement {
   values: CapturedRefinementValue[];
 }
 
-/** The captured result of one query. */
+/** The captured result of one query, or of one category in a browse capture. */
 export interface SearchCaptureEntry {
+  /** The search phrase, or the category ID in a browse capture (see `request.browse`). */
   query: string;
   /** HTTP status of the search request, or 0 when the request did not complete. */
   status: number;
@@ -113,12 +100,6 @@ export interface SearchCaptureEntry {
   selectedSortingOption?: string;
   /** Phrases suggested for the query (for example spelling corrections). */
   suggestedPhrases?: string[];
-  /** Storefront captures: URL of the page requested. */
-  url?: string;
-  /** Storefront captures: URL of the page finally served, when the request was redirected. */
-  redirectedTo?: string;
-  /** Storefront captures: parts of the page that could not be read, for tuning the page profile. */
-  parseWarnings?: string[];
 }
 
 /** A set of product search results captured from one site at one point in time. */
@@ -266,8 +247,6 @@ export interface SearchDiffSide {
   modeFallback?: boolean;
   /** Order of the hit prices. Omitted when fewer than two hits have a price. */
   priceOrder?: PriceOrder;
-  /** Storefront captures: URL of the page finally served, when the search was redirected. */
-  redirectedTo?: string;
 }
 
 /** The comparison of one query. */
@@ -338,6 +317,8 @@ export interface SearchDiffSummary {
   meanOverlapAtK: Record<string, number>;
   /** Compared queries whose top hit is the same on both sides. */
   top1Agreements: number;
+  /** Compared queries where neither side returned a hit. They have no top hit and no overlap. */
+  bothEmpty: number;
   /** Compared queries where a refinement, or the values of a refinement, differ. Hit counts are counted separately. */
   refinementDifferences: number;
   /** Compared queries where a refinement value both sides returned has a different hit count on each side. */

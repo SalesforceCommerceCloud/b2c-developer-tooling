@@ -14,7 +14,6 @@ import {
   type ScapiSearchCaptureRequest,
   type SearchCapture,
   type SearchCaptureEntry,
-  type StorefrontSearchCaptureRequest,
 } from '@salesforce/b2c-tooling-sdk/operations/search';
 
 function entry(query: string, ids: string[], overrides: Partial<SearchCaptureEntry> = {}): SearchCaptureEntry {
@@ -39,28 +38,6 @@ function capture(
     label,
     capturedAt: '2026-01-01T00:00:00.000Z',
     request: {organizationId: 'f_ecom_abcd_123', siteId: 'RefArch', limit: 25, ...request},
-    results,
-  };
-}
-
-function storefrontCapture(
-  label: string,
-  results: SearchCaptureEntry[],
-  request: Partial<StorefrontSearchCaptureRequest> = {},
-): SearchCapture {
-  return {
-    schemaVersion: SEARCH_CAPTURE_SCHEMA_VERSION,
-    label,
-    capturedAt: '2026-01-01T00:00:00.000Z',
-    request: {
-      host: 'www.example.com',
-      siteId: 'RefArch',
-      locale: 'default',
-      path: '/on/demandware.store/Sites-RefArch-Site/default/Search-Show',
-      limit: 25,
-      ...request,
-      source: 'storefront',
-    },
     results,
   };
 }
@@ -244,6 +221,7 @@ describe('operations/search diff', () => {
       expect(diff.summary.queries).to.equal(3);
       expect(diff.summary.compared).to.equal(3);
       expect(diff.summary.top1Agreements).to.equal(2);
+      expect(diff.summary.bothEmpty).to.equal(0);
       // shirt: @1 = 1, @2 = 0.5; dress: @1 = 1, @2 = 1; zzzz: no comparable depth
       expect(diff.summary.meanOverlapAtK).to.deep.equal({'1': 1, '2': 0.75});
       expect(diff.summary.baseline).to.include({
@@ -294,6 +272,17 @@ describe('operations/search diff', () => {
       expect(diff.summary.candidate.failed).to.equal(1);
     });
 
+    it('counts queries empty on both sides apart from the top-hit agreements', () => {
+      const baseline = capture('before', [entry('shirt', ['a']), entry('zzzz', []), entry('dress', ['b'])]);
+      const candidate = capture('after', [entry('shirt', ['a']), entry('zzzz', []), entry('dress', [])]);
+
+      const diff = diffSearchCaptures(baseline, candidate, {kValues: [1]});
+
+      expect(diff.summary).to.include({compared: 3, top1Agreements: 1, bothEmpty: 1});
+      // Only shirt has a comparable depth.
+      expect(diff.summary.meanOverlapAtK).to.deep.equal({'1': 1});
+    });
+
     it('lists unmatched queries and request differences', () => {
       const baseline = capture('before', [entry('shirt', ['a']), entry('hat', ['h'])], {limit: 25});
       const candidate = capture('after', [entry('shirt', ['a']), entry('scarf', ['s'])], {limit: 10, locale: 'fr-FR'});
@@ -307,45 +296,6 @@ describe('operations/search diff', () => {
       expect(diff.warnings[1]).to.include('locale');
     });
 
-    it('compares a storefront capture with a Shopper Search capture', () => {
-      const storefront = storefrontCapture('storefront', [
-        entry('shirt', ['a', 'b'], {
-          refinements: [
-            {attributeId: 'color', label: 'Color', values: [{value: 'Blue'}, {value: 'Red'}]},
-            {attributeId: 'price', label: 'Price', values: [{value: '(0..20)'}]},
-          ],
-          redirectedTo: 'https://www.example.com/shirts/',
-        }),
-      ]);
-      const api = capture(
-        'semantic',
-        [
-          entry('shirt', ['a', 'b'], {
-            effectiveSearchMode: 'lexical',
-            refinements: [
-              {attributeId: 'c_color', label: 'Color', values: [{value: 'Blue'}, {value: 'Red'}]},
-              {attributeId: 'price', label: 'Price', values: [{value: '(0.00..20.00)'}]},
-              {attributeId: 'c_size', label: 'Size', values: []},
-            ],
-          }),
-        ],
-        {searchMode: 'semantic', limit: 10},
-      );
-
-      const diff = diffSearchCaptures(storefront, api);
-      const [shirt] = diff.queries;
-
-      expect(shirt.refinements).to.deep.equal({baselineOnly: [], candidateOnly: [], changed: []});
-      expect(shirt.results?.overlap.atK['1']).to.equal(1);
-      expect(shirt.baseline.redirectedTo).to.equal('https://www.example.com/shirts/');
-      expect(shirt.baseline.modeFallback).to.equal(undefined);
-      expect(shirt.candidate.modeFallback).to.equal(true);
-      expect(diff.summary.refinementDifferences).to.equal(0);
-      expect(diff.warnings).to.have.length(2);
-      expect(diff.warnings[0]).to.include('different sources (baseline storefront, candidate scapi)');
-      expect(diff.warnings[1]).to.equal('Captures differ in limit: baseline 25, candidate 10');
-    });
-
     it('keeps refinement IDs as they are when both captures come from the same source', () => {
       const baseline = capture('before', [
         entry('shirt', ['a'], {refinements: [{attributeId: 'c_color', values: [{value: 'Blue'}]}]}),
@@ -357,22 +307,6 @@ describe('operations/search diff', () => {
       const [shirt] = diffSearchCaptures(baseline, candidate).queries;
 
       expect(shirt.refinements).to.deep.equal({baselineOnly: ['c_color'], candidateOnly: ['color'], changed: []});
-    });
-
-    it('lists how two storefront captures were requested differently', () => {
-      const baseline = storefrontCapture('before', [entry('shirt', ['a'])], {params: {srule: 'top-sellers'}});
-      const candidate = storefrontCapture('after', [entry('shirt', ['a'])], {
-        host: 'staging.example.com',
-        bypassPageCache: true,
-      });
-
-      const diff = diffSearchCaptures(baseline, candidate);
-
-      expect(diff.warnings).to.deep.equal([
-        'Captures differ in host: baseline www.example.com, candidate staging.example.com',
-        'Captures differ in params: baseline {"srule":"top-sellers"}, candidate (not set)',
-        'Captures differ in bypassPageCache: baseline (not set), candidate true',
-      ]);
     });
 
     it('compares the sorting options, the applied sort and the order of the hit prices', () => {
@@ -490,6 +424,21 @@ describe('operations/search diff', () => {
         'Captures differ in sort: baseline (not set), candidate top-sellers',
         'Captures differ in refine: baseline ["brand=Acme","price=(0..50)"], candidate ["brand=Acme"]',
       ]);
+    });
+
+    it('warns when a category browse is compared with a keyword search', () => {
+      const browse = capture('browse', [entry('womens', ['a'])], {browse: true});
+      const search = capture('search', [entry('womens', ['a'])]);
+
+      expect(diffSearchCaptures(browse, search).warnings).to.deep.equal([
+        'The baseline is a category browse and the candidate is a keyword search: browse entries are category IDs, so they only match queries that happen to be spelled the same',
+      ]);
+      expect(diffSearchCaptures(search, browse).warnings[0]).to.include(
+        'The baseline is a keyword search and the candidate is a category browse',
+      );
+      expect(
+        diffSearchCaptures(browse, capture('browse-2', [entry('womens', ['a'])], {browse: true})).warnings,
+      ).to.deep.equal([]);
     });
 
     it('rejects input that is not a capture', () => {

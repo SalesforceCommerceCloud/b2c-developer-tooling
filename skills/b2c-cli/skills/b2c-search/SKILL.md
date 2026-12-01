@@ -1,13 +1,13 @@
 ---
 name: b2c-search
-description: Test Agentic Commerce Search (semantic search) against native (lexical) search on a B2C Commerce site with the b2c CLI and the Shopper Search API. Check that Agentic Commerce Search is serving, capture results for a query list with each engine, add price sorts and facet refinements, and compare the captures query by query. Use this skill whenever the user wants to check whether Agentic Commerce Search is on or serving, smoke test or compare lexical (native) and semantic search, measure result overlap or rank changes, compare facets, facet hit counts, or sorting options between engines, check that a sort or a refinement is applied, find queries that return identical or empty results, or compare search results before and after a search setting changes, even if they just say "compare search results" or "did search change after the switch". For the storefront search page itself, including a baseline taken before Agentic Commerce Search is turned on, use b2c-search-storefront.
+description: Test Agentic Commerce Search (semantic search) against native (lexical) search on a B2C Commerce site with the b2c CLI and the Shopper Search API. Check that Agentic Commerce Search is serving, capture results for a query list with each engine, add price sorts and facet refinements on search results and category pages, and compare the captures per query. Use this skill whenever the user wants to check whether Agentic Commerce Search is on or serving, smoke test or compare lexical (native) and semantic search, measure result overlap or rank changes, compare facets, facet hit counts, or sorting options between engines, check that a sort or a refinement is applied, find queries that return identical or empty results, or compare search results before and after a search setting changes, even if they just say "compare search results" or "did search change after the switch".
 ---
 
 # B2C Search Skill
 
-Test Agentic Commerce Search (ACS, the semantic engine) against native (lexical) search through the Shopper Search API. `b2c search status` checks whether ACS is serving a site, `b2c search capture` runs a query list through `productSearch` and saves the ranked results with their prices, refinements, and sorting options, `b2c search diff` compares two captures query by query, and `b2c search analyze` compares up to four captures (storefront and API, native and semantic) and lists findings with likely causes. `diff` and `analyze` report differences only and have no pass or fail verdict, so summarize what changed and let the user decide what is acceptable.
+Test Agentic Commerce Search (ACS, the semantic engine) against native (lexical) search through the Shopper Search API. `b2c search status` checks whether ACS is serving a site, `b2c search capture` runs a query list through `productSearch` and saves the ranked results with their prices, refinements, and sorting options, `b2c search diff` compares two captures query by query, and `b2c search analyze` compares a native and a semantic capture and lists findings with likely causes. `diff` and `analyze` report differences only and have no pass or fail verdict, so summarize what changed and let the user decide what is acceptable.
 
-To capture the storefront search page, or to measure what shoppers see before and after ACS is turned on, use `b2c-cli:b2c-search-storefront` with this skill.
+This skill covers the API only. A check of the storefront page itself will come later as a Playwright-based skill.
 
 > **Tip:** If `b2c` is not installed globally, use `npx @salesforce/b2c-cli` instead (e.g., `npx @salesforce/b2c-cli search status --query "red dress"`).
 
@@ -25,6 +25,17 @@ The SLAS client needs the `sfcc.shopper-product-search` scope and the site in it
 
 ## Procedure
 
+### 0. Collect the inputs
+
+Before any command, run `b2c setup inspect` and list what is already resolved. **Ask the user for every value that is missing, and wait for the answers.** Do not guess or reuse values from another project:
+
+- Tenant ID, short code, and site ID.
+- The SLAS client ID, and whether the client is public or private. For a private client, tell the user to set `SFCC_SLAS_CLIENT_SECRET` in their shell; never ask them to paste the secret into the chat or write it to a file.
+- The locale and currency to test, if they differ from the site defaults.
+- Whether Business Manager shows Merchant Tools > Agentic Commerce Search for the site.
+
+Repeat the values back as a short summary and get a yes before step 1. If the user has no SLAS client, use `b2c-cli:b2c-slas` to find or create one first.
+
 ### 1. Check that Agentic Commerce Search is serving
 
 Run `status` with two or three multi-word queries that match products in the catalog (1 to 5 are allowed, and each sends three requests). Single-word queries can be served by native search even when ACS is on, so they cannot show whether ACS serves the site.
@@ -41,13 +52,12 @@ The table lists each request and the engine that served it (`Served by`). Below 
 | `not-serving` | The API rejected `searchMode=semantic`, or multi-word semantic requests fell back to native search: ACS is off, provisioning, or not ready | **Stop and ask the user** (below)                       |
 | `unknown`     | The requests do not settle it: only single-word queries fell back, the API did not report the engine, or requests failed                   | **Ask the user to confirm in Business Manager** (below) |
 
-`serving` says ACS answers when asked. If `Site default engine` is `lexical` or `mixed`, requests that do not pin a search mode still get native search for some or all queries, which is what the storefront sends. The captures below pin `--search-mode`, so they still compare the two engines; tell the user.
+`serving` says ACS answers when asked. If `Site default engine` is `lexical` or `mixed`, requests that do not pin a search mode still get native search for some or all queries, which is what shoppers get. The captures below pin `--search-mode`, so they still compare the two engines; tell the user.
 
 **`not-serving`: stop here.** A semantic capture now would compare native search with itself. Do not change Business Manager yourself. Tell the user:
 
-- ACS is not serving this site. To turn it on, open Business Manager, go to Merchant Tools > Agentic Commerce Search, choose the site in the Site dropdown, then Search Dashboard > Go to Search Preferences > Enable Agentic Commerce Search. Some releases put Search Preferences under Merchant Tools > Search > Search Preferences. Provisioning takes about two to three days, and `status` keeps reporting `not-serving` until it completes.
+- ACS is not serving this site. To turn it on, open Business Manager, go to Merchant Tools > Agentic Commerce Search, choose the site in the Site dropdown, then Search Dashboard > Go to Search Preferences > Enable Agentic Commerce Search. Some releases put Search Preferences under Merchant Tools > Search > Search Preferences. Provisioning has to finish first, and `status` keeps reporting `not-serving` until it completes.
 - If Business Manager has no Merchant Tools > Agentic Commerce Search menu, the feature is not available on that instance yet. Stop, and tell the user to ask their Salesforce account team to make it available. Do not call this a permissions problem. Only when the menu is there but the Enable toggle is read-only does their Business Manager role need write access to the Agentic Commerce Search module.
-- If they also want to compare what shoppers see on the storefront, take the storefront baseline first with `b2c-cli:b2c-search-storefront`. Once ACS is on, the storefront page can no longer show native results. Native results from this API stay available, because `--search-mode lexical` pins the engine.
 
 Wait for the user to say ACS is on, then run `status` again. Continue only when it reports `serving`.
 
@@ -66,6 +76,8 @@ Ask the user for the queries that matter to them (top searches, zero-result sear
 
 Fifteen to thirty queries show patterns. Write them to `queries.txt`, one per line (`#` starts a comment), and use that same file for every capture.
 
+Shoppers also reach products by browsing category pages, which use the same sorting options without a search phrase. **Ask the user** for two or three category IDs shoppers browse, as in the `cgid` of a category page URL. Prefer categories that list products over top-level landing categories, whose pages can show content instead of a product grid. Write them to `categories.txt`, one per line, and use that file for every browse capture.
+
 ### 3. Capture the baselines
 
 ```bash
@@ -73,7 +85,14 @@ b2c search capture --queries-file queries.txt --search-mode lexical --output sca
 b2c search capture --queries-file queries.txt --search-mode semantic --output scapi-semantic.json
 ```
 
-Check the `Served by` column of the semantic capture before going on. Requests served by `lexical` are fallbacks, so return to step 1.
+Then capture the category baselines. `--categories-file` sends each category ID as the `cgid` refinement without a search phrase, and the capture records `browse: true`:
+
+```bash
+b2c search capture --categories-file categories.txt --search-mode lexical --output scapi-lexical-browse.json
+b2c search capture --categories-file categories.txt --search-mode semantic --output scapi-semantic-browse.json
+```
+
+Check the `Served by` column of the semantic captures before going on. Search requests served by `lexical` are fallbacks, so return to step 1. For browse requests, report the engine that served them as it is: which engine serves a request without a search phrase depends on the platform, so do not stop the run over it. A category with 0 results usually has a wrong ID or no searchable products; ask the user for another.
 
 ### 4. Sorting
 
@@ -86,18 +105,44 @@ jq -r '(reduce .results[] as $r ({}; . + ($r.sortingOptionLabels // {}))) as $l 
 
 Explain to the user which options each engine offers, which only one engine offers, and which shoppers would lose.
 
-**If the semantic list has no price sort** although the queries returned results, the ACS sort options are probably not set up to show one. Do not report that as a difference between the engines. **Stop and ask the user** to configure the ACS sort options in Business Manager (Merchant Tools, after provisioning completes; `b2c docs read help-merchant/b2c_acs_configure_sort_options`), wait for the answer, then recapture `scapi-semantic.json` and list the options again before the price-sort round. If an ID does not say whether it sorts by price, capture a few queries with `--sort <id>` and read the **Price order** column, or ask the user, before you conclude there is no price sort. If the native list has no price sort, report that and ask whether to skip the native price captures.
-
-By default capture the two price sorts, each engine with its own option ID. The IDs below are examples; use the IDs from the lists above:
+Price sorts are tested by default, for both engines, on keyword search and on category browse. A sort can work on search results and not on category pages, or the other way around, so test both. Never type a sort ID from memory: the two engines name them differently (native rules such as `PriceLowtoHigh`, ACS options such as `price-asc`), and an ID the engine does not offer may silently fall back to its default order. Find each engine's ID in the capture it returned, matching the ID and its label on "price" with "low to high" or "asc" for ascending, and "high to low" or "desc" for descending:
 
 ```bash
-b2c search capture --queries-file queries.txt --search-mode lexical --sort price-low-to-high --output scapi-lexical-price-asc.json
-b2c search capture --queries-file queries.txt --search-mode semantic --sort price-low-to-high --output scapi-semantic-price-asc.json
-b2c search capture --queries-file queries.txt --search-mode lexical --sort price-high-to-low --output scapi-lexical-price-desc.json
-b2c search capture --queries-file queries.txt --search-mode semantic --sort price-high-to-low --output scapi-semantic-price-desc.json
+price_sort() { # $1 capture file, $2 asc|desc; prints the first matching sorting option ID
+  jq -r --arg d "$2" '(reduce .results[] as $r ({}; . + ($r.sortingOptionLabels // {}))) as $l
+    | [.results[].sortingOptions // [] | .[]] | unique[]
+    | select((. + " " + ($l[.] // "")) | ascii_downcase | (test("price") and test(if $d == "asc" then "low.?to.?high|asc" else "high.?to.?low|desc" end)))' "$1" | head -1
+}
+for f in scapi-lexical scapi-semantic scapi-lexical-browse scapi-semantic-browse; do
+  echo "$f asc=[$(price_sort $f.json asc)] desc=[$(price_sort $f.json desc)]"
+done
 ```
 
-**Ask the user** whether to add any other option found, for example top sellers or newest, and wait for the answer.
+Check the four results before capturing anything:
+
+- **A semantic search ID is empty** (`scapi-semantic.json`, with queries that returned results): the ACS sort options are probably not set up to show a price sort. Do not report that as a difference between the engines, and do not capture the semantic price sorts yet. **Stop and ask the user** to configure the ACS sort options in Business Manager (Merchant Tools, after provisioning completes; `b2c docs read help-merchant/b2c_acs_configure_sort_options`) so that Price: Low to High and Price: High to Low are shown. Wait for the answer, then recapture `scapi-semantic.json`, run the check again, and continue only when both IDs are found. If an ID does not say whether it sorts by price, capture a few queries with `--sort <id>` and read the **Price order** column, or ask the user, before you conclude there is no price sort.
+- **A native ID is empty** (`scapi-lexical.json`): report that the native search has no price sort and ask whether to skip the native price captures.
+- **For browse**, use the IDs found in `scapi-lexical-browse.json` and `scapi-semantic-browse.json`. When browse requests are served by `lexical`, the semantic browse capture offers the native IDs, so the semantic browse ID is the native one and an ACS ID such as `price-asc` is not a sort that engine knows. Report which engine served the browse requests rather than asking for ACS setup. Native sort rules can also keep merchandised products first on category pages and sort only the rest, so read the **Price order** column together with the hit prices.
+
+Then capture the price sorts with the IDs found, each engine with its own:
+
+```bash
+LEX_ASC=$(price_sort scapi-lexical.json asc);          LEX_DESC=$(price_sort scapi-lexical.json desc)
+SEM_ASC=$(price_sort scapi-semantic.json asc);         SEM_DESC=$(price_sort scapi-semantic.json desc)
+LEXB_ASC=$(price_sort scapi-lexical-browse.json asc);  LEXB_DESC=$(price_sort scapi-lexical-browse.json desc)
+SEMB_ASC=$(price_sort scapi-semantic-browse.json asc); SEMB_DESC=$(price_sort scapi-semantic-browse.json desc)
+
+b2c search capture --queries-file queries.txt --search-mode lexical --sort "$LEX_ASC" --output scapi-lexical-price-asc.json
+b2c search capture --queries-file queries.txt --search-mode semantic --sort "$SEM_ASC" --output scapi-semantic-price-asc.json
+b2c search capture --queries-file queries.txt --search-mode lexical --sort "$LEX_DESC" --output scapi-lexical-price-desc.json
+b2c search capture --queries-file queries.txt --search-mode semantic --sort "$SEM_DESC" --output scapi-semantic-price-desc.json
+b2c search capture --categories-file categories.txt --search-mode lexical --sort "$LEXB_ASC" --output scapi-lexical-browse-price-asc.json
+b2c search capture --categories-file categories.txt --search-mode semantic --sort "$SEMB_ASC" --output scapi-semantic-browse-price-asc.json
+b2c search capture --categories-file categories.txt --search-mode lexical --sort "$LEXB_DESC" --output scapi-lexical-browse-price-desc.json
+b2c search capture --categories-file categories.txt --search-mode semantic --sort "$SEMB_DESC" --output scapi-semantic-browse-price-desc.json
+```
+
+**Ask the user** whether to add any other option found, for example top sellers or newest, and wait for the answer. Capture an added option for both the queries and the categories.
 
 ### 5. Facets
 
@@ -128,18 +173,20 @@ b2c search capture --queries-file queries.txt --search-mode lexical --refine c_r
 b2c search capture --queries-file queries.txt --search-mode semantic --refine c_refinementColor=Red --output scapi-semantic-color-red.json
 ```
 
-Name every file `scapi-<engine>[-<variant>].json`. The storefront skill uses `storefront-<engine>[-<variant>].json`, so the captures line up for `analyze`.
+Name every file `scapi-<engine>[-browse][-<variant>].json`.
 
 ### 7. Compare
 
 ```bash
 b2c search diff scapi-lexical.json scapi-semantic.json --k 1,5,10
 b2c search diff scapi-lexical-price-asc.json scapi-semantic-price-asc.json
+b2c search diff scapi-lexical-browse-price-asc.json scapi-semantic-browse-price-asc.json
 b2c search diff scapi-lexical.json scapi-semantic.json --json > diff.json
 b2c search analyze --scapi-lexical scapi-lexical.json --scapi-semantic scapi-semantic.json --output analysis.json
+b2c search analyze --scapi-lexical scapi-lexical-browse-price-asc.json --scapi-semantic scapi-semantic-browse-price-asc.json --output analysis-browse-price-asc.json
 ```
 
-Run `diff` for each pair and read the results as described below. `analyze` adds findings with likely causes; to include storefront captures too, see `b2c-cli:b2c-search-storefront`. Summarize per variant what changed and what the user should look at. Do not declare a pass or fail.
+Run `diff` for each pair and read the results as described below. Compare browse captures only with browse captures: `diff` warns when one side is a browse and the other a keyword search, and `analyze` rejects the mix. Report the sort results for search and for categories separately, for example "price low to high is applied on search results but unordered on 2 of 3 categories". `analyze` adds findings with likely causes. Summarize per variant what changed and what the user should look at. Do not declare a pass or fail.
 
 ### Other comparisons
 
@@ -176,7 +223,7 @@ Then describe the differences:
 
 | Symptom                                              | Action                                                                                                                     |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `status` reports `not-serving` after ACS was enabled | Provisioning takes about two to three days; wait, and run `status` again before capturing semantic results                 |
+| `status` reports `not-serving` after ACS was enabled | Provisioning is still running; wait, and run `status` again before capturing semantic results                              |
 | `status` reports `unknown`                           | Use multi-word queries and check the warnings; if it stays `unknown`, ask the user to confirm in Business Manager          |
 | No Agentic Commerce Search menu in Business Manager  | The feature is not available on the instance yet: ask the user to contact their Salesforce account team (step 1)           |
 | The Enable toggle is read-only                       | The user's role needs write access to the Agentic Commerce Search module (step 1)                                          |
@@ -188,6 +235,10 @@ Then describe the differences:
 | Diff warns `Captures differ in sort`                 | Expected when each engine was captured with its own sorting option ID; otherwise recapture with the same `--sort`          |
 | Diff lists queries found in only one capture         | Use the same query file for both captures                                                                                  |
 | `Invalid refinement` or `At most 9 refinements`      | Pass each refinement as `attribute=value`, at most 9, and quote values that contain spaces or parentheses                  |
+| `At most 8 refinements` or `cgid` refused in browse  | The category takes one refinement; pass at most 8 others and no `cgid`                                                     |
+| Diff warns about a category browse and a search      | One capture used `--categories-file` and the other `--queries-file`; compare browse with browse and search with search     |
+| `analyze` reports that the sources mix browse        | Give `analyze` only browse captures or only keyword search captures, and run it once for each                              |
+| A category returns 0 results                         | Check the category ID with the user; an offline category or one without searchable products returns nothing                |
 | Price order `unordered` where the sort was requested | Check the sort ID against that side's `sortingOptions`; an ID the engine does not offer may fall back to its default order |
 
 ## References

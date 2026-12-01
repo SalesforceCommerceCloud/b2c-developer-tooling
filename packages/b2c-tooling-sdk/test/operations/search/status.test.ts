@@ -456,7 +456,6 @@ describe('operations/search status', () => {
       expect(status.warnings[0]).to.include(
         'Agentic Commerce Search is off for the site, or its semantic index is not ready yet',
       );
-      expect(status.warnings[0]).to.include('about two to three days');
     });
 
     it('includes the API message when the semantic search mode is rejected, and says where to turn it on', async () => {
@@ -468,7 +467,7 @@ describe('operations/search status', () => {
       expect(status.warnings[0]).to.include('searchMode=semantic');
       expect(status.warnings[0]).to.include('HTTP 400: Invalid searchMode');
       expect(status.warnings[0]).to.include(SEARCH_PREFERENCES);
-      expect(status.warnings[0]).to.include('about two to three days');
+      expect(status.warnings[0]).to.include('provisioning has to finish');
     });
 
     it('points at the site, locale and currency when every request is rejected', async () => {

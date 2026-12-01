@@ -10,7 +10,6 @@ import {
   analyzeSearchSources,
   SEARCH_SOURCE_ROLES,
   type SearchCapture,
-  type SearchEngineAttribution,
   type SearchFinding,
   type SearchFindingSeverity,
   type SearchSourceAnalysis,
@@ -24,15 +23,11 @@ import {t, withDocs} from '../../i18n/index.js';
 
 /** The flag that carries the capture of each role. */
 const ROLE_FLAGS = {
-  storefrontLexical: 'storefront-lexical',
-  storefrontSemantic: 'storefront-semantic',
   scapiLexical: 'scapi-lexical',
   scapiSemantic: 'scapi-semantic',
 } as const satisfies Record<SearchSourceRole, string>;
 
 const ROLE_LABELS: Record<SearchSourceRole, string> = {
-  storefrontLexical: 'Storefront (lexical)',
-  storefrontSemantic: 'Storefront (semantic)',
   scapiLexical: 'API (lexical)',
   scapiSemantic: 'API (semantic)',
 };
@@ -45,12 +40,6 @@ const SEVERITIES: Array<{severity: SearchFindingSeverity; title: string}> = [
 
 /** Findings print at most this many example queries. */
 const MAX_PRINTED_EXAMPLES = 3;
-
-/**
- * The comparison of a storefront with the API always starts with this warning. The analysis compares
- * across sources by design, so the command leaves it out; the JSON keeps it.
- */
-const CROSS_SOURCE_WARNING = 'The captures come from different sources';
 
 interface SourceRow extends SearchSourceSummary {
   role: SearchSourceRole;
@@ -78,7 +67,7 @@ function formatServedBy(modes: Record<string, number>): string {
 /** Names the flags in a message that names roles, for example `scapiLexical` becomes `--scapi-lexical`. */
 function withFlagNames(message: string): string {
   return message.replaceAll(
-    /\b(?:storefrontLexical|storefrontSemantic|scapiLexical|scapiSemantic)\b/g,
+    /\b(?:scapiLexical|scapiSemantic)\b/g,
     (role) => `--${ROLE_FLAGS[role as SearchSourceRole]}`,
   );
 }
@@ -102,19 +91,13 @@ function pairColumns(kValues: number[]): Record<string, ColumnDef<SearchSourcePa
   }
   return {
     ...columns,
-    top1: {header: 'Top-1 same', get: (p) => `${p.summary.top1Agreements} of ${p.summary.compared}`},
+    top1: {
+      header: 'Top-1 same',
+      get: (p) => `${p.summary.top1Agreements} of ${p.summary.compared - p.summary.bothEmpty}`,
+    },
     facets: {header: 'Facet diffs', get: (p) => String(p.summary.refinementDifferences)},
     sorting: {header: 'Sort diffs', get: (p) => String(p.summary.sortingDifferences)},
-    // Only a storefront compared with the API maps variant IDs to the products the API returns.
-    variants: {
-      header: 'IDs via variant',
-      get: (p) => (p.id.startsWith('storefront-vs-scapi') ? String(p.idsMatchedThroughRepresentedProduct) : '-'),
-    },
   };
-}
-
-function describeAttribution(attribution: SearchEngineAttribution): string {
-  return `${attribution.closerTo === 'unclear' ? 'unclear' : `closer to ${attribution.closerTo}`} (mean overlap at ${attribution.k}: ${formatRatio(attribution.meanOverlapWithLexical)} with the lexical API results, ${formatRatio(attribution.meanOverlapWithSemantic)} with the semantic API results)`;
 }
 
 /** What a finding is about: its comparison, or its source. */
@@ -127,7 +110,7 @@ export default class SearchAnalyzeCommand extends BaseCommand<typeof SearchAnaly
   static description = withDocs(
     t(
       'commands.search.analyze.description',
-      'Analyze search captures from the storefront and the Shopper Search API under lexical and semantic search\n\nCompares up to four captures of the same queries in pairs: the storefront against the API with the same search engine, and lexical against semantic search on each. Judges which engine each storefront capture looks like, and lists findings with the queries they affect and what is likely behind them. Findings are leads to check; the analysis has no pass or fail verdict.',
+      'Analyze lexical and semantic search captures from the Shopper Search API\n\nCompares a lexical and a semantic capture of the same queries, and lists findings with the queries they affect and what is likely behind them. Findings are leads to check; the analysis has no pass or fail verdict.',
     ),
     '/cli/search.html#b2c-search-analyze',
   );
@@ -136,24 +119,12 @@ export default class SearchAnalyzeCommand extends BaseCommand<typeof SearchAnaly
 
   static examples = [
     '<%= config.bin %> <%= command.id %> --scapi-lexical api-lexical.json --scapi-semantic api-semantic.json',
-    '<%= config.bin %> <%= command.id %> --storefront-lexical storefront-lexical.json --scapi-lexical api-lexical.json',
-    '<%= config.bin %> <%= command.id %> --storefront-semantic storefront-semantic.json --scapi-lexical api-lexical.json --scapi-semantic api-semantic.json',
-    '<%= config.bin %> <%= command.id %> --storefront-lexical storefront-lexical.json --storefront-semantic storefront-semantic.json --scapi-lexical api-lexical.json --scapi-semantic api-semantic.json --output analysis.json',
-    '<%= config.bin %> <%= command.id %> --storefront-lexical storefront-lexical.json --scapi-lexical api-lexical.json --k 1,5,10,25 --max-examples 10 --json',
+    '<%= config.bin %> <%= command.id %> --scapi-lexical api-lexical.json --scapi-semantic api-semantic.json --output analysis.json',
+    '<%= config.bin %> <%= command.id %> --scapi-lexical api-lexical.json --scapi-semantic api-semantic.json --k 1,5,10,25 --max-examples 10 --json',
   ];
 
   static flags = {
     ...BaseCommand.baseFlags,
-    'storefront-lexical': Flags.string({
-      description:
-        'Capture of the storefront search page under lexical (native) search, from search capture-storefront (- reads stdin)',
-      helpGroup: 'SOURCES',
-    }),
-    'storefront-semantic': Flags.string({
-      description:
-        'Capture of the storefront search page with Agentic Commerce Search turned on, from search capture-storefront (- reads stdin)',
-      helpGroup: 'SOURCES',
-    }),
     'scapi-lexical': Flags.string({
       description: 'Capture of the Shopper Search API with --search-mode lexical, from search capture (- reads stdin)',
       helpGroup: 'SOURCES',
@@ -206,7 +177,7 @@ export default class SearchAnalyzeCommand extends BaseCommand<typeof SearchAnaly
     for (const warning of analysis.warnings) this.warn(withFlagNames(warning));
     for (const pair of analysis.pairs) {
       for (const warning of pair.warnings) {
-        if (!warning.startsWith(CROSS_SOURCE_WARNING)) this.warn(`${pair.id}: ${warning}`);
+        this.warn(`${pair.id}: ${warning}`);
       }
     }
 
@@ -227,18 +198,6 @@ export default class SearchAnalyzeCommand extends BaseCommand<typeof SearchAnaly
       );
       const columns = pairColumns(analysis.kValues);
       new TableRenderer(columns).render(analysis.pairs, Object.keys(columns));
-    }
-
-    const attributions = (['storefrontLexical', 'storefrontSemantic'] as const).flatMap((role) => {
-      const attribution = analysis.engineAttribution?.[role];
-      return attribution ? [{role, attribution}] : [];
-    });
-    if (attributions.length > 0) {
-      ux.stdout('');
-      ux.stdout(t('commands.search.analyze.attributionTitle', 'Engine attribution'));
-      for (const {role, attribution} of attributions) {
-        ux.stdout(`  ${ROLE_LABELS[role]}: ${describeAttribution(attribution)}`);
-      }
     }
 
     ux.stdout('');
@@ -303,7 +262,7 @@ export default class SearchAnalyzeCommand extends BaseCommand<typeof SearchAnaly
       this.error(
         t(
           'commands.search.analyze.notCapture',
-          'The file for {{flag}} ({{file}}) is not a search capture. Use the JSON that search capture or search capture-storefront writes.',
+          'The file for {{flag}} ({{file}}) is not a search capture. Use the JSON that search capture writes.',
           {flag, file: name},
         ),
         {code: ERROR_CODE.VALIDATION},
@@ -328,7 +287,7 @@ export default class SearchAnalyzeCommand extends BaseCommand<typeof SearchAnaly
       this.error(
         t(
           'commands.search.analyze.tooFewSources',
-          'Provide at least two captures to analyze (got {{count}}), with --storefront-lexical, --storefront-semantic, --scapi-lexical and --scapi-semantic.',
+          'Provide both captures to analyze (got {{count}}), with --scapi-lexical and --scapi-semantic.',
           {count: files.length},
         ),
         {code: ERROR_CODE.VALIDATION},

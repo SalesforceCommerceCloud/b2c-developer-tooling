@@ -22,14 +22,23 @@ export const MAX_CAPTURE_LIMIT = 200;
 /** Most refinements the API accepts in one request. */
 export const MAX_REFINEMENTS = 9;
 
+/** Refinement (API) and page parameter (storefront) that selects a category to browse. */
+export const CATEGORY_REFINEMENT = 'cgid';
+
 /** Options for {@link captureProductSearch}. */
 export interface CaptureProductSearchOptions {
   /** SCAPI organization ID (`f_ecom_...`). */
   organizationId: string;
   /** Site (channel) ID to search. */
   siteId: string;
-  /** Queries to run, in order. Blank and repeated queries are skipped. */
-  queries: string[];
+  /** Queries to run, in order. Blank and repeated queries are skipped. Give queries or categories, not both. */
+  queries?: string[];
+  /**
+   * Category IDs to browse, in order, instead of queries: each is requested with the
+   * `cgid` refinement and no search phrase, and the capture is marked `browse`.
+   * Blank and repeated IDs are skipped.
+   */
+  categories?: string[];
   /** Hits to request per query, 1 to 200. Defaults to 25. */
   limit?: number;
   /** Search mode to request. Omit to use the platform default. */
@@ -40,7 +49,8 @@ export interface CaptureProductSearchOptions {
   sort?: string;
   /**
    * Refinements to apply to every query, as `attribute=value`, for example
-   * `brand=Acme`, `c_color=red|blue` or `price=(0..50)`. At most 9.
+   * `brand=Acme`, `c_color=red|blue` or `price=(0..50)`. At most 9, or 8 when
+   * browsing, because the category takes one.
    */
   refine?: string[];
   /** Label stored in the capture. Defaults to the search mode, or `capture`. */
@@ -98,14 +108,22 @@ function toRefinements(result: ProductSearchResult): CapturedRefinement[] {
 /**
  * Checks refinements for {@link captureProductSearch}: each must be
  * `attribute=value`, and the API accepts at most {@link MAX_REFINEMENTS}.
- * The capture runs the same check before it sends any request.
+ * When browsing, the category takes one of them and is set by the capture,
+ * so `cgid` cannot be passed. The capture runs the same check before it
+ * sends any request.
  *
  * @param refine - Refinements, for example `brand=Acme` or `price=(0..50)`
+ * @param options - `browse: true` for a category browse capture
  * @throws Error naming the first refinement that is not valid
  */
-export function checkRefinements(refine: string[]): void {
-  if (refine.length > MAX_REFINEMENTS) {
-    throw new Error(`At most ${MAX_REFINEMENTS} refinements are allowed per request (got ${refine.length})`);
+export function checkRefinements(refine: string[], options: {browse?: boolean} = {}): void {
+  const max = options.browse ? MAX_REFINEMENTS - 1 : MAX_REFINEMENTS;
+  if (refine.length > max) {
+    throw new Error(
+      options.browse
+        ? `At most ${max} refinements are allowed when browsing categories, because the category takes one (got ${refine.length})`
+        : `At most ${max} refinements are allowed per request (got ${refine.length})`,
+    );
   }
   for (const refinement of refine) {
     const separator = refinement.indexOf('=');
@@ -114,7 +132,31 @@ export function checkRefinements(refine: string[]): void {
         `Invalid refinement "${refinement}": use attribute=value, for example brand=Acme or price=(0..50)`,
       );
     }
+    if (options.browse && refinement.slice(0, separator) === CATEGORY_REFINEMENT) {
+      throw new Error(
+        `Refinement "${refinement}" cannot be used when browsing categories: the capture sets ${CATEGORY_REFINEMENT} for each category`,
+      );
+    }
   }
+}
+
+/**
+ * Resolves what a capture runs: the normalized queries, or the normalized
+ * category IDs of a browse capture. Exactly one of the two must be given.
+ * @internal
+ */
+export function resolveCaptureTargets(options: {categories?: string[]; queries?: string[]}): {
+  browse: boolean;
+  targets: string[];
+} {
+  const queries = normalizeQueries(options.queries ?? []);
+  const categories = normalizeQueries(options.categories ?? []);
+  if (queries.length > 0 && categories.length > 0) {
+    throw new Error('Give queries or categories, not both: capture keyword search and category browse separately');
+  }
+  if (categories.length > 0) return {browse: true, targets: categories};
+  if (queries.length === 0) throw new Error('At least one query or category is required');
+  return {browse: false, targets: queries};
 }
 
 function toSortingOptionLabels(result: ProductSearchResult): Record<string, string> | undefined {
@@ -163,6 +205,10 @@ function toEntry(query: string, status: number, latencyMs: number, result: Produ
  * options and the search mode that served the request. A sort and refinements,
  * when given, apply to every query.
  *
+ * With `categories` instead of `queries`, each category is browsed: requested with
+ * the `cgid` refinement and no search phrase. Each entry's `query` is then the
+ * category ID and the capture's request is marked `browse`.
+ *
  * Queries run one at a time. A failed query is recorded with its status and
  * error instead of stopping the capture, so a capture always covers every query.
  *
@@ -190,13 +236,10 @@ export async function captureProductSearch(
     throw new Error(`limit must be an integer from 1 to ${MAX_CAPTURE_LIMIT}`);
   }
 
-  const queries = normalizeQueries(options.queries);
-  if (queries.length === 0) {
-    throw new Error('At least one query is required');
-  }
+  const {browse, targets: queries} = resolveCaptureTargets(options);
 
   const refine = options.refine ?? [];
-  checkRefinements(refine);
+  checkRefinements(refine, {browse});
 
   const capture: SearchCapture = {
     schemaVersion: SEARCH_CAPTURE_SCHEMA_VERSION,
@@ -213,6 +256,7 @@ export async function captureProductSearch(
       ...(options.currency && {currency: options.currency}),
       ...(options.sort && {sort: options.sort}),
       ...(refine.length > 0 && {refine}),
+      ...(browse && {browse: true as const}),
     },
     results: [],
   };
@@ -226,13 +270,13 @@ export async function captureProductSearch(
           path: {organizationId: options.organizationId},
           query: {
             siteId: options.siteId,
-            q: query,
+            ...(browse ? {} : {q: query}),
             limit,
             ...(options.searchMode && {searchMode: options.searchMode}),
             ...(options.locale && {locale: options.locale}),
             ...(options.currency && {currency: options.currency}),
             ...(options.sort && {sort: options.sort}),
-            ...(refine.length > 0 && {refine}),
+            ...(browse ? {refine: [`${CATEGORY_REFINEMENT}=${query}`, ...refine]} : refine.length > 0 && {refine}),
           },
         },
       });
@@ -260,8 +304,8 @@ export async function captureProductSearch(
     }
 
     logger.debug(
-      {query, status: entry.status, total: entry.total, effectiveSearchMode: entry.effectiveSearchMode},
-      `[SEARCH] Captured "${query}"`,
+      {query, browse, status: entry.status, total: entry.total, effectiveSearchMode: entry.effectiveSearchMode},
+      browse ? `[SEARCH] Captured category "${query}"` : `[SEARCH] Captured "${query}"`,
     );
     capture.results.push(entry);
     options.onResult?.(entry, index, queries.length);

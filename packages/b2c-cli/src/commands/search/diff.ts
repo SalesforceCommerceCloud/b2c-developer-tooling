@@ -11,7 +11,6 @@ import {
   type PriceOrder,
   type RefinementAttributeSummary,
   type SearchCapture,
-  type SearchCaptureRequest,
   type SearchDiff,
   type SearchDiffEntry,
   type SearchDiffSideSummary,
@@ -61,11 +60,6 @@ function servedBy(entry: SearchDiffEntry): string {
   return entry.candidate.modeFallback ? `${mode} (fallback)` : mode;
 }
 
-/** The sort a capture asked for: `sort` for Shopper Search, the `srule` parameter for a storefront page. */
-function requestedSort(request: SearchCaptureRequest): string | undefined {
-  return request.source === 'storefront' ? request.params?.srule : request.sort;
-}
-
 function shortPriceOrder(order: PriceOrder | undefined): string {
   return order ? PRICE_ORDER_SHORT[order] : '-';
 }
@@ -74,9 +68,9 @@ function priceOrders(entry: SearchDiffEntry): string {
   return `${shortPriceOrder(entry.baseline.priceOrder)}/${shortPriceOrder(entry.candidate.priceOrder)}`;
 }
 
-function queryColumns(kValues: number[], sorted: boolean): Record<string, ColumnDef<SearchDiffEntry>> {
+function queryColumns(kValues: number[], sorted: boolean, browse: boolean): Record<string, ColumnDef<SearchDiffEntry>> {
   const columns: Record<string, ColumnDef<SearchDiffEntry>> = {
-    query: {header: 'Query', get: (e) => e.query},
+    query: {header: browse ? 'Category' : 'Query', get: (e) => e.query},
     hits: {header: 'Hits B/C', get: (e) => `${e.baseline.hitCount}/${e.candidate.hitCount}`},
   };
   for (const k of kValues) {
@@ -151,12 +145,12 @@ export default class SearchDiffCommand extends BaseCommand<typeof SearchDiffComm
     }
     if (this.jsonEnabled()) return diff;
 
-    const sorted =
-      requestedSort(diff.baseline.request) !== undefined || requestedSort(diff.candidate.request) !== undefined;
+    const sorted = diff.baseline.request.sort !== undefined || diff.candidate.request.sort !== undefined;
     this.printSummary(diff, sorted);
     if (diff.queries.length > 0) {
       ux.stdout('');
-      const columns = queryColumns(diff.kValues, sorted);
+      const browse = diff.baseline.request.browse === true && diff.candidate.request.browse === true;
+      const columns = queryColumns(diff.kValues, sorted, browse);
       new TableRenderer(columns).render(diff.queries, Object.keys(columns));
     }
     if (this.flags.output) {
@@ -169,14 +163,11 @@ export default class SearchDiffCommand extends BaseCommand<typeof SearchDiffComm
     const {summary} = diff;
     const describe = (side: SearchDiff['baseline']) => {
       const {request} = side;
-      const settings =
-        request.source === 'storefront'
-          ? [`storefront ${request.host}`]
-          : [
-              `mode ${request.searchMode ?? 'site default'}`,
-              ...(request.sort ? [`sort ${request.sort}`] : []),
-              ...(request.refine?.length ? [`refine ${request.refine.join(' ')}`] : []),
-            ];
+      const settings = [
+        `mode ${request.searchMode ?? 'site default'}`,
+        ...(request.sort ? [`sort ${request.sort}`] : []),
+        ...(request.refine?.length ? [`refine ${request.refine.join(' ')}`] : []),
+      ];
       return `${side.label} (${side.capturedAt}, site ${request.siteId}, ${settings.join(', ')})`;
     };
 
@@ -207,11 +198,17 @@ export default class SearchDiffCommand extends BaseCommand<typeof SearchDiffComm
     );
     const overlap = diff.kValues.map((k) => `@${k} ${formatRatio(summary.meanOverlapAtK[String(k)])}`).join('  ');
     ux.stdout(t('commands.search.diff.overlap', 'Mean overlap:     {{overlap}}', {overlap}));
+    // Queries empty on both sides have no top hit, so they are left out like they are from the overlap.
     ux.stdout(
       t('commands.search.diff.top1', 'Top-1 agreement:  {{agree}} of {{compared}}', {
         agree: summary.top1Agreements,
-        compared: summary.compared,
-      }),
+        compared: summary.compared - summary.bothEmpty,
+      }) +
+        (summary.bothEmpty > 0
+          ? t('commands.search.diff.bothEmpty', ' ({{count}} returned nothing on both sides)', {
+              count: summary.bothEmpty,
+            })
+          : ''),
     );
     ux.stdout(
       t('commands.search.diff.refinements', 'Refinement differences: {{count}} of {{compared}}', {

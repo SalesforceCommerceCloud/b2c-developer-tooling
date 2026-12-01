@@ -105,6 +105,61 @@ describe('search diff', () => {
     expect(printed).to.include('2 queries returned the same result list in the candidate');
   });
 
+  it('leaves queries empty on both sides out of the top-1 agreement', async () => {
+    const stdout = sinon.stub(ux, 'stdout');
+    const command: any = await createTestCommand(
+      SearchDiff,
+      hooks.getConfig(),
+      {},
+      {
+        baseline: write(
+          'empty-lexical.json',
+          capture('lexical', 'lexical', [
+            {query: 'shirt', ids: ['a', 'b']},
+            {query: 'zzzz', ids: []},
+          ]),
+        ),
+        candidate: write(
+          'empty-semantic.json',
+          capture('semantic', 'semantic', [
+            {query: 'shirt', ids: ['a', 'c'], mode: 'semantic'},
+            {query: 'zzzz', ids: [], mode: 'semantic'},
+          ]),
+        ),
+      },
+    );
+    stubJsonEnabled(command, false);
+
+    await command.run();
+
+    const printed = stdout.args.map((args) => String(args[0])).join('\n');
+    expect(printed).to.include('Top-1 agreement:  1 of 1 (1 returned nothing on both sides)');
+  });
+
+  it('labels the table by category when both captures browse categories', async () => {
+    const browse = (label: string, searchMode: string) => {
+      const value = capture(label, searchMode, [{query: 'womens', ids: ['a', 'b']}]);
+      return {...value, request: {...value.request, browse: true}};
+    };
+    const stdout = sinon.stub(ux, 'stdout');
+    const command: any = await createTestCommand(
+      SearchDiff,
+      hooks.getConfig(),
+      {},
+      {
+        baseline: write('browse-lexical.json', browse('lexical', 'lexical')),
+        candidate: write('browse-semantic.json', browse('semantic', 'semantic')),
+      },
+    );
+    stubJsonEnabled(command, false);
+
+    await command.run();
+
+    const printed = stdout.args.map((args) => String(args[0])).join('\n');
+    expect(printed).to.include('Category');
+    expect(printed).to.include('womens');
+  });
+
   it('prints refinement, sorting and price order differences', async () => {
     interface SortedCapture {
       brandCount: number;
@@ -179,42 +234,6 @@ describe('search diff', () => {
     expect(printed).to.not.include('Price order');
     expect(printed).to.not.include('Price B/C');
     expect(printed).to.not.include('Counts differ');
-  });
-
-  it('compares a storefront capture with a Shopper Search capture', async () => {
-    const storefront = write('storefront.json', {
-      ...capture('storefront', 'lexical', [
-        {query: 'shirt', ids: ['a', 'b']},
-        {query: 'dress', ids: ['d', 'e']},
-      ]),
-      request: {
-        source: 'storefront',
-        host: 'www.example.com',
-        siteId: 'RefArch',
-        locale: 'default',
-        path: '/on/demandware.store/Sites-RefArch-Site/default/Search-Show',
-        limit: 25,
-      },
-    });
-    const stdout = sinon.stub(ux, 'stdout');
-    const command: any = await createTestCommand(
-      SearchDiff,
-      hooks.getConfig(),
-      {},
-      {baseline: storefront, candidate: baselineFile},
-    );
-    const warn = sinon.stub(command, 'warn');
-    stubJsonEnabled(command, false);
-
-    const diff = await command.run();
-
-    const printed = stdout.args.map((args) => String(args[0])).join('\n');
-    expect(printed).to.include(
-      'Baseline:  storefront (2026-01-01T00:00:00.000Z, site RefArch, storefront www.example.com)',
-    );
-    expect(printed).to.include('Candidate: lexical (2026-01-01T00:00:00.000Z, site RefArch, mode lexical)');
-    expect(String(warn.args[0][0])).to.match(/^The captures come from different sources \(baseline storefront/);
-    expect(diff.summary).to.include({compared: 2, top1Agreements: 2});
   });
 
   it('rejects a file that cannot be read', async () => {

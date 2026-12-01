@@ -312,46 +312,19 @@ export function isFailed(entry: SearchCaptureEntry): boolean {
 }
 
 /**
- * Where a capture's results come from. Captures that predate storefront support are `scapi`.
+ * Where a capture's results come from. Every capture comes from Shopper Search.
  * @internal
  */
-export function sourceOf(request: SearchCaptureRequest): SearchCaptureSource {
-  return request.source ?? 'scapi';
+export function sourceOf(_request: SearchCaptureRequest): SearchCaptureSource {
+  return 'scapi';
 }
 
 /**
- * The search mode a capture asked for. A storefront page cannot ask for one.
+ * The search mode a capture asked for.
  * @internal
  */
 export function requestedSearchMode(request: SearchCaptureRequest): SearchMode | undefined {
-  return request.source === 'storefront' ? undefined : request.searchMode;
-}
-
-/** Writes a range value the same way for every source: `(0.00..20.00)` becomes `(0..20)`. */
-function normalizeRangeValue(value: string): string {
-  const range = /^\((.*)\.\.(.*)\)$/.exec(value);
-  if (!range) return value;
-  const bound = (text: string) => {
-    const trimmed = text.trim();
-    return trimmed !== '' && Number.isFinite(Number(trimmed)) ? String(Number(trimmed)) : trimmed;
-  };
-  return `(${bound(range[1])}..${bound(range[2])})`;
-}
-
-/**
- * Prepares refinements for comparing captures from different sources. Storefront
- * URLs name custom attributes without the `c_` prefix the API uses, and a page
- * shows no filter for a refinement without values.
- */
-function forComparison(refinements: CapturedRefinement[], crossSource: boolean): CapturedRefinement[] {
-  if (!crossSource) return refinements;
-  return refinements
-    .filter((refinement) => refinement.values.length > 0)
-    .map((refinement) => ({
-      ...refinement,
-      attributeId: refinement.attributeId.replace(/^c_/, ''),
-      values: refinement.values.map((value) => ({...value, value: normalizeRangeValue(value.value)})),
-    }));
+  return request.searchMode;
 }
 
 function toSide(entry: SearchCaptureEntry, requestedMode: SearchMode | undefined): SearchDiffSide {
@@ -369,7 +342,6 @@ function toSide(entry: SearchCaptureEntry, requestedMode: SearchMode | undefined
     ...(entry.effectiveSearchMode !== undefined && {effectiveSearchMode: entry.effectiveSearchMode}),
     ...(modeFallback && {modeFallback}),
     ...(priceOrder !== undefined && {priceOrder}),
-    ...(entry.redirectedTo !== undefined && {redirectedTo: entry.redirectedTo}),
   };
 }
 
@@ -417,8 +389,6 @@ export function summarizeSide(capture: SearchCapture, entries: SearchCaptureEntr
 }
 
 const SCAPI_REQUEST_FIELDS = ['organizationId', 'siteId', 'limit', 'locale', 'currency', 'sort', 'refine'] as const;
-const STOREFRONT_REQUEST_FIELDS = ['host', 'siteId', 'locale', 'path', 'limit', 'params', 'bypassPageCache'] as const;
-const SHARED_REQUEST_FIELDS = ['siteId', 'limit'] as const;
 
 function formatRequestValue(value: unknown): string {
   if (value === undefined) return '(not set)';
@@ -444,21 +414,29 @@ function compareRequestFields<K extends string>(
   return warnings;
 }
 
+/**
+ * Whether a capture browsed categories instead of running keyword searches.
+ * @internal
+ */
+export function isBrowseCapture(request: SearchCaptureRequest): boolean {
+  return request.browse === true;
+}
+
+function describeKind(request: SearchCaptureRequest): string {
+  return isBrowseCapture(request) ? 'a category browse' : 'a keyword search';
+}
+
 function describeRequestDifferences(baseline: SearchCapture, candidate: SearchCapture): string[] {
   const a = baseline.request;
   const b = candidate.request;
-  if (a.source === 'storefront' && b.source === 'storefront') {
-    return compareRequestFields(a, b, STOREFRONT_REQUEST_FIELDS);
-  }
-  if (a.source !== 'storefront' && b.source !== 'storefront') {
-    return compareRequestFields(a, b, SCAPI_REQUEST_FIELDS);
-  }
-  return [
-    `The captures come from different sources (baseline ${sourceOf(a)}, candidate ${sourceOf(b)}). ` +
-      'Refinements are compared without the c_ prefix of custom attribute IDs and without refinements that have no values, ' +
-      'and product IDs can differ where storefront tiles show variants instead of the master products the API returns.',
-    ...compareRequestFields(a, b, SHARED_REQUEST_FIELDS),
-  ];
+  const kind =
+    isBrowseCapture(a) === isBrowseCapture(b)
+      ? []
+      : [
+          `The baseline is ${describeKind(a)} and the candidate is ${describeKind(b)}: ` +
+            'browse entries are category IDs, so they only match queries that happen to be spelled the same',
+        ];
+  return [...kind, ...compareRequestFields(a, b, SCAPI_REQUEST_FIELDS)];
 }
 
 /**
@@ -467,10 +445,6 @@ function describeRequestDifferences(baseline: SearchCapture, candidate: SearchCa
  * differences, sorting option differences, the order of the hit prices and the
  * search mode that served each side. The summary adds cross-query signals, such as
  * many queries returning the same result list, and a per-attribute refinement summary.
- *
- * The captures can come from different sources, for example a storefront page
- * capture and a Shopper Search capture. Refinement IDs are then compared without
- * the `c_` prefix of custom attributes, and the diff warns that the sources differ.
  *
  * The diff carries no pass or fail verdict; interpret it for the change being tested.
  *
@@ -503,7 +477,6 @@ export function diffSearchCaptures(
 
   const candidateByQuery = new Map(candidate.results.map((entry) => [entry.query, entry]));
   const baselineQueries = new Set(baseline.results.map((entry) => entry.query));
-  const crossSource = sourceOf(baseline.request) !== sourceOf(candidate.request);
   const baselineMode = requestedSearchMode(baseline.request);
   const candidateMode = requestedSearchMode(candidate.request);
 
@@ -514,6 +487,7 @@ export function diffSearchCaptures(
   const refinementAttributes = new Map<string, RefinementAttributeSummary>();
   let compared = 0;
   let top1Agreements = 0;
+  let bothEmpty = 0;
   let refinementDifferences = 0;
   let refinementCountDifferences = 0;
   let sortingDifferences = 0;
@@ -541,8 +515,8 @@ export function diffSearchCaptures(
         candidateEntry.hits.map((hit) => hit.productId),
         {kValues, maxIds: options.maxIds},
       );
-      const baselineRefinements = forComparison(baselineEntry.refinements, crossSource);
-      const candidateRefinements = forComparison(candidateEntry.refinements, crossSource);
+      const baselineRefinements = baselineEntry.refinements;
+      const candidateRefinements = candidateEntry.refinements;
       const refinements = compareRefinements(baselineRefinements, candidateRefinements);
       const sorting = compareSorting(baselineEntry, candidateEntry);
       entry.results = results;
@@ -551,6 +525,7 @@ export function diffSearchCaptures(
 
       compared++;
       if (results.order.top1Agree) top1Agreements++;
+      if (baselineEntry.hits.length === 0 && candidateEntry.hits.length === 0) bothEmpty++;
       if (
         refinements.baselineOnly.length > 0 ||
         refinements.candidateOnly.length > 0 ||
@@ -590,6 +565,7 @@ export function diffSearchCaptures(
       compared,
       meanOverlapAtK,
       top1Agreements,
+      bothEmpty,
       refinementDifferences,
       refinementCountDifferences,
       sortingDifferences,

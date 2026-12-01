@@ -274,7 +274,7 @@ describe('search status', () => {
       expect(output).to.include('Site default engine: lexical');
       expect(warned).to.have.length(1);
       expect(warned[0]).to.include('"red dress", "leather boots"');
-      expect(warned[0]).to.include('two to three days');
+      expect(warned[0]).to.include('semantic index is not ready');
     });
 
     it('says unknown and asks for a multi-word query when only single-word queries fell back', async () => {
