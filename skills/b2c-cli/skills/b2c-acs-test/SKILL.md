@@ -1,9 +1,9 @@
 ---
-name: onboarding-skills
-description: Guided start for testing Agentic Commerce Search on a B2C Commerce site with the b2c CLI. Run it as /onboarding-skills. It collects the site, SLAS client, and query details, checks whether Agentic Commerce Search is serving, then hands off to b2c-search (Shopper Search API captures). Use this skill whenever the user wants to start, onboard, or get set up to test Agentic Commerce Search or semantic search on their site, says "where do I begin" or "walk me through the search test", or runs /onboarding-skills.
+name: b2c-acs-test
+description: Guided start for testing Agentic Commerce Search on a B2C Commerce site with the b2c CLI. Run it as /b2c-acs-test. It collects the site, SLAS client, and query details, checks whether Agentic Commerce Search is serving, then hands off to b2c-search (Shopper Search API captures). Use this skill whenever the user wants to start, onboard, or get set up to test Agentic Commerce Search or semantic search on their site, says "where do I begin" or "walk me through the search test", or runs /b2c-acs-test.
 ---
 
-# Onboarding: Test Agentic Commerce Search
+# Test Agentic Commerce Search
 
 This skill is the front door to the search tests. It gathers every input once, confirms them, runs the preflight, and then follows `b2c-cli:b2c-search`. It covers the Shopper Search API only; a storefront page check will come later as a Playwright-based skill. It reports differences only and gives no pass or fail verdict.
 
@@ -65,7 +65,7 @@ Follow `b2c-cli:b2c-search` from the step named above, using the values already 
 
 ## Step 5: Hand back
 
-When a round finishes, list the files written, summarize the `diff` and `analyze` findings (warnings first, affected queries, likely causes as things to check), and say what is left, for example "turn Agentic Commerce Search on, then run `/onboarding-skills` again and choose round two". On a rerun, read the `request` section of the earlier capture files (`jq -c .request scapi-lexical.json`) to reuse their settings.
+When a round finishes, list the files written, summarize the `diff` and `analyze` findings (warnings first, affected queries, likely causes as things to check), and say what is left, for example "turn Agentic Commerce Search on, then run `/b2c-acs-test` again and choose round two". On a rerun, read the `request` section of the earlier capture files (`jq -c .request scapi-lexical.json`) to reuse their settings.
 
 ## Related Skills
 

@@ -1,4 +1,5 @@
 {
+  "b2c-cli/b2c-acs-test": "Guided start for testing Agentic Commerce Search: collect inputs, then run the search skills.",
   "b2c-cli/b2c-am": "Account Manager API clients, users, roles, and orgs; onboard developers or provision CI clients.",
   "b2c-cli/b2c-bm-users-roles": "Business Manager users, access roles, permissions, and per-user access keys on an instance.",
   "b2c-cli/b2c-cap": "Operate Commerce App Packages: validate, package, install, uninstall, list, and pull apps.",
@@ -28,7 +29,6 @@
   "b2c-cli/b2c-slas": "SLAS clients: create, update scopes, rotate secrets, and get shopper tokens.",
   "b2c-cli/b2c-storefronts": "Set up, connect, export, and import Storefront Next storefronts across instances.",
   "b2c-cli/b2c-webdav": "List, upload, download, zip, and manage instance files over WebDAV, including IMPEX.",
-  "b2c-cli/onboarding-skills": "Guided start for testing Agentic Commerce Search: collect inputs, then run the search skills.",
   "b2c/b2c-business-manager-extensions": "Build bm_* cartridges with custom Business Manager menus, pages, and dialog actions.",
   "b2c/b2c-controllers": "SFRA and classic controllers: routes, middleware, form posts, AJAX, and overrides.",
   "b2c/b2c-custom-api-development": "Build Custom SCAPI endpoints: api.json, schema.yaml, scopes, and registration fixes.",
