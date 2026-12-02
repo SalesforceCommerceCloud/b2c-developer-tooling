@@ -27,17 +27,7 @@ The audit covers three pages of your deployed storefront: the home page, a categ
 
 Scripts decide the rules that measurements can answer, such as performance budgets and response headers. Your assistant evaluates the rest, such as how the source code loads data, against the same rule definitions.
 
-### Launch Readiness
-
-The report gives one of three results, based on the severity of its findings:
-
-| Result            | Meaning                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------- |
-| **Go**            | No critical, high, or medium findings. The report can still include low-severity suggestions. |
-| **Go with fixes** | High- or medium-severity findings to fix before launch.                                       |
-| **No-go**         | At least one critical finding that blocks launch.                                             |
-
-The report also lists rules it couldn't verify, such as bundle checks when the project wasn't built, and pages that couldn't be measured.
+The report gives a launch result (go, go with fixes, or no-go) and lists its findings by severity. It also lists rules it couldn't verify, such as bundle checks when the project wasn't built, and pages that couldn't be measured.
 
 ## Prerequisites
 

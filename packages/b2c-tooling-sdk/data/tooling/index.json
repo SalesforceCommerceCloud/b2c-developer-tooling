@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-01T20:57:42.822Z",
+  "generatedAt": "2026-12-02T17:50:16.522Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -557,7 +557,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/site-audit.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/site-audit.md",
-      "headings": "What the Audit Checks • Launch Readiness • Prerequisites • Give Your Assistant the Audit Skill • Prepare Your Project • Run the Audit • Review Earlier Audits • Troubleshooting • Privacy and Data • Next Steps",
+      "headings": "What the Audit Checks • Prerequisites • Give Your Assistant the Audit Skill • Prepare Your Project • Run the Audit • Review Earlier Audits • Troubleshooting • Privacy and Data • Next Steps",
       "preview": "Check whether a Storefront Next storefront is ready to launch. Your AI assistant measures the deployed home, category, and product pages, checks performance, SEO, security, and best-practice rules against the measurements and your source code, and reports launch readiness in a local dashboard."
     },
     {
