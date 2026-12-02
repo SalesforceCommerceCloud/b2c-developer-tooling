@@ -6640,6 +6640,24 @@
       "app version upgrade uninstall"
     ]
   },
+  "b2c-commerce/reports-dashboards-visits": {
+    "summary": "Visit counting in Reports & Dashboards: how SFRA, SiteGenesis, and headless storefronts define visits, data sources, bot filtering, consent, and device type.",
+    "keywords": [
+      "visit count definition",
+      "Source for Activities setting",
+      "web adapter logs",
+      "Einstein Activities API",
+      "__Analytics-Start beacon",
+      "clientUserAgent parameter",
+      "user agent device type",
+      "bot filtering visits",
+      "tracking consent opt-in",
+      "30 minutes inactivity visit",
+      "hybrid site visit tracking",
+      "headless migration visit baseline",
+      "Proxy User Agent setting"
+    ]
+  },
   "b2c-commerce/submission-review": {
     "summary": "Publish a Commerce App (CAP) to the Commerce App Registry for merchant discovery in Business Manager by validating, packaging, and opening a pull request for review; ISVs only, not private apps.",
     "keywords": [
@@ -10620,6 +10638,25 @@
       "feature flags configuration PWA Kit",
       "variable is missing error",
       "keep API keys secure"
+    ]
+  },
+  "pwa-kit-managed-runtime/express-checkout": {
+    "summary": "Integrate Apple Pay, Google Pay, and other express checkout methods into the Shopper Agent chat on a PWA Kit storefront by building a React provider component (PWA Kit 3.22+).",
+    "keywords": [
+      "express checkout provider",
+      "Apple Pay PWA Kit",
+      "Google Pay Shopper Agent",
+      "Payments-Express route",
+      "cc_expressCheckoutEnabled",
+      "cc_cdnVersion",
+      "COMMERCE_AGENT_SETTINGS",
+      "isCartMgmtSupported",
+      "expressPaymentUrlDefault AgentScript",
+      "order_confirmation allowed_components",
+      "available unavailable success failure cancel callbacks",
+      "shopperMessage 200 characters",
+      "Agentforce Commerce Client setup",
+      "register domain Apple Pay"
     ]
   },
   "pwa-kit-managed-runtime/getting-started": {
@@ -15027,6 +15064,25 @@
       "plugin version compatibility",
       "stable SFRA release",
       "git tag -l list tags"
+    ]
+  },
+  "sfra/b2c-shopper-agent-express-checkout-cartridge": {
+    "summary": "Build a cartridge that connects a third-party express checkout provider to the B2C Shopper Agent on SFRA, serving cart and product routes and reporting payment results.",
+    "keywords": [
+      "express checkout SFRA",
+      "Shopper Agent payment cartridge",
+      "Payments-Express route",
+      "Payments-ExpressProduct route",
+      "express.payment.success postMessage",
+      "expressPaymentUrlDefault AgentScript",
+      "cc_expressCheckoutEnabled",
+      "cc_cdnVersion 1.48.5",
+      "cc_routingAttributes isCartMgmtSupported",
+      "plugin_commerce_client cartridge path",
+      "Apple Pay domain registration",
+      "payment iframe Shopper Agent",
+      "express payment failure cancel message",
+      "order confirmation allowed_components"
     ]
   },
   "sfra/b2c-testing-sfra": {
