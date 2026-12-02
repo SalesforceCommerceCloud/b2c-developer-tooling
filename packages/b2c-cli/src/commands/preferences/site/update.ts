@@ -20,6 +20,10 @@ export default class PreferencesSiteUpdate extends PreferencesCommand<typeof Pre
       description: 'Preference group ID',
       required: true,
     }),
+    assignments: Args.string({
+      description: 'Attribute assignments (KEY=value, KEY:=json, KEY=@file, KEY:=@file, KEY=)',
+      multiple: true,
+    }),
   };
 
   static description = withDocs(
@@ -56,9 +60,6 @@ export default class PreferencesSiteUpdate extends PreferencesCommand<typeof Pre
     'mask-passwords': maskPasswordsFlag,
   };
 
-  // Allow variadic KEY=value / KEY:=json assignments after <group-id>.
-  static strict = false;
-
   async run(): Promise<SitePreferences> {
     this.requireOAuthCredentials();
 
@@ -72,8 +73,7 @@ export default class PreferencesSiteUpdate extends PreferencesCommand<typeof Pre
     }
     const organizationId = this.getOrganizationId();
 
-    const {argv} = await this.parse(PreferencesSiteUpdate);
-    const assignments = (argv as string[]).slice(1);
+    const assignments = this.args.assignments ?? [];
     const haveAssignments = assignments.length > 0;
 
     if (haveAssignments && (file || body)) {

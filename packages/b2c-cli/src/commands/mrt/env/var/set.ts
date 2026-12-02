@@ -15,6 +15,7 @@ export default class MrtEnvVarSet extends MrtCommand<typeof MrtEnvVarSet> {
   static args = {
     variables: Args.string({
       description: 'Environment variables in KEY=value format',
+      multiple: true,
       required: true,
     }),
   };
@@ -37,15 +38,11 @@ export default class MrtEnvVarSet extends MrtCommand<typeof MrtEnvVarSet> {
     ...MrtCommand.baseFlags,
   };
 
-  // Allow multiple arguments
-  static strict = false;
-
   protected operations = {
     setEnvVarsWithBackend,
   };
 
   async run(): Promise<{variables: Record<string, string>; project: string; environment: string}> {
-    const {argv} = await this.parse(MrtEnvVarSet);
     const {mrtProject: project, mrtEnvironment: environment} = this.resolvedConfig.values;
 
     if (!project) {
@@ -63,7 +60,7 @@ export default class MrtEnvVarSet extends MrtCommand<typeof MrtEnvVarSet> {
     const variables: Record<string, string> = {};
     const keys: string[] = [];
 
-    for (const arg of argv as string[]) {
+    for (const arg of this.args.variables) {
       const eqIndex = arg.indexOf('=');
       if (eqIndex === -1) {
         this.error(

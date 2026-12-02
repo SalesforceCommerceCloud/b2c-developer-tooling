@@ -349,7 +349,7 @@
     "typescript-eslint": "catalog:"
   },
   "peerDependencies": {
-    "@oclif/core": "^4"
+    "@oclif/core": "^4 || ^5"
   },
   "peerDependenciesMeta": {
     "@oclif/core": {
@@ -371,14 +371,14 @@
     "eslint-visitor-keys": "^4.2.1",
     "espree": "^10.4.0",
     "glob": "catalog:",
-    "i18next": "25.7.4",
+    "i18next": "26.7.2",
     "jiti": "2.6.1",
     "js-yaml": "4.3.2",
     "jsonschema": "catalog:",
     "jszip": "3.10.1",
-    "minimatch": "10.2.4",
+    "minimatch": "11.0.9",
     "minisearch": "7.2.0",
-    "node-forge": "1.4.1",
+    "node-forge": "1.4.4",
     "open": "catalog:",
     "openapi-fetch": "0.15.0",
     "pino": "10.1.0",

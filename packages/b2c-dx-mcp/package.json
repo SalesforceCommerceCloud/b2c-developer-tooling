@@ -105,7 +105,6 @@
     "@salesforce/b2c-tooling-sdk": "workspace:*",
     "glob": "catalog:",
     "postcss": "8.5.30",
-    "ts-morph": "27.0.2",
     "yaml": "2.9.0",
     "zod": "4.6.7"
   },
