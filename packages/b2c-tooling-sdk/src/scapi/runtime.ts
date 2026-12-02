@@ -395,6 +395,10 @@ async function runScapiCodeUnchecked(options: ScapiCodeOptions): Promise<unknown
     memoryLimitBytes: MEMORY_LIMIT_BYTES,
     ...(options.wasm ? {wasm: options.wasm} : {}),
     ...(options.workerUrl ? {workerUrl: options.workerUrl} : {}),
+    // The result can settle before a stopped worker exits; log the exit so hosts can confirm it.
+    onWorkerStarted(exited) {
+      void exited.then(() => getLogger().debug('SCAPI code VM worker exited'));
+    },
   });
   const run = sandbox.start(script, {
     startedAt: journal.startedAt,
