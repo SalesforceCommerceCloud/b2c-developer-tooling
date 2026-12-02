@@ -34,7 +34,7 @@ The bookmark opens in Impex. To start somewhere else, such as Cartridges or Logs
 b2c setup cyberduck --root cartridges --open
 ```
 
-The folders you can open depend on your WebDAV permissions. See [WebDAV Access](./authentication#webdav-access).
+The folders you can open depend on your Business Manager roles on the instance. See [WebDAV Access](./authentication#webdav-access).
 
 ## Use Your Own Client
 
@@ -43,7 +43,7 @@ The profile uses the toolkit's built-in client, and ignores any API client in yo
 ## Troubleshooting
 
 - **Sign-in doesn't finish:** close other programs that use port 8080, such as a running `b2c auth login`, and connect again.
-- **You can't open a folder:** check your WebDAV permissions with your Account Manager administrator.
+- **You can't open a folder:** the folders you can access depend on your Business Manager roles on the instance. Ask a Business Manager administrator to grant your role access. See [WebDAV Access](./authentication#webdav-access) for the permission each folder needs.
 
 ## See Also
 
