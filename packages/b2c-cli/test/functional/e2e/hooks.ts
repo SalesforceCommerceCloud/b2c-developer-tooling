@@ -7,7 +7,14 @@
 import type {Context} from 'mocha';
 import {parseFriendlySandboxId} from '@salesforce/b2c-tooling-sdk/operations/ods';
 import {setSharedContext, clearSharedContext, isSharedSandboxEnabled} from './shared-context.js';
-import {runCLIWithRetry, parseJSONOutput, sleep, TIMEOUTS} from './test-utils.js';
+import {
+  runCLIWithRetry,
+  parseJSONOutput,
+  SANDBOX_READY_TIMEOUT,
+  sleep,
+  TIMEOUTS,
+  waitForScapiReady,
+} from './test-utils.js';
 
 /**
  * Mocha Root Hooks - Run once before/after ALL test files
@@ -25,8 +32,8 @@ export const mochaHooks = {
    * Global setup - runs ONCE before all test files
    */
   async beforeAll(this: Context) {
-    // Increase timeout for sandbox creation
-    this.timeout(1_500_000); // 15 minutes
+    // Sandbox creation plus waiting for its SCAPI tenant
+    this.timeout(SANDBOX_READY_TIMEOUT);
 
     // Shared sandbox mode is enabled by default; set TEST_USE_SHARED_SANDBOX=false to disable
     if (!isSharedSandboxEnabled()) {
@@ -121,6 +128,8 @@ export const mochaHooks = {
       }
       const tenantId = `${parsedSandboxId.realm}_${parsedSandboxId.instance}`;
       process.env.SFCC_TENANT_ID = tenantId;
+
+      await waitForScapiReady({hostname: sandbox.hostName, shortCode, tenantId});
 
       // Store in shared context
       setSharedContext({

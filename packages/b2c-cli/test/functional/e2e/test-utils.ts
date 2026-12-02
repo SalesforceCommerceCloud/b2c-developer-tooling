@@ -390,3 +390,62 @@ export function getHostname(response: Record<string, unknown>): string {
   }
   return hostname;
 }
+
+export interface ScapiReadyOptions {
+  hostname: string;
+  shortCode: string;
+  tenantId: string;
+  /** Total time to wait. Defaults to 25 minutes. */
+  timeoutMs?: number;
+  /** Delay between probes. Defaults to 30 seconds. */
+  intervalMs?: number;
+}
+
+/**
+ * Waits until SCAPI answers for a new sandbox.
+ *
+ * A sandbox reports started before its SCAPI tenant is provisioned; until then SCAPI
+ * returns 404 for the organization, typically for 10-20 minutes. Probes with a
+ * read-only SCAPI code version list, which every suite's credentials can call.
+ */
+export async function waitForScapiReady(options: ScapiReadyOptions): Promise<void> {
+  const {hostname, shortCode, tenantId, timeoutMs = 1_500_000, intervalMs = 30_000} = options;
+  const startedAt = Date.now();
+  const args = [
+    'code',
+    'list',
+    '--server',
+    hostname,
+    '--api-backend',
+    'scapi',
+    '--short-code',
+    shortCode,
+    '--tenant-id',
+    tenantId,
+    '--json',
+  ];
+  let attempt = 0;
+  /* eslint-disable no-await-in-loop -- Poll sequentially until SCAPI answers. */
+  while (true) {
+    attempt++;
+    const result = await runCLI(args, {timeout: TIMEOUTS.DEFAULT});
+    const elapsed = Math.round((Date.now() - startedAt) / 1000);
+    if (result.exitCode === 0) {
+      console.log(`  ✓ SCAPI ready for ${tenantId} after ${elapsed}s (${attempt} probe${attempt === 1 ? '' : 's'})`);
+      return;
+    }
+    if (Date.now() - startedAt + intervalMs > timeoutMs) {
+      const lastError =
+        toString(result.stderr)
+          .split('\n')
+          .findLast((line) => /ERROR/.test(line)) ?? '';
+      throw new Error(`SCAPI not ready for ${tenantId} after ${elapsed}s: ${lastError.trim()}`);
+    }
+    console.log(`  … SCAPI not ready for ${tenantId} yet (${elapsed}s); retrying in ${intervalMs / 1000}s`);
+    await sleep(intervalMs);
+  }
+  /* eslint-enable no-await-in-loop */
+}
+
+/** Upper bound for a sandbox create followed by {@link waitForScapiReady}. */
+export const SANDBOX_READY_TIMEOUT = TIMEOUTS.ODS_OPERATION + 1_560_000;
