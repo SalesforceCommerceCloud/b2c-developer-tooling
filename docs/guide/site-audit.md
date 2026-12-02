@@ -72,7 +72,7 @@ Run these commands from your project's root folder.
 ## Run the Audit
 
 ::: tip Start from your project folder
-Open your AI assistant in the root folder of your storefront's Storefront Next project. The audit checks the project's source code and build as well as the deployed pages, so the findings can point to the files to fix. Use the project version that's deployed, so the source matches the pages being measured.
+Open your AI assistant in the root folder of your storefront's Storefront Next project. The audit checks the project's source code and build as well as the deployed pages, so the findings can point to the files to fix. Use the project version that's deployed. The audit doesn't compare your source with the live site, so if they differ, findings can point to code that isn't deployed.
 :::
 
 Ask your assistant to audit your storefront's address:
@@ -127,7 +127,7 @@ It opens the latest audit. Use the dashboard's run list to view or delete earlie
 
 - The audit reads your project without changing your source code. It only installs dependencies and rebuilds `build/`, and asks before doing either.
 - Measurements and reports stay on your machine in `.site-audit/`. Don't commit that folder.
-- The `sfnext audit` commands send anonymous usage data to Salesforce: start, success, and error events, counts such as the number of pages and findings by severity, and the launch result. They don't send URLs, file paths, finding details, or error messages. To turn this off, set the `SF_DISABLE_TELEMETRY` or `SFCC_DISABLE_TELEMETRY` environment variable to `true`.
+- The `sfnext audit prepare` and `sfnext audit finalize` commands send anonymous usage data to Salesforce: the command and its duration, counts such as the number of pages and findings by severity, the launch result, the operating system and Node.js version, and an anonymous installation ID. They don't send URLs, page names, file paths, finding details, or error messages. To turn this off, set the `SF_DISABLE_TELEMETRY` or `SFCC_DISABLE_TELEMETRY` environment variable to `true` before you run the audit.
 
 ## Next Steps
 
