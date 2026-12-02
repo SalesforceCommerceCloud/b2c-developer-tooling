@@ -242,6 +242,18 @@ b2c setup ide tsserver-plugin --json
 
 The B2C DX VS Code extension needs no setup — it injects the same TypeScript Server plugin at runtime.
 
+## Cyberduck Profile
+
+`b2c setup cyberduck` writes a Cyberduck / Mountain Duck connection profile for the instance's WebDAV that signs in with the user's Account Manager account in the browser (Authorization Code + PKCE, built-in client). No access key or secret is stored in the profile; Cyberduck keeps the tokens in the system keychain. A configured API client is ignored because Cyberduck has no client credentials grant; `--client-id` (plus `--redirect-uri`) selects another public PKCE client.
+
+```bash
+# Write and install a profile for the active instance
+b2c setup cyberduck --open
+
+# Another instance, opening in the cartridges root (default root: impex)
+b2c setup cyberduck --instance staging --root cartridges --output ~/Downloads
+```
+
 ## OpenShell Sandbox (Beta)
 
 `b2c setup openshell` creates an NVIDIA OpenShell sandbox from the resolved configuration. Secrets stay on the OpenShell gateway, and the sandbox can reach only the B2C hosts in use, at the configured Safety Mode level (or `NONE` if unset); Safety Mode rules carry over. Requires the `openshell` CLI with a running gateway, and Docker.

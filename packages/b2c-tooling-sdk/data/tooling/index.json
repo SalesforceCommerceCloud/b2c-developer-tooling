@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-11-16T02:24:17.310Z",
+  "generatedAt": "2026-12-02T14:22:15.274Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -251,8 +251,8 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/setup.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/setup.md",
-      "headings": "b2c setup inspect • Usage • Flags • Examples • Output • Sensitive Values • See Also • b2c setup get / set / unset • Usage • Examples • Global Default Configuration • b2c setup default-config set • b2c setup default-config get • b2c setup default-config unset • b2c setup ide • Usage • Examples • b2c setup ide vscode-types • Usage • Flags • Examples • Output • b2c setup ide tsserver-plugin • Usage • Flags • Examples • Output • b2c setup instance list • Usage • Flags • Examples • Output • b2c setup instance create • Usage • Arguments • Flags • Examples • Interactive Mode • b2c setup instance remove • Usage • Arguments • Flags • Examples • b2c setup instance set-active • Usage • Arguments • Flags • Examples • How Active Instance Works • b2c setup openshell • Usage • Flags • Examples • See Also • b2c setup skills • Usage • Arguments • Flags • Supported IDEs • Examples • Interactive Mode • Claude Code Recommendation • Skill Sets • Output • Environment • See Also",
-      "preview": "Commands for viewing configuration, managing instances, installing AI agent skills, and generating IDE integration scripts."
+      "headings": "b2c setup inspect • Usage • Flags • Examples • Output • Sensitive Values • See Also • b2c setup get / set / unset • Usage • Examples • Global Default Configuration • b2c setup default-config set • b2c setup default-config get • b2c setup default-config unset • b2c setup ide • Usage • Examples • b2c setup ide vscode-types • Usage • Flags • Examples • Output • b2c setup ide tsserver-plugin • Usage • Flags • Examples • Output • b2c setup instance list • Usage • Flags • Examples • Output • b2c setup instance create • Usage • Arguments • Flags • Examples • Interactive Mode • b2c setup instance remove • Usage • Arguments • Flags • Examples • b2c setup instance set-active • Usage • Arguments • Flags • Examples • How Active Instance Works • b2c setup cyberduck • Usage • Flags • Examples • See Also • b2c setup openshell • Usage • Flags • Examples • See Also • b2c setup skills • Usage • Arguments • Flags • Supported IDEs • Examples • Interactive Mode • Claude Code Recommendation • Skill Sets • Output • Environment • See Also",
+      "preview": "Commands for viewing configuration, managing instances, installing AI agent skills, generating IDE integration scripts, and creating Cyberduck profiles."
     },
     {
       "id": "cli-sfnext",
