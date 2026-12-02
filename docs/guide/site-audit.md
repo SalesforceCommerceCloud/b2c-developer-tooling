@@ -10,7 +10,7 @@ Run an audit before you launch, and again after significant changes such as a ne
 
 <ExamplePrompt>
 
-> Run a site audit of https://www.example.com
+> We plan to launch our storefront at https://www.example.com. Run a site audit and tell me what we need to fix before launch.
 
 </ExamplePrompt>
 
@@ -71,15 +71,19 @@ Run these commands from your project's root folder.
 
 ## Run the Audit
 
-Open your AI assistant in the project's root folder and ask it to audit your storefront's address:
+::: tip Start from your project folder
+Open your AI assistant in the root folder of your storefront's Storefront Next project. The audit checks the project's source code and build as well as the deployed pages, so the findings can point to the files to fix. Use the project version that's deployed, so the source matches the pages being measured.
+:::
+
+Ask your assistant to audit your storefront's address:
 
 <ExamplePrompt>
 
-> Run a site audit of https://www.example.com
+> Run a site audit of our storefront at https://www.example.com.
 
 </ExamplePrompt>
 
-The assistant finds a category page and a product page from your home page and tells you which three pages it will audit. You can replace any of them, or name the pages to audit in your request. A full audit takes about 30 minutes. During that time, the assistant:
+The assistant finds a category page and a product page from your home page and tells you which three pages it will audit. You can replace any of them before the audit starts, or name the pages in your request. A full audit takes about 30 minutes. During that time, the assistant:
 
 1. Opens a local dashboard in your browser, at `http://localhost:8787` by default, where you can follow progress.
 2. Asks before installing the project's dependencies and building it. The build replaces the contents of the project's `build/` folder. If you prefer not to build, say so: the report then lists the JavaScript bundle checks as not verified.
@@ -93,7 +97,7 @@ The audit reports problems but doesn't change your code. After the audit, ask yo
 
 <ExamplePrompt>
 
-> Fix the Total Blocking Time finding on the home page. Show me the proposed change before editing.
+> Fix the Total Blocking Time finding on the home page. Explain the cause and show me the proposed change before you edit any files.
 
 </ExamplePrompt>
 
@@ -123,7 +127,6 @@ It opens the latest audit. Use the dashboard's run list to view or delete earlie
 
 - The audit reads your project without changing your source code. It only installs dependencies and rebuilds `build/`, and asks before doing either.
 - Measurements and reports stay on your machine in `.site-audit/`. Don't commit that folder.
-- The `sfnext audit` commands send anonymous usage data: start, success, and error events, counts such as the number of pages and findings by severity, and the launch result. They don't send URLs, file paths, finding details, or error messages. To turn this off, set `SF_DISABLE_TELEMETRY=true`.
 
 ## Next Steps
 
