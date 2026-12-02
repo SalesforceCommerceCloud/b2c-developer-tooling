@@ -17,6 +17,11 @@ export SFCC_LOG_LEVEL="${SFCC_LOG_LEVEL:-debug}"
 # Script directory for relative paths
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLI="$SCRIPT_DIR/../../bin/run.js"
+# On Git Bash, use a Windows path so the CLI still runs when MSYS2_ARG_CONV_EXCL
+# disables path conversion for remote arguments.
+if command -v cygpath >/dev/null 2>&1; then
+    CLI="$(cygpath -m "$CLI")"
+fi
 
 # Fixtures paths
 CARTRIDGE_PATH="$SCRIPT_DIR/fixtures/cartridges"
