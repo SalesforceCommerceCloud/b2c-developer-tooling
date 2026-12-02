@@ -14,7 +14,7 @@ Compare four views of the same queries in one HTML report:
 | **API · ACS**            | Shopper Search API, `--search-mode semantic` (`b2c search capture`)                         | Phase 1, ACS on  |
 | **API · Native**         | Shopper Search API, `--search-mode lexical`                                                 | Phase 1          |
 
-The report is built by `scripts/build-report.mjs` in this skill. Like `b2c search diff`, it reports differences only and gives no pass or fail verdict.
+The report is built by `scripts/build-storefront-report.mjs` in this skill. Like `b2c search diff`, it reports differences only and gives no pass or fail verdict.
 
 ## Rules
 
@@ -68,7 +68,7 @@ jq '.results[0] | {status, total, hits: (.hits | length), first: .hits[0], sorti
 | `sortingOptions` empty                     | Pass `--sort-selector` for the sort dropdown options                                                                                 |
 | `finalUrl` is a category or product page   | The query has a search redirect; the report flags it                                                                                 |
 
-The defaults fit SFRA (`.product[data-pid]` tiles, `select[name=sort-order]`, `srule` sort parameter, `sz` page size). Use `--search-path`, `--query-param`, `--sort-param`, and `--size-param` for other URL shapes. `--network-log network.json` records the requests the browser makes (no headers, bodies, or parameter values) and flags Shopper API and Cimulate calls; an SFRA page searches on the server, so it shows no search calls either way.
+The defaults fit SFRA (`.product[data-pid]` tiles, `select[name=sort-order]`, `srule` sort parameter, `sz` page size). Use `--search-path`, `--query-param`, `--sort-param`, and `--size-param` for other URL shapes. Add `--headed` to watch the searches in a visible Chromium window while the capture runs; it is a little slower and the window takes focus while each capture runs, so leave it off for long runs. `--network-log network.json` records the requests the browser makes (no headers, bodies, or parameter values) and flags Shopper API and Cimulate calls; an SFRA page searches on the server, so it shows no search calls either way.
 
 ### 3. Choose the sorts
 
@@ -140,35 +140,34 @@ Then tell the user phase 2 is done and remind them to turn Agentic Commerce Sear
 
 ### 7. Build the report
 
-Each `--set` is one tab: `<name>|<label>=<capture.json>|...`. `--pairs` picks the columns compared, by position, and `!` flags queries whose overlap is below 50%:
+The script finds the captures by name (`storefront-acs-on<sort>.json`, `storefront-acs-off<sort>.json`, `scapi-semantic-24<sort>.json`, `scapi-lexical-24<sort>.json`, where `<sort>` is empty, `-relevance`, `-price-asc`, or `-price-desc`) and only reads them:
 
 ```bash
-four() { echo "$1|storefront-acs-on$2.json|storefront-acs-off$2.json|API · ACS=scapi-semantic-24$2.json|API · Native=scapi-lexical-24$2.json"; }
-node "$S/build-report.mjs" --title "<SiteID> storefront search: Agentic Commerce Search on vs off" --output storefront-acs-report.html \
-  --subtitle "What the storefront search page shows with Agentic Commerce Search on and off, next to the Shopper Search API with ACS (semantic) and native (lexical) search." \
-  --pairs "1:2,1:3!,2:4!,3:4" \
-  --set "$(four 'Default order' '')" \
-  --set "$(four 'Relevance' -relevance)" \
-  --set "$(four 'Price: low to high' -price-asc)" \
-  --set "$(four 'Price: high to low' -price-desc)"
+node "$S/build-storefront-report.mjs" --dir . --output storefront-acs-report.html
 open storefront-acs-report.html
 ```
 
-Column labels come from each storefront capture's `--label`. `--k` sets the overlap depth (default 10) and `--show` the products listed per column (default 12). To build a report before phase 2, leave the ACS-off file out of each set and use `--pairs "1:2!,1:3,2:3"`.
+A capture that does not exist yet is shown as "Not captured yet", so the same command builds a phase 1 report before ACS is switched off; run it again after phase 2. `--api-suffix` changes the `-24` in the API file names, and `--title` the title.
 
 `b2c search diff storefront-acs-on.json storefront-acs-off.json` also works on storefront captures; `b2c search analyze` accepts Shopper Search captures only.
 
 ## Reading the report
 
-- **Storefront · ACS on ↔ ACS off**: how much switching Agentic Commerce Search changes what shoppers see. Read the totals and zero results with it: queries that return nothing with one engine and products with the other are the ones shoppers notice.
-- **Storefront · ACS on ↔ API · ACS** and **Storefront · ACS off ↔ API · Native**: each storefront phase should be close to the API column for the same engine. Low overlap points at storefront logic on top of the search (sorting rules, merchandising, search redirects, tile filtering), a different page size, cached pages, or a different engine serving the page.
-- **Storefront shows nothing, API has results**: check the screenshot first; a selector miss looks the same as an empty page.
-- **Same name elsewhere, different product ID** (yellow): the same product family under different IDs, for example a variation group and its master. It lowers overlap without being a ranking difference.
-- **Price order**: a price sort whose shown prices are not in the requested direction is flagged. Master and set tiles show their lowest price, and storefront tiles may show a price range or a sale price.
-- **Sort options and facets**: the panel on each tab lists the sort options each column offered; with ACS off, the storefront menu should list the site's native sorting rules.
-- **Redirected**: the storefront sent the query to another page (a search redirect), so it has no result list to compare.
+The page has two tables, each with one column per source (Storefront · ACS on, Storefront · ACS off, API · ACS, API · Native) and a **Comparison** column of short pointers:
 
-Summarize per tab: the overlap numbers, the queries flagged in the Notes column (failures and zero results first), and likely causes as things to check. Do not declare a pass or fail.
+1. **Search results**: one row per query, with buttons for the default order, relevance, and the two price sorts. Each column shows the result count and the first 5 products (the rest of the top 10 behind "Show more"). Green marks a product that is also in the top 10 of the column it is compared with: ACS on with ACS off, API · ACS with the storefront with ACS on, and API · Native with the storefront with ACS off. Yellow marks the same name under another product ID. The comparison says how many of the top 10 are the same for each pair, and flags zero results, search redirects, large count gaps, and lists not in price order.
+2. **Sorting and sort options**: one row per order with the sort ID each source used, whether the price order is correct (and the queries where it is not), zero results, and the average number of the same products per pair; then the sort options each source offers.
+
+How to read the pairs:
+
+- **Storefront ACS on vs off**: how much switching Agentic Commerce Search changes what shoppers see. Queries that return nothing with one and products with the other are the ones shoppers notice.
+- **Storefront ACS on vs API · ACS** and **Storefront ACS off vs API · Native**: each storefront phase should be close to the API with the same engine. A low number points at storefront logic on top of the search (sorting rules, merchandising, search redirects, tile filtering), a different page size, cached pages, or a different engine serving the page.
+- Storefront tiles carry the master product ID where the API returns the variation group (`100410` and `VG-100410`); the report matches them. Product sets and case packs under other IDs still show as yellow.
+- **Price order**: master and set tiles show their lowest price, and storefront tiles may show a price range or a sale price, so a correct sort can look out of order.
+- **Sort options**: with ACS on, the storefront menu should list the ACS options; with ACS off, the site's native sorting rules. If the ACS-off menu still lists the ACS options, the page is probably cached.
+- **Storefront shows nothing, API has results**: check the screenshot first; a selector miss looks the same as an empty page.
+
+Summarize the comparison numbers per order, the queries with zero results or redirects first, and likely causes as things to check. Do not declare a pass or fail.
 
 ## Related Skills
 
