@@ -27,6 +27,7 @@ export default class ContentValidate extends BaseCommand<typeof ContentValidate>
   static args = {
     files: Args.string({
       description: 'File(s), directory, or glob pattern(s) for JSON metadefinition files to validate',
+      multiple: true,
       required: true,
     }),
   };
@@ -52,9 +53,6 @@ export default class ContentValidate extends BaseCommand<typeof ContentValidate>
     }),
   };
 
-  // Allow multiple file arguments
-  static strict = false;
-
   protected operations: {
     glob: (pattern: string, options?: {nodir?: boolean}) => Promise<string[]>;
     validateMetaDefinitionFile: typeof validateMetaDefinitionFile;
@@ -64,8 +62,8 @@ export default class ContentValidate extends BaseCommand<typeof ContentValidate>
   };
 
   async run(): Promise<ContentValidateResponse> {
-    const {argv, flags} = await this.parse(ContentValidate);
-    const patterns = argv as string[];
+    const {flags} = this;
+    const patterns = this.args.files;
 
     if (patterns.length === 0) {
       this.error('At least one file path, directory, or glob pattern is required.');
