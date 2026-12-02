@@ -1,9 +1,9 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-11-05T20:19:48.199Z",
+  "generatedAt": "2026-12-02T14:29:23.514Z",
   "source": {
-    "sha": "9195fcd695d1d9a8bd0fd5adc48ad27d44fabf7b",
-    "committedAt": "2026-11-05T13:16:19-05:00",
+    "sha": "2193645475c7becf436694858bda7e90e3096446",
+    "committedAt": "2026-12-01T16:05:59-08:00",
     "ref": "main"
   },
   "entries": [
@@ -7665,6 +7665,33 @@
       ]
     },
     {
+      "id": "b2c-commerce/reports-dashboards-visits",
+      "title": "How Reports and Dashboards Counts Visits",
+      "category": "b2c-commerce",
+      "url": "https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/reports-dashboards-visits.html",
+      "sourceUrl": "https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/reports-dashboards-visits.md",
+      "headings": "Sites Have One Data Source • Hybrid Sites • How Consent Affects Visits • How User Agent and Device Type Are Determined • SFRA and SiteGenesis • Headless Storefronts • Compare SFRA and Headless Storefronts • Read Visits as a Trend • See Also",
+      "summary": "Visit counting in Reports & Dashboards: how SFRA, SiteGenesis, and headless storefronts define visits, data sources, bot filtering, consent, and device type.",
+      "keywords": [
+        "visit count definition",
+        "Source for Activities setting",
+        "web adapter logs",
+        "Einstein Activities API",
+        "__Analytics-Start beacon",
+        "clientUserAgent parameter",
+        "user agent device type",
+        "bot filtering visits",
+        "tracking consent opt-in",
+        "30 minutes inactivity visit",
+        "hybrid site visit tracking",
+        "headless migration visit baseline",
+        "Proxy User Agent setting"
+      ],
+      "relatedEntries": [
+        "b2c-commerce/track-analytics"
+      ]
+    },
+    {
       "id": "b2c-commerce/submission-review",
       "title": "Publish to the App Registry",
       "category": "b2c-commerce",
@@ -7835,7 +7862,7 @@
       "category": "b2c-commerce",
       "url": "https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/track-analytics.html",
       "sourceUrl": "https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/track-analytics.md",
-      "headings": "See Also",
+      "headings": "Set Up Analytics for Your Storefront • See Also",
       "summary": "Analytics tools for B2C Commerce, linking to guides on Analytics Reporting Integration and Reports & Dashboards for making data-driven decisions.",
       "keywords": [
         "analytics reporting integration",
@@ -7851,7 +7878,8 @@
         "analytics guides"
       ],
       "relatedEntries": [
-        "b2c-commerce/developer-workflow"
+        "b2c-commerce/developer-workflow",
+        "b2c-commerce/reports-dashboards-visits"
       ]
     },
     {
@@ -8455,7 +8483,7 @@
       "category": "commerce-api",
       "url": "https://developer.salesforce.com/docs/commerce/commerce-api/guide/cdn-cache-rules.html",
       "sourceUrl": "https://developer.salesforce.com/docs/commerce/commerce-api/guide/cdn-cache-rules.md",
-      "headings": "Default Cached File Extensions • Cache Rule Parameters • Required Parameters • Optional Parameters • Supported Expression Fields for Cache Rules • Expression Examples • API Usage • Create a Cache Rule • Get All Cache Rules • Update a Cache Rule • Delete a Cache Rule • Best Practices and Common Mistakes • Best Practices • Common Mistakes • Common Use Cases • Cache PWA Kit Product Detail Pages • Cache SFRA Content Pages • Integrate with Cache Purge • Frequently Asked Questions (FAQ) • Can I use cache rules to bypass cache? • What happens if multiple cache rules match? • Do cache rules override origin Cache-Control headers? • Can I cache POST requests? • Why is my content not being cached? • What should I do if stale content is being served? • What's the difference between `excludeQueryStrings` and `ignoreQueryStringsOrder`? • What happens if I delete a cache rule?",
+      "headings": "Default Cached File Extensions • Cache Rule Parameters • Required Parameters • Optional Parameters • Supported Expression Fields for Cache Rules • Expression Examples • API Usage • Create a Cache Rule • Get All Cache Rules • Update a Cache Rule • Delete a Cache Rule • Best Practices and Common Mistakes • Best Practices • Common Mistakes • Common Use Cases • Cache PWA Kit Product Detail Pages • Cache SFRA Content Pages • Integrate with Cache Purge • Frequently Asked Questions (FAQ) • Can I use cache rules to bypass cache? • What happens if multiple cache rules match? • Do cache rules override origin Cache-Control headers? • Can I cache POST requests? • Why is my content not being cached? • What should I do if stale content is being served? • What's the difference between `excludeQueryStrings` and `ignoreQueryStringsOrder`? • Can I define a custom cache key? • What happens if I delete a cache rule?",
       "summary": "Configure eCDN cache rules to make HTML, JSON, or unlisted file extensions eligible for edge caching, enabling cache purging by tag or path; origin Cache-Control headers still decide actual caching.",
       "keywords": [
         "eCDN cache rule",
@@ -8914,7 +8942,7 @@
       "category": "commerce-api",
       "url": "https://developer.salesforce.com/docs/commerce/commerce-api/guide/cdn-zones-wafv2.html",
       "sourceUrl": "https://developer.salesforce.com/docs/commerce/commerce-api/guide/cdn-zones-wafv2.md",
-      "headings": "eCDN Managed Ruleset • OWASP Managed Ruleset • Paranoia Level • Threat Score • Anomaly Score Threshold • Exposed Credentials Check Ruleset • Configure Managed Rulesets • Configure Managed Rulesets Using Business Manager • Configure Managed Rulesets Using CDN-API • Configure Managed Rule Overrides • Best Practices for WAFv2 Migration • False Positives",
+      "headings": "eCDN Managed Ruleset • OWASP Managed Ruleset • Paranoia Level • Threat Score • Anomaly Score Threshold • Leaked Credentials Check • Configure Managed Rulesets • Configure Managed Rulesets Using Business Manager • Configure Managed Rulesets Using CDN-API • Configure Managed Rule Overrides • False Positives",
       "summary": "Configure eCDN WAFv2 managed rulesets, rule overrides, and OWASP paranoia/anomaly settings through Business Manager or CDN-API to reduce false positives and migrate from WAFv1 safely.",
       "keywords": [
         "WAFv2 managed ruleset",
@@ -13153,6 +13181,7 @@
         "pwa-kit-managed-runtime/multiple-shipments",
         "pwa-kit-managed-runtime/address-autocomplete",
         "pwa-kit-managed-runtime/one-click-checkout",
+        "pwa-kit-managed-runtime/express-checkout",
         "pwa-kit-managed-runtime/tracking-consent",
         "pwa-kit-managed-runtime/protect-storefront",
         "pwa-kit-managed-runtime/scapi-request-identification",
@@ -13575,6 +13604,34 @@
         "pwa-kit-managed-runtime/build-customize",
         "pwa-kit-managed-runtime/env-var-3rd-party-CMS",
         "pwa-kit-managed-runtime/env-var-feature-access"
+      ]
+    },
+    {
+      "id": "pwa-kit-managed-runtime/express-checkout",
+      "title": "Integrate Express Checkout with the B2C Shopper Agent on PWA Kit Storefronts",
+      "category": "pwa-kit-managed-runtime",
+      "url": "https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/express-checkout.html",
+      "sourceUrl": "https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/express-checkout.md",
+      "headings": "Prerequisites • Steps • See Also",
+      "summary": "Integrate Apple Pay, Google Pay, and other express checkout methods into the Shopper Agent chat on a PWA Kit storefront by building a React provider component (PWA Kit 3.22+).",
+      "keywords": [
+        "express checkout provider",
+        "Apple Pay PWA Kit",
+        "Google Pay Shopper Agent",
+        "Payments-Express route",
+        "cc_expressCheckoutEnabled",
+        "cc_cdnVersion",
+        "COMMERCE_AGENT_SETTINGS",
+        "isCartMgmtSupported",
+        "expressPaymentUrlDefault AgentScript",
+        "order_confirmation allowed_components",
+        "available unavailable success failure cancel callbacks",
+        "shopperMessage 200 characters",
+        "Agentforce Commerce Client setup",
+        "register domain Apple Pay"
+      ],
+      "relatedEntries": [
+        "pwa-kit-managed-runtime/build-customize"
       ]
     },
     {
@@ -14216,7 +14273,7 @@
       "category": "pwa-kit-managed-runtime",
       "url": "https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/passwordless-login.html",
       "sourceUrl": "https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/guide/passwordless-login.md",
-      "headings": "Prerequisites • Configure Passwordless Login • Configure Email Mode • Complete the Email Mode Configuration in Your PWA Kit Project • Configure Callback Mode • 1. Configure the Callback URL • a. Option 1: Use an External Callback URL • b. Option 2: Use a Agentforce Marketing Integration • c. Option 3: Use a Custom POST Endpoint in Your PWA Kit Project • 2. Allowlist the Callback URL • 3. Complete the Callback Mode Configuration in Your PWA Kit Project • Best Practices for Passwordless Login • Troubleshoot Passwordless Login • Unexpected Results with Passwordless Login • See Also",
+      "headings": "Prerequisites • Configure Passwordless Login • Configure Email Mode • Complete the Email Mode Configuration in Your PWA Kit Project • Configure Callback Mode • 1. Configure the Callback URL • a. Option 1: Use an External Callback URL • b. Option 2: Use a Agentforce Marketing Integration • c. Option 3: Use a Custom POST Endpoint in Your PWA Kit Project • 2. Allowlist the Callback URL • 3. Complete the Callback Mode Configuration in Your PWA Kit Project • Best Practices for Passwordless Login • Troubleshoot Passwordless Login • Unexpected Results with Passwordless Login • Passwordless Token Exchange Doesn’t Send `login_id` After Upgrade • See Also",
       "summary": "Enable and configure passwordless login in a PWA Kit site so shoppers sign in with an email or text verification code or magic link, using email, callback, or custom POST modes.",
       "keywords": [
         "passwordless login PWA Kit",
@@ -16911,7 +16968,7 @@
       "category": "sfnext",
       "url": "https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-intl.html",
       "sourceUrl": "https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-intl.md",
-      "headings": "Prerequisites • Quick Start • Architecture Overview • Server-side and Client-side Flow • File Structure • Configuration • Supported Languages and Currencies • Locale Detection • Switching Languages and Currencies at Runtime • Language Switching • Currency Switching • Usage Examples • In React Components • In Non-Component Code • In Route Loaders and Actions (Server-side) • Adding New Translations • Approach: Single JSON File Per Language • Understanding Namespaces • Using Your New Translations • Extension Translations • File Structure for Extensions • Namespace Convention • How Locale Discovery Works • Adding Translations to an Extension • Using Extension Translations • Using a Different i18n Library • Best Practices • Type Safety",
+      "headings": "Prerequisites • Quick Start • Architecture Overview • Server-side and Client-side Flow • File Structure • Configuration • Supported Languages and Currencies • Translation Fallback • Locale Detection • Switching Languages and Currencies at Runtime • Language Switching • Currency Switching • Usage Examples • In React Components • In Non-Component Code • In Route Loaders and Actions (Server-side) • Adding New Translations • Approach: Single JSON File Per Language • Understanding Namespaces • Using Your New Translations • Extension Translations • File Structure for Extensions • Namespace Convention • How Locale Discovery Works • Adding Translations to an Extension • Using Extension Translations • Using a Different i18n Library • Best Practices • Type Safety",
       "summary": "Set up multilingual storefronts with i18next and remix-i18next: manage locale JSON files, switch languages and currencies at runtime, and use useTranslation or getTranslation for translated strings.",
       "keywords": [
         "i18next",
@@ -17793,7 +17850,7 @@
       "category": "sfnext",
       "url": "https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-page-designer-customize-sf.html",
       "sourceUrl": "https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-page-designer-customize-sf.md",
-      "headings": "Before You Begin • Customize the Storefront in Page Designer • Target Campaigns and Promotions • Prerequisites • Steps • Locale Fallback",
+      "headings": "Before You Begin • Customize the Storefront in Page Designer • Target Campaigns and Promotions • Prerequisites • Steps • Locale Fallback • See Also",
       "summary": "Customize Storefront Next pages in Page Designer from Business Manager: add pages and components, preview by locale and device, publish live, and target campaigns, promotions, or customer groups.",
       "keywords": [
         "Page Designer storefront",
@@ -17875,7 +17932,7 @@
       "category": "sfnext",
       "url": "https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-passwordless-login.html",
       "sourceUrl": "https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-passwordless-login.md",
-      "headings": "Prerequisites • Configure Settings • Configuration Options • Delivery Modes • Email Mode (SLAS Native Email Service) • Callback Mode (Custom Delivery) • Option 1 — External Callback URL • Option 2 — Custom POST Endpoint in Your Storefront • Option 3 – Use Marketing Cloud as the Service Provider • Best Practices for Passwordless Login",
+      "headings": "Prerequisites • Configure Settings • Configuration Options • Delivery Modes • Email Mode (SLAS Native Email Service) • Callback Mode (Custom Delivery) • Option 1 — External Callback URL • Option 2 — Custom POST Endpoint in Your Storefront • Option 3 – Use Marketing Cloud as the Service Provider • Best Practices for Passwordless Login • Troubleshoot Passwordless Login",
       "summary": "Configure passwordless login in Storefront Next through SLAS, using a one-time passcode or magic link sent by email, SMS, or a custom callback; not supported on hybrid storefronts.",
       "keywords": [
         "passwordless login setup",
@@ -19806,7 +19863,8 @@
         "sfra/b2c-sfra-standards-compliance",
         "sfra/b2c-testing-sfra",
         "sfra/b2c-sfra-consent-tracking",
-        "sfra/b2c-sfra-download-pi-data"
+        "sfra/b2c-sfra-download-pi-data",
+        "sfra/b2c-shopper-agent-express-checkout-cartridge"
       ]
     },
     {
@@ -19916,6 +19974,34 @@
       ],
       "relatedEntries": [
         "sfra/sfra-overview"
+      ]
+    },
+    {
+      "id": "sfra/b2c-shopper-agent-express-checkout-cartridge",
+      "title": "Build a Cartridge to Integrate Express Checkout with the B2C Shopper Agent on SFRA Storefronts",
+      "category": "sfra",
+      "url": "https://developer.salesforce.com/docs/commerce/sfra/guide/b2c-shopper-agent-express-checkout-cartridge.html",
+      "sourceUrl": "https://developer.salesforce.com/docs/commerce/sfra/guide/b2c-shopper-agent-express-checkout-cartridge.md",
+      "headings": "Prerequisites • Context • Steps • See Also",
+      "summary": "Build a cartridge that connects a third-party express checkout provider to the B2C Shopper Agent on SFRA, serving cart and product routes and reporting payment results.",
+      "keywords": [
+        "express checkout SFRA",
+        "Shopper Agent payment cartridge",
+        "Payments-Express route",
+        "Payments-ExpressProduct route",
+        "express.payment.success postMessage",
+        "expressPaymentUrlDefault AgentScript",
+        "cc_expressCheckoutEnabled",
+        "cc_cdnVersion 1.48.5",
+        "cc_routingAttributes isCartMgmtSupported",
+        "plugin_commerce_client cartridge path",
+        "Apple Pay domain registration",
+        "payment iframe Shopper Agent",
+        "express payment failure cancel message",
+        "order confirmation allowed_components"
+      ],
+      "relatedEntries": [
+        "sfra/b2c-sfra-features-and-comps"
       ]
     },
     {

@@ -39,7 +39,6 @@ for (const mode of ['legacy', '2026-07-28'] as const) {
       });
       const controller = new AbortController();
       const sent = spy(transport, 'send');
-      let pid: number | undefined;
       try {
         await client.connect(transport);
         let stderr = '';
@@ -59,26 +58,14 @@ for (const mode of ['legacy', '2026-07-28'] as const) {
             {signal: controller.signal},
           )
           .catch((error: unknown) => error);
-        await until(async () => {
-          const match = stderr.match(/"?workerPid"?\s*:\s*(\d+)/);
-          if (!match) return false;
-          pid = Number(match[1]);
-          return true;
-        });
+        // Code mode runs each program in a QuickJS VM on its own worker thread.
+        await until(async () => stderr.includes('SCAPI code VM started'));
         const call = sent.getCalls().find(({args}) => 'method' in args[0] && args[0].method === 'tools/call')?.args[0];
         expect(call).to.have.property('id', mode === 'legacy' ? 1 : 0);
         controller.abort();
         await running;
         // Client promise rejection alone does not prove the server stopped execution.
-        await until(async () => {
-          try {
-            process.kill(pid!, 0);
-            return false;
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'ESRCH') return true;
-            throw error;
-          }
-        });
+        await until(async () => stderr.includes('SCAPI code VM worker exited'));
         const result = await client.callTool({
           name: 'scapi_search',
           arguments: {skillRead: true, code: 'async () => 42'},
@@ -91,13 +78,6 @@ for (const mode of ['legacy', '2026-07-28'] as const) {
         expect(JSON.parse(content[0].text)).to.have.property('result', 42);
       } finally {
         controller.abort();
-        if (pid) {
-          try {
-            process.kill(pid, 'SIGKILL');
-          } catch {
-            /* Already stopped. */
-          }
-        }
         await client.close();
       }
     });

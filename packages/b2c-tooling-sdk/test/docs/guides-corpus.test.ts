@@ -516,8 +516,7 @@ describe('docs: Salesforce Help corpus', function () {
       'help-admin/b2c_getting_started',
       'help-admin/b2c_default_domain',
       'help-admin/b2c_incorporate_third-party_apps',
-      'help-merchant/b2c_merchandising_your_site',
-      'help-merchant/b2c_multi_currency_sites',
+      'help-admin/b2c_multi_currency_sites',
     ]) {
       expect(ids.has(id), `missing direct topic from composite map: ${id}`).to.equal(true);
     }

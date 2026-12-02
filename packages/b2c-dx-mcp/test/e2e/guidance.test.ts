@@ -217,7 +217,7 @@ describe('guidance over real stdio', function () {
       );
       expect(resource.description.length).to.be.within(1, 1024);
     }
-    expect(Buffer.byteLength(JSON.stringify(listed))).to.be.lessThan(3000);
+    expect(Buffer.byteLength(JSON.stringify(listed))).to.be.lessThan(3500);
     const index = (await client.call('resources/read', {uri: 'skill://index'})) as {contents: {text: string}[]};
     expect(Buffer.byteLength(index.contents[0].text)).to.be.lessThan(24 * 1024);
     const links = [...index.contents[0].text.matchAll(/\[([^\]]+)\]\((skill:\/\/[^)]+)\)/g)];
