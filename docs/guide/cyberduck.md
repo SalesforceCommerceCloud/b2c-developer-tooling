@@ -6,9 +6,7 @@ description: Browse and transfer B2C Commerce WebDAV files in Cyberduck or Mount
 
 [Cyberduck](https://cyberduck.io/) and [Mountain Duck](https://mountainduck.io/) let you browse an instance's WebDAV files on your desktop: open logs, and drag files to and from Impex or Cartridges. With `b2c setup cyberduck`, you sign in with your Account Manager account, so you don't need a WebDAV access key.
 
-<!-- TODO: add docs/public/screenshots/cyberduck-impex.png (Cyberduck browsing an instance's Impex folder), then uncomment:
-[![Cyberduck browsing the Impex folder of a sandbox with a bookmark created by b2c setup cyberduck.](/screenshots/cyberduck-impex.png)](/screenshots/cyberduck-impex.png)
--->
+[![Cyberduck bookmarks for two sandboxes, with one bookmark open showing the B2C Commerce WebDAV (Account Manager) profile, the sandbox server, and the WebDAV path, ready to connect.](/screenshots/cyberduck-bookmark.png)](/screenshots/cyberduck-bookmark.png)
 
 ## Set Up
 

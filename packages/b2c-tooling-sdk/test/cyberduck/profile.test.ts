@@ -42,6 +42,7 @@ describe('cyberduck/profile', () => {
 
     const {content} = profile;
     expect(stringValue(content, 'Protocol')).to.equal('davs');
+    expect(stringValue(content, 'Description')).to.equal('B2C Commerce WebDAV (abcd-001, Account Manager)');
     expect(stringValue(content, 'Default Hostname')).to.equal(HOST);
     expect(stringValue(content, 'Default Path')).to.equal('/on/demandware.servlet/webdav/Sites/Impex');
     expect(stringValue(content, 'OAuth Authorization Url')).to.equal(

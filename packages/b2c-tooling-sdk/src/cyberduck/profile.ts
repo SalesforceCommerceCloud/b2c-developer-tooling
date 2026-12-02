@@ -151,7 +151,7 @@ export function buildCyberduckProfile(options: CyberduckProfileOptions): Cyberdu
   }
   const path = `${WEBDAV_BASE_PATH}/${root}`;
   const vendor = `b2c-commerce-${slug(hostname)}`;
-  const description = `B2C Commerce WebDAV (${name})`;
+  const description = `B2C Commerce WebDAV (${name}, Account Manager)`;
 
   const string = (key: string, value: string) =>
     `        <key>${escapeXml(key)}</key>\n        <string>${escapeXml(value)}</string>`;
