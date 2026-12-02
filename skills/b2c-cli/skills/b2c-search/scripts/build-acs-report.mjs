@@ -187,7 +187,7 @@ variants.sort(
 const base = variants.find((v) => !v.browse && v.detail === 'default order') ?? variants[0];
 const meta = base.sem.request ?? {};
 
-// --- Plain-language takeaways ---------------------------------------------
+// --- Text helpers -----------------------------------------------------------
 
 const ENT = {amp: '&', reg: '®', trade: '™', copy: '©', quot: '"', apos: "'", nbsp: ' '};
 const esc = (s) =>
@@ -197,65 +197,158 @@ const esc = (s) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-const list = (xs, n = 6) => {
+const quoteList = (xs, n = 8) => {
   const q = xs.slice(0, n).map((x) => `“${esc(x)}”`);
   return xs.length > n ? `${q.join(', ')} and ${xs.length - n} more` : q.join(', ');
 };
-const similarityWords = (x) =>
-  x === undefined ? 'cannot be compared' : x >= 7 ? 'mostly the same' : x >= 4 ? 'partly the same' : 'mostly different';
+const bigGap = (l, s) => Math.max(l, s) >= 3 * Math.max(1, Math.min(l, s)) && Math.max(l, s) >= 20;
+const SHOW = 5;
+const point = (tone, text) => `<li class="${tone}">${text}</li>`;
+const points = (xs) => `<ul class="points">${xs.join('')}</ul>`;
 
-const takeaways = [];
-const s0 = base.stats;
-if (s0.avgShared !== undefined) {
-  takeaways.push({
-    tone: s0.avgShared >= 7 ? 'ok' : 'info',
-    text: `On a typical search, the two engines have <b>${s0.avgShared.toFixed(1)} of their top ${TOP} products</b> in common, so shoppers see <b>${similarityWords(s0.avgShared)}</b> products. The first product is the same on ${s0.sameTop} of ${s0.sameTopOf} searches.`,
-  });
+// --- Table 1: every search ---------------------------------------------------
+
+function products(hits, other) {
+  if (!hits) return '<span class="bad">Request failed</span>';
+  if (!hits.length) return '<span class="zero">No products</span>';
+  const li = (h) => {
+    const both = other?.slice(0, TOP).some((x) => same(h, x));
+    const twin =
+      !both && other?.slice(0, TOP).some((x) => norm(x.productName) && norm(x.productName) === norm(h.productName));
+    const price = typeof h.price === 'number' ? `<span class="price">${h.price.toFixed(2)}</span>` : '';
+    return `<li class="${both ? 'both' : twin ? 'twin' : ''}"><span>${esc(h.productName ?? h.productId)}</span>${price}</li>`;
+  };
+  const first = hits.slice(0, SHOW).map(li).join('');
+  const rest = hits.slice(SHOW, TOP).map(li).join('');
+  return `<ol>${first}</ol>${rest ? `<details><summary>Show ${Math.min(TOP, hits.length) - SHOW} more</summary><ol start="${SHOW + 1}">${rest}</ol></details>` : ''}`;
 }
-if (s0.semOnlyZero.length)
-  takeaways.push({
-    tone: 'warn',
-    text: `Agentic Commerce Search found <b>nothing</b> for ${list(s0.semOnlyZero)}, where native search found products.`,
-  });
-if (s0.lexOnlyZero.length)
-  takeaways.push({
-    tone: 'ok',
-    text: `Native search found nothing for ${list(s0.lexOnlyZero)}, where Agentic Commerce Search found products.`,
-  });
-const bigGaps = base.rows
-  .filter((r) => r.lh && r.sh && r.lh.length && r.sh.length)
-  .map((r) => ({q: r.query, l: r.lexR.total ?? 0, s: r.semR.total ?? 0}))
-  .filter((r) => Math.max(r.l, r.s) >= 3 * Math.max(1, Math.min(r.l, r.s)) && Math.max(r.l, r.s) >= 20)
-  .sort(
-    (a, b) =>
-      Math.max(b.l, b.s) / Math.max(1, Math.min(b.l, b.s)) - Math.max(a.l, a.s) / Math.max(1, Math.min(a.l, a.s)),
+
+function results(r, hits) {
+  if (!ok(r)) return '';
+  return `<div class="total">${(r.total ?? 0).toLocaleString('en-US')} result${r.total === 1 ? '' : 's'}</div>`;
+}
+
+function compareSearch(r) {
+  if (!r.lh || !r.sh) return points([point('bad', 'A request failed, so this search cannot be compared.')]);
+  if (!r.sh.length && !r.lh.length) return points([point('muted', 'Neither engine found anything.')]);
+  if (!r.sh.length) return points([point('warn', '<b>ACS found nothing</b>; native search found products.')]);
+  if (!r.lh.length) return points([point('info', '<b>Native search found nothing</b>; ACS found products.')]);
+  const out = [];
+  const n = r.shared;
+  out.push(
+    point(
+      n >= Math.ceil(r.depth * 0.7) ? 'ok' : n === 0 ? 'warn' : 'info',
+      n === 0
+        ? `<b>None of the top ${r.depth}</b> products are the same.`
+        : `<b>${n} of the top ${r.depth}</b> products are the same (in any order).`,
+    ),
   );
-if (bigGaps.length) {
-  takeaways.push({
-    tone: 'info',
-    text: `Very different result counts: ${bigGaps
-      .slice(0, 5)
-      .map((g) => `“${esc(g.q)}” (native ${g.l}, ACS ${g.s})`)
-      .join(', ')}.`,
-  });
+  if (r.twins)
+    out.push(
+      point(
+        'muted',
+        `${r.twins} more ${r.twins === 1 ? 'has' : 'have'} the same name under another product ID (yellow).`,
+      ),
+    );
+  out.push(same(r.lh[0], r.sh[0]) ? point('ok', 'Same first product.') : point('muted', 'Different first product.'));
+  const l = r.lexR.total ?? 0;
+  const s = r.semR.total ?? 0;
+  if (bigGap(l, s)) out.push(point('info', `${l > s ? 'Native search' : 'ACS'} finds far more results.`));
+  if (r.semServed && r.semServed !== 'semantic') out.push(point('info', 'ACS was not used; native search answered.'));
+  return points(out);
 }
-for (const v of variants.filter((x) => x.dirLex || x.dirSem)) {
+
+const searchRows = base.rows
+  .map(
+    (r) => `<tr>
+  <th scope="row" class="query">${esc(r.query)}</th>
+  <td class="sem">${results(r.semR)}${products(r.sh, r.lh)}</td>
+  <td class="lex">${results(r.lexR)}${products(r.lh, r.sh)}</td>
+  <td class="cmp">${compareSearch(r)}</td></tr>`,
+  )
+  .join('');
+
+// --- Table 2: filters, sorting, and category pages ---------------------------
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : word.endsWith('h') ? 'es' : 's'}`;
+
+function engineCell(v, which) {
   const s = v.stats;
-  const part = (name, sorted, of) => (of ? `${name} sorted ${sorted} of ${of}` : `${name} could not be checked`);
-  const tone =
-    (s.semSortable && s.semSorted < s.semSortable) || (s.lexSortable && s.lexSorted < s.lexSortable) ? 'warn' : 'ok';
-  takeaways.push({
-    tone,
-    text: `<b>${esc(v.name)}</b>: ${part('ACS', s.semSorted, s.semSortable)}, ${part('native', s.lexSorted, s.lexSortable)} ${v.browse ? 'categories' : 'searches'} by price correctly.`,
-  });
+  const unit = v.browse ? 'category page' : 'search';
+  const lines = [];
+  const sorted = which === 'sem' ? s.semSorted : s.lexSorted;
+  const sortable = which === 'sem' ? s.semSortable : s.lexSortable;
+  if (sortable !== undefined) {
+    lines.push(
+      `<span class="tag ${sorted === sortable ? 'ok' : 'warn'}">Price order correct on ${sorted} of ${plural(sortable, unit)}</span>`,
+    );
+    const rowsNot = v.rows.filter((r) => {
+      const order = which === 'sem' ? r.semOrder : r.lexOrder;
+      const dir = which === 'sem' ? v.dirSem : v.dirLex;
+      return order && order !== dir && order !== 'flat';
+    });
+    if (rowsNot.length)
+      lines.push(
+        `<span class="small">Not in price order: ${quoteList(
+          rowsNot.map((r) => r.query),
+          6,
+        )}</span>`,
+      );
+  } else if ((which === 'sem' ? v.dirLex : v.dirSem) && !(which === 'sem' ? v.dirSem : v.dirLex)) {
+    lines.push('<span class="muted">No price sort found</span>');
+  }
+  const zero = which === 'sem' ? s.semZero : s.lexZero;
+  lines.push(zero ? `${plural(zero, unit)} with no results` : `Every ${unit} found products`);
+  if (which === 'sem' && s.fallback)
+    lines.push(`<span class="tag info">Native search answered ${s.fallback} of ${s.queries}</span>`);
+  return lines.map((x) => `<div>${x}</div>`).join('');
 }
-const browse = variants.filter((v) => v.browse);
-if (browse.length && browse.every((v) => v.stats.fallback === v.stats.queries)) {
-  takeaways.push({
-    tone: 'info',
-    text: 'Category pages were answered by <b>native search</b> even when Agentic Commerce Search was asked, so both columns show native results there.',
-  });
+
+function compareCheck(v) {
+  const s = v.stats;
+  const out = [];
+  if (v.browse && s.fallback === s.queries) {
+    out.push(
+      point('info', 'ACS was not used on category pages: native search answered both columns, so they are the same.'),
+    );
+  } else if (s.avgShared !== undefined) {
+    out.push(
+      point(
+        s.avgShared >= 7 ? 'ok' : 'info',
+        `On average <b>${s.avgShared.toFixed(1)} of the top ${TOP}</b> products are the same.`,
+      ),
+    );
+  }
+  if (s.semSortable !== undefined && s.lexSortable !== undefined && s.semSorted !== s.lexSorted) {
+    out.push(
+      point(
+        'info',
+        `${s.semSorted > s.lexSorted ? 'ACS' : 'Native search'} puts more ${v.browse ? 'category pages' : 'searches'} in price order.`,
+      ),
+    );
+  }
+  if (v !== base) {
+    const newZero = s.semOnlyZero.filter((q) => !base.stats.semOnlyZero.includes(q));
+    if (newZero.length)
+      out.push(
+        point(
+          'warn',
+          `Only with this ${v.detail.startsWith('sorted') ? 'sort' : 'filter'}, ACS finds nothing for ${quoteList(newZero)}.`,
+        ),
+      );
+  } else {
+    if (s.semOnlyZero.length) out.push(point('warn', `ACS finds nothing for ${quoteList(s.semOnlyZero)}.`));
+    if (s.lexOnlyZero.length) out.push(point('info', `Native search finds nothing for ${quoteList(s.lexOnlyZero)}.`));
+    if (s.sameTopOf) out.push(point('muted', `Same first product on ${s.sameTop} of ${s.sameTopOf} searches.`));
+  }
+  if (s.failed)
+    out.push(point('bad', `${plural(s.failed, 'request')} failed and ${s.failed === 1 ? 'is' : 'are'} left out.`));
+  return points(out);
 }
+
+const checkRow = (name, sem, lex, cmp) =>
+  `<tr><th scope="row" class="query">${name}</th><td class="sem">${sem}</td><td class="lex">${lex}</td><td class="cmp">${cmp}</td></tr>`;
+
 const optionLabels = (c) => {
   const m = new Map();
   for (const r of c.results)
@@ -263,232 +356,104 @@ const optionLabels = (c) => {
       m.set(norm(r.sortingOptionLabels?.[id] ?? id), r.sortingOptionLabels?.[id] ?? id);
   return m;
 };
-const lexOpts = optionLabels(base.lex);
-const semOpts = optionLabels(base.sem);
-const onlyLexOpts = [...lexOpts].filter(([k]) => !semOpts.has(k)).map(([, l]) => l);
-if (onlyLexOpts.length)
-  takeaways.push({
-    tone: 'warn',
-    text: `Sort options only native search offers (shoppers lose them with ACS): ${onlyLexOpts.map((l) => `<b>${esc(l)}</b>`).join(', ')}.`,
-  });
-const facets = (c) => {
+const facetLabels = (c) => {
   const m = new Map();
   for (const r of c.results) for (const f of r.refinements ?? []) m.set(f.attributeId, f.label ?? f.attributeId);
   return m;
 };
-const lexF = facets(base.lex);
-const semF = facets(base.sem);
-const onlyLexF = [...lexF].filter(([k]) => !semF.has(k));
-const onlySemF = [...semF].filter(([k]) => !lexF.has(k));
-if (onlyLexF.length)
-  takeaways.push({
-    tone: 'warn',
-    text: `Filters only native search returns: ${onlyLexF.map(([id, l]) => `<b>${esc(l)}</b> (${esc(id)})`).join(', ')}.`,
-  });
-if (onlySemF.length)
-  takeaways.push({
-    tone: 'info',
-    text: `Filters only Agentic Commerce Search returns: ${onlySemF.map(([id, l]) => `<b>${esc(l)}</b> (${esc(id)})`).join(', ')}.`,
-  });
-for (const v of variants.filter((x) => x !== base && !x.browse && !x.dirLex && !x.dirSem)) {
-  const newZero = v.stats.semOnlyZero.filter((q) => !s0.semOnlyZero.includes(q));
-  if (newZero.length)
-    takeaways.push({tone: 'warn', text: `<b>${esc(v.name)}</b>: ACS also finds nothing for ${list(newZero)}.`});
-}
-const failedTotal = variants.reduce((n, v) => n + v.stats.failed, 0);
-if (failedTotal)
-  takeaways.push({
-    tone: 'warn',
-    text: `${failedTotal} requests failed across all checks; they are left out of the numbers.`,
-  });
-
-// --- HTML -------------------------------------------------------------------
-
-const dots = (shared, depth, twins = 0) => {
-  if (shared === undefined) return '<span class="muted">–</span>';
-  const cells = Array.from(
-    {length: depth},
-    (_, i) => `<i class="${i < shared ? 'on' : i < shared + twins ? 'twin' : ''}"></i>`,
-  ).join('');
-  const more = twins ? ` <span class="twinnum">+${twins} same name</span>` : '';
-  return `<span class="match"><span class="dots" title="${shared} of the top ${depth} products are in both lists${twins ? `; ${twins} more have the same name under another ID` : ''}">${cells}</span> <span class="num">${shared}/${depth}</span>${more}</span>`;
-};
-const count = (r) =>
-  !r
-    ? '–'
-    : !ok(r)
-      ? '<span class="bad">failed</span>'
-      : (r.total ?? 0) === 0
-        ? '<span class="zero">0</span>'
-        : r.total;
-const top = (hits) => (hits?.[0] ? esc(hits[0].productName ?? hits[0].productId) : '<span class="muted">–</span>');
-const money = (p) => (typeof p === 'number' ? p.toFixed(2) : '');
-
-function noteFor(r) {
-  if (!r.lh || !r.sh) return '<span class="tag bad">Request failed</span>';
-  if (!r.sh.length && r.lh.length) return '<span class="tag warn">ACS found nothing</span>';
-  if (!r.lh.length && r.sh.length) return '<span class="tag info">Native found nothing</span>';
-  if (!r.lh.length && !r.sh.length) return '<span class="tag muted">Neither found anything</span>';
-  const notes = [];
-  if (r.lh[0] && r.sh[0] && same(r.lh[0], r.sh[0])) notes.push('<span class="tag ok">Same first product</span>');
-  const l = r.lexR.total ?? 0;
-  const s = r.semR.total ?? 0;
-  if (Math.max(l, s) >= 3 * Math.max(1, Math.min(l, s)) && Math.max(l, s) >= 20)
-    notes.push(`<span class="tag info">${l > s ? 'Native' : 'ACS'} finds far more</span>`);
-  if (r.semServed && r.semServed !== 'semantic')
-    notes.push('<span class="tag info">ACS not used (native answered)</span>');
-  return notes.join(' ');
+function offeredRow(name, sem, lex, what) {
+  const onlyLex = [...lex].filter(([k]) => !sem.has(k)).map(([, l]) => l);
+  const onlySem = [...sem].filter(([k]) => !lex.has(k)).map(([, l]) => l);
+  const cell = (m) =>
+    m.size
+      ? `<ul class="plain">${[...m.values()].map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
+      : '<span class="muted">None</span>';
+  const out = [];
+  if (onlyLex.length)
+    out.push(
+      point(
+        'warn',
+        `Only native search offers ${onlyLex.map((l) => `<b>${esc(l)}</b>`).join(', ')}; shoppers lose ${onlyLex.length === 1 ? 'it' : 'them'} with ACS.`,
+      ),
+    );
+  if (onlySem.length) out.push(point('info', `Only ACS offers ${onlySem.map((l) => `<b>${esc(l)}</b>`).join(', ')}.`));
+  if (!out.length) out.push(point('ok', `Both offer the same ${what}.`));
+  return checkRow(name, cell(sem), cell(lex), points(out));
 }
 
-function sideBySide(r) {
-  const col = (title, hits, other, cls) => {
-    if (!hits) return `<div class="list"><h4 class="${cls}">${title}</h4><p class="muted">Request failed</p></div>`;
-    if (!hits.length) return `<div class="list"><h4 class="${cls}">${title}</h4><p class="muted">No products</p></div>`;
-    const items = hits
-      .slice(0, TOP)
-      .map((h) => {
-        const both = other?.slice(0, TOP).some((x) => same(h, x));
-        const twin =
-          !both && other?.slice(0, TOP).some((x) => norm(x.productName) && norm(x.productName) === norm(h.productName));
-        return `<li class="${both ? 'both' : twin ? 'twin' : ''}"><span>${esc(h.productName ?? h.productId)}</span><span class="price">${money(h.price)}</span></li>`;
-      })
-      .join('');
-    return `<div class="list"><h4 class="${cls}">${title}</h4><ol>${items}</ol></div>`;
-  };
-  return `<div class="pair">${col('Native search', r.lh, r.sh, 'lex')}${col('Agentic Commerce Search', r.sh, r.lh, 'sem')}</div>`;
-}
+const checkRows = [
+  ...variants.map((v) =>
+    checkRow(
+      `${esc(v.area)}<div class="sub">${esc(v.detail[0].toUpperCase() + v.detail.slice(1))}</div>`,
+      engineCell(v, 'sem'),
+      engineCell(v, 'lex'),
+      compareCheck(v),
+    ),
+  ),
+  offeredRow('Sort options offered', optionLabels(base.sem), optionLabels(base.lex), 'sort options'),
+  offeredRow('Filters offered', facetLabels(base.sem), facetLabels(base.lex), 'filters'),
+].join('');
 
-function queryTable(v) {
-  const rows = v.rows
-    .map(
-      (r, i) => `<tr class="q" tabindex="0" aria-expanded="false" data-i="${i}">
-      <td class="query"><span class="chev">▸</span>${esc(r.query)}</td>
-      <td class="num">${count(r.lexR)}</td><td class="num">${count(r.semR)}</td>
-      <td>${dots(r.shared, r.depth, r.twins)}</td>
-      <td class="topcell">${top(r.lh)}</td><td class="topcell">${top(r.sh)}</td>
-      <td>${noteFor(r)}</td></tr>
-      <tr class="detail" hidden><td colspan="7">${sideBySide(r)}</td></tr>`,
-    )
-    .join('');
-  return `<table class="main">
-    <thead><tr><th>${v.browse ? 'Category' : 'Search'}</th><th class="num"><span class="key lex"></span>Native<br>results</th><th class="num"><span class="key sem"></span>ACS<br>results</th><th>Same products<br>in top ${TOP}</th><th><span class="key lex"></span>Native first product</th><th><span class="key sem"></span>ACS first product</th><th>Note</th></tr></thead>
-    <tbody>${rows}</tbody></table>`;
-}
+// --- Page ---------------------------------------------------------------------
 
-function checkRow(v, i) {
-  const s = v.stats;
-  const sortCell = (sorted, of) =>
-    of === undefined ? '' : `<span class="tag ${sorted === of ? 'ok' : 'warn'}">${sorted} of ${of} sorted</span>`;
-  const native =
-    [sortCell(s.lexSorted, s.lexSortable), s.lexZero ? `${s.lexZero} with no results` : '']
-      .filter(Boolean)
-      .join('<br>') || '<span class="muted">–</span>';
-  const acs =
-    [
-      sortCell(s.semSorted, s.semSortable),
-      s.semZero ? `${s.semZero} with no results` : '',
-      s.fallback ? `<span class="tag info">native answered ${s.fallback} of ${s.queries}</span>` : '',
-    ]
-      .filter(Boolean)
-      .join('<br>') || '<span class="muted">–</span>';
-  return `<tr class="q" tabindex="0" aria-expanded="false" data-v="${i}">
-    <td class="query"><span class="chev">▸</span>${esc(v.name)}</td>
-    <td class="num">${s.queries}</td>
-    <td>${s.avgShared === undefined ? '–' : `${s.avgShared.toFixed(1)} of ${TOP}`}</td>
-    <td>${native}</td><td>${acs}</td></tr>
-    <tr class="detail" hidden><td colspan="5">${queryTable(v)}</td></tr>`;
-}
-
-const tone = {ok: '✓', warn: '!', info: 'i'};
-const glance = [
-  ['Searches tested', s0.queries, ''],
-  [
-    'Same products in top 10',
-    s0.avgShared === undefined ? '–' : `${s0.avgShared.toFixed(1)} of ${TOP}`,
-    `on average, ${similarityWords(s0.avgShared)}`,
-  ],
-  ['ACS found nothing', s0.semOnlyZero.length, 'searches where native search found products'],
-  ['Checks run', variants.length, 'search, sorting, filters, category pages'],
-];
-
-const findings = variants.filter((v) => v.analysis);
+const title = args.title ?? `${meta.siteId}: Agentic Commerce Search vs native search`;
+const findings = variants.filter((v) => v.analysis?.findings?.length);
+const head = `<thead><tr><th class="first"></th><th class="sem"><span class="key sem"></span>Agentic Commerce Search</th><th class="lex"><span class="key lex"></span>Native search</th><th>Comparison</th></tr></thead>`;
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(args.title ?? `${meta.siteId}: native search vs Agentic Commerce Search`)}</title>
+<title>${esc(title)}</title>
 <style>
-:root{--bg:#f7f8fa;--panel:#fff;--ink:#1d2330;--muted:#667085;--line:#e4e7ec;--lex:#c2410c;--sem:#0b8a6b;--accent:#0b5cab;
+:root{--bg:#f7f8fa;--panel:#fff;--ink:#1d2330;--muted:#667085;--line:#e4e7ec;--lex:#c2410c;--sem:#0b8a6b;
 --ok:#067647;--ok-bg:#ecfdf3;--warn:#b54708;--warn-bg:#fffaeb;--info:#175cd3;--info-bg:#eff8ff;--bad:#b42318;--both:#dcfae6;--twin:#fef0c7}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1218;--panel:#171b23;--ink:#e6e9ef;--muted:#98a2b3;--line:#2a303c;--accent:#6aa9ff;
+@media (prefers-color-scheme:dark){:root{--bg:#0f1218;--panel:#171b23;--ink:#e6e9ef;--muted:#98a2b3;--line:#2a303c;
 --ok:#47cd89;--ok-bg:#0b2a1c;--warn:#fdb022;--warn-bg:#2e2108;--info:#84caff;--info-bg:#0f2240;--bad:#f97066;--both:#12382a;--twin:#3a2e0c}}
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-.wrap{max-width:1180px;margin:0 auto;padding:28px 28px 60px}
-h1{font-size:24px;margin:0 0 6px}h2{font-size:18px;margin:34px 0 6px}.lead{color:var(--muted);margin:0 0 6px}
-.meta{color:var(--muted);font-size:13px}.meta b{color:var(--ink)}
-.key{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}.key.lex{background:var(--lex)}.key.sem{background:var(--sem)}
-.glance{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:20px 0}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.card .l{color:var(--muted);font-size:13px}.card .v{font-size:28px;font-weight:700}.card .s{color:var(--muted);font-size:12.5px}
-.takeaways{list-style:none;padding:0;margin:10px 0}.takeaways li{display:flex;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:8px}
-.takeaways .ic{flex:0 0 22px;height:22px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px}
-.ic.ok{background:var(--ok-bg);color:var(--ok)}.ic.warn{background:var(--warn-bg);color:var(--warn)}.ic.info{background:var(--info-bg);color:var(--info)}
-.hint{color:var(--muted);font-size:13.5px;margin:0 0 10px}
-table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:12.5px;color:var(--muted);font-weight:600}
-.num{text-align:right;font-variant-numeric:tabular-nums}.query{font-weight:600}.topcell{font-size:13.5px;max-width:230px}
-tr.q{cursor:pointer}tr.q:hover{background:var(--bg)}tr.q:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.chev{display:inline-block;width:16px;color:var(--muted);transition:transform .15s}tr.q[aria-expanded=true]>td>.chev{transform:rotate(90deg)}
-tr.detail>td{background:var(--bg);padding:14px}
-.dots{display:inline-flex;gap:3px;vertical-align:middle}.dots i{width:9px;height:9px;border-radius:2px;background:var(--line)}.dots i.on{background:var(--sem)}.dots i.twin{background:#f5b83d}.match{white-space:nowrap}.twinnum{display:block;font-size:11.5px;color:var(--warn)}
-.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;margin:1px 0}
-.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.info{background:var(--info-bg);color:var(--info)}.tag.bad{color:var(--bad)}.tag.muted,.muted{color:var(--muted)}
-.zero{color:var(--warn);font-weight:700}.bad{color:var(--bad)}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:760px){.pair{grid-template-columns:1fr}}
-.list{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.list h4{margin:0;padding:9px 12px;font-size:13.5px;border-bottom:1px solid var(--line);border-top:3px solid}.list h4.lex{border-top-color:var(--lex)}.list h4.sem{border-top-color:var(--sem)}
-.list ol{margin:0;padding:4px 0 4px 34px}.list li{padding:4px 12px 4px 4px;font-size:13.5px}.list li span{display:inline}.list .price{float:right;color:var(--muted);font-variant-numeric:tabular-nums}
-.list li.both{background:var(--both)}.list li.twin{background:var(--twin)}
-.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted);margin:8px 0}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
-table.main{border-radius:10px}table.main th,table.main td{padding:8px 10px}
-dl.gloss{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 18px}dl.gloss dt{font-weight:600;margin-top:10px}dl.gloss dd{margin:2px 0 10px;color:var(--muted)}
-details.tech{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-top:10px}details.tech summary{cursor:pointer;font-weight:600}
-details.tech li{margin:6px 0;font-size:13.5px}code{font-size:12.5px}
-footer{color:var(--muted);font-size:12px;margin-top:30px}
+*{box-sizing:border-box}body{margin:0;font:14.5px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 28px 60px}
+h1{font-size:23px;margin:0 0 6px}h2{font-size:18px;margin:32px 0 4px}.lead{color:var(--muted);margin:0 0 4px;max-width:900px}
+.meta{color:var(--muted);font-size:13px}.meta b{color:var(--ink)}.hint{color:var(--muted);font-size:13px;margin:0 0 10px}
+.key{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}.key.lex{background:var(--lex)}.key.sem{background:var(--sem)}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;table-layout:fixed}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:last-child>*{border-bottom:0}
+thead th{font-size:13px;background:var(--bg);position:sticky;top:0;z-index:1}
+thead th.sem{border-top:3px solid var(--sem)}thead th.lex{border-top:3px solid var(--lex)}
+col.c1{width:15%}col.c2,col.c3{width:28%}col.c4{width:29%}
+td.sem,td.lex{border-left:1px solid var(--line)}td.cmp{border-left:1px solid var(--line);background:color-mix(in srgb,var(--bg) 55%,var(--panel))}
+.query{font-weight:600}.sub{font-weight:400;color:var(--muted);font-size:13px}
+.total{font-weight:700;margin-bottom:4px}
+ol{margin:0;padding-left:22px}ol li{padding:1px 4px;border-radius:4px;font-size:13px}ol li.both{background:var(--both)}ol li.twin{background:var(--twin)}
+.price{float:right;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:8px}
+details summary{cursor:pointer;color:var(--muted);font-size:12.5px;margin:3px 0 0 4px}
+ul.points{list-style:none;margin:0;padding:0}ul.points li{position:relative;padding-left:16px;margin:0 0 5px}
+ul.points li::before{content:"";position:absolute;left:2px;top:.55em;width:7px;height:7px;border-radius:50%;background:var(--muted)}
+ul.points li.ok::before{background:var(--ok)}ul.points li.warn::before{background:var(--warn)}ul.points li.info::before{background:var(--info)}ul.points li.bad::before{background:var(--bad)}
+ul.points li.muted{color:var(--muted)}
+ul.plain{margin:0;padding-left:18px;font-size:13px}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12.5px;font-weight:600;margin:0 0 3px}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.info{background:var(--info-bg);color:var(--info)}
+.small{font-size:12.5px;color:var(--muted)}.muted{color:var(--muted)}.zero{color:var(--warn);font-weight:700}.bad{color:var(--bad)}
+td>div{margin-bottom:3px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted);margin:6px 0 10px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+details.tech{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-top:28px}details.tech>summary{font-size:14px;font-weight:600;color:var(--ink);margin:0}
+details.tech li{margin:5px 0;font-size:13px}code{font-size:12px}
+footer{color:var(--muted);font-size:12px;margin-top:24px}
 </style></head><body><div class="wrap">
-<h1>${esc(args.title ?? `${meta.siteId}: native search vs Agentic Commerce Search`)}</h1>
-<p class="lead">The same searches were sent to both search engines through the Shopper Search API: <span class="key lex"></span><b>native search</b> (lexical, word matching) and <span class="key sem"></span><b>Agentic Commerce Search</b> (ACS, semantic, meaning matching). This page shows where their results differ. It does not judge which is better.</p>
-<p class="meta">Site <b>${esc(meta.siteId)}</b> · Org <b>${esc(meta.organizationId)}</b> · Captured <b>${esc(
+<h1>${esc(title)}</h1>
+<p class="lead">The same searches were sent to both engines through the Shopper Search API: <b>Agentic Commerce Search</b> (ACS, matches meaning) and <b>native search</b> (matches words). This page shows how their results differ. It does not judge which is better.</p>
+<p class="meta">Site <b>${esc(meta.siteId)}</b> · Captured <b>${esc(
   String(base.lex.capturedAt ?? '')
     .slice(0, 16)
     .replace('T', ' '),
-)} UTC</b> · Up to <b>${esc(meta.limit)}</b> products per search</p>
+)} UTC</b> · ${plural(base.rows.length, 'search')} · up to ${esc(meta.limit)} products each</p>
 
-<div class="glance">${glance.map(([l, v, s]) => `<div class="card"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>
+<h2>1. Search results</h2>
+<p class="hint">Default order, no filters. Each column lists the engine's first ${SHOW} products (open “Show more” for the rest of the top ${TOP}).</p>
+<div class="legend"><span><i style="background:var(--both)"></i>Also in the other engine's top ${TOP}</span><span><i style="background:var(--twin)"></i>Same name in the other list, under another product ID</span></div>
+<table><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>${head.replace('<th class="first"></th>', '<th class="first">Search</th>')}<tbody>${searchRows}</tbody></table>
 
-<h2>What stands out</h2>
-<ul class="takeaways">${takeaways.map((t) => `<li><span class="ic ${t.tone}">${tone[t.tone]}</span><span>${t.text}</span></li>`).join('')}</ul>
-
-<h2>Search results, query by query</h2>
-<p class="hint">Default order, no filters. <b>Same products in top ${TOP}</b>: each square is one of the first ${TOP} products; a green square means that product also appears in the other engine's first ${TOP} (in any position); a yellow square means a product with the same name is there under a different product ID. Click a row to see both lists.</p>
-<div class="legend"><span><i style="background:var(--both)"></i>In both top ${TOP} lists</span><span><i style="background:var(--twin)"></i>Same name in the other list, different product ID</span></div>
-${queryTable(base)}
-
-<h2>Sorting, filters, and category pages</h2>
-<p class="hint">Each row is one check, run on the same searches (or on category pages). <b>Sorted</b> counts the searches whose listed prices follow the requested order. Click a row to see every search for that check.</p>
-<table><thead><tr><th>Check</th><th class="num">Searches</th><th>Same products in top ${TOP}</th><th><span class="key lex"></span>Native search</th><th><span class="key sem"></span>Agentic Commerce Search</th></tr></thead>
-<tbody>${variants
-  .filter((v) => v !== base)
-  .map((v) => checkRow(v, variants.indexOf(v)))
-  .join('')}</tbody></table>
-
-<h2>Words used on this page</h2>
-<dl class="gloss">
-<dt>Same products in top ${TOP} (also called overlap)</dt><dd>Take the first ${TOP} products each engine shows for a search and count how many are in both lists, in any order. 10 of 10 means the same products (perhaps in a different order); 0 of 10 means completely different products. If one engine returns fewer than ${TOP}, the shorter list is used, so 3/5 means 3 of 5.</dd>
-<dt>Same first product</dt><dd>Both engines put the same product in first place.</dd>
-<dt>Native answered (ACS not used)</dt><dd>ACS was asked, but the platform sent the request to native search instead. This happens on category pages and for some single-word searches.</dd>
-<dt>Sorted</dt><dd>The prices shown follow the requested order (low to high or high to low). Products that show a starting price for a group can make a correct sort look out of order.</dd>
-<dt>Same name, different product ID</dt><dd>The same product appears under two IDs (for example a variation group and its case-pack version). It counts as different, which lowers "same products".</dd>
-</dl>
-
+<h2>2. Sorting, filters, and category pages</h2>
+<p class="hint">Each row repeats the searches above (or opens category pages) with one change. “Price order correct” counts the result lists whose prices follow the requested order.</p>
+<table><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>${head.replace('<th class="first"></th>', '<th class="first">Check</th>')}<tbody>${checkRows}</tbody></table>
 ${
   findings.length
     ? `<details class="tech"><summary>Technical details from <code>b2c search analyze</code></summary>${findings
@@ -504,16 +469,9 @@ ${
         .join('')}</details>`
     : ''
 }
-<footer>Generated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC from ${esc(variants.flatMap((v) => [...v.files, ...(v.analysis ? [v.analysis.file] : [])]).join(', '))}. Read-only: the capture files are not changed.</footer>
-</div>
-<script>
-document.querySelectorAll('tr.q').forEach(tr=>{
-  const t=()=>{const d=tr.nextElementSibling;d.hidden=!d.hidden;tr.setAttribute('aria-expanded',!d.hidden)};
-  tr.addEventListener('click',e=>{if(e.target.closest('tr.q')===tr)t()});
-  tr.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target===tr){e.preventDefault();t()}});
-});
-</script></body></html>
+<footer>Generated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC from ${esc(variants.flatMap((v) => [...v.files, ...(v.analysis ? [v.analysis.file] : [])]).join(', '))}. The capture files are only read, never changed.</footer>
+</div></body></html>
 `;
 
 writeFileSync(args.output, html);
-console.log(`Wrote ${args.output}: ${variants.length} checks (${variants.map((v) => v.name).join('; ')})`);
+console.log(`Wrote ${args.output}: ${base.rows.length} searches, ${variants.length} checks`);

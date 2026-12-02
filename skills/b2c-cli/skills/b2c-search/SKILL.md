@@ -197,13 +197,12 @@ node "<skill base directory>/scripts/build-acs-report.mjs" --dir . --output acs-
 open acs-report.html
 ```
 
-`--exclude <regex>` skips suffixes, for example `--exclude '^-24'` for the `-24` captures `b2c-cli:b2c-storefront-search` writes; `--title` replaces the default title. The page has:
+`--exclude <regex>` skips suffixes, for example `--exclude '^-24'` for the `-24` captures `b2c-cli:b2c-storefront-search` writes; `--title` replaces the default title. The page has two tables, each with an **Agentic Commerce Search** column, a **Native search** column, and a **Comparison** column of short pointers:
 
-- **At a glance**: searches tested, the average number of the same products in both engines' top 10, and the searches where ACS found nothing but native search did.
-- **What stands out**: plain sentences generated from the data: how similar the results are, zero results, large result count gaps, whether each price sort is applied, category pages answered by native search, and sort options or filters only one engine offers.
-- **Search results, query by query**: result counts, a bar of the same products in the top 10 (green: same product; yellow: same name under another product ID), and the first product from each engine. Click a row to see both top 10 lists side by side.
-- **Sorting, filters, and category pages**: one row per variant, with the price sort check per engine; click a row for its queries.
-- A glossary, and the `analyze` findings in a collapsed section.
+1. **Search results**: one row per query, with each engine's result count and first 5 products (the rest of the top 10 behind "Show more"). Products in both top 10 lists are green; the same name under another product ID is yellow. The comparison says how many of the top 10 are the same, whether the first product is the same, and flags zero results and large count gaps.
+2. **Sorting, filters, and category pages**: one row per variant, with zero results, whether each price sort is applied (and the queries it is not applied on), and the engine that answered; then the sort options and filters each engine offers, and the ones only one engine offers.
+
+The `analyze` findings are in a collapsed section below the tables.
 
 Tell the user that "same products in top 10" (overlap) counts the products both engines show in their first 10, in any order: 4 of 10 means 4 of the products are in both lists. The report holds product data; keep it out of version control like the captures.
 
