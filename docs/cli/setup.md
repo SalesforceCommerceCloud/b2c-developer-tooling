@@ -574,7 +574,7 @@ With a [plugin config source](../guide/extending#instance-management-methods), e
 
 ## b2c setup cyberduck
 
-Create a [Cyberduck](https://cyberduck.io/) (or Mountain Duck) profile for browsing the instance's WebDAV files. You sign in with your Account Manager account, so you don't need a WebDAV access key. See the [Cyberduck guide](../guide/cyberduck).
+Create a [Cyberduck](https://cyberduck.io/) (or Mountain Duck) profile for browsing the instance's WebDAV files. You sign in with your Account Manager account, so you don't need to create or store a WebDAV access key or password. See the [Cyberduck guide](../guide/cyberduck).
 
 ### Usage
 

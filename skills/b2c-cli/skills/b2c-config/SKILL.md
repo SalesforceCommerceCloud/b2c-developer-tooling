@@ -244,7 +244,7 @@ The B2C DX VS Code extension needs no setup — it injects the same TypeScript S
 
 ## Cyberduck Profile
 
-`b2c setup cyberduck` creates a Cyberduck / Mountain Duck profile for browsing an instance's WebDAV files. The user signs in with their Account Manager account in the browser, so no access key is needed. A configured API client isn't used; `--client-id` selects the organization's own public client.
+`b2c setup cyberduck` creates a Cyberduck / Mountain Duck profile for browsing an instance's WebDAV files. The user signs in with their Account Manager account in the browser, so they don't need to create or store a WebDAV access key or password. A configured API client isn't used; `--client-id` selects the organization's own public client.
 
 ```bash
 # Create and install a profile for the active instance
