@@ -5,7 +5,7 @@ description: Guided start for testing Agentic Commerce Search on a B2C Commerce 
 
 # Test Agentic Commerce Search
 
-This skill is the front door to the search tests. It gathers every input once, confirms them, runs the preflight, and then follows `b2c-cli:b2c-search`. It covers the Shopper Search API only; a storefront page check will come later as a Playwright-based skill. It reports differences only and gives no pass or fail verdict.
+This skill is the front door to the search tests. It gathers every input once, confirms them, runs the preflight, and then follows `b2c-cli:b2c-search`. It covers the Shopper Search API only; for the storefront search page, use `b2c-cli:b2c-storefront-search`. It reports differences only and gives no pass or fail verdict.
 
 > **Tip:** If `b2c` is not installed globally, use `npx @salesforce/b2c-cli` instead (e.g., `npx @salesforce/b2c-cli setup inspect`).
 
@@ -65,10 +65,11 @@ Follow `b2c-cli:b2c-search` from the step named above, using the values already 
 
 ## Step 5: Hand back
 
-When a round finishes, list the files written, summarize the `diff` and `analyze` findings (warnings first, affected queries, likely causes as things to check), and say what is left, for example "turn Agentic Commerce Search on, then run `/b2c-acs-test` again and choose round two". On a rerun, read the `request` section of the earlier capture files (`jq -c .request scapi-lexical.json`) to reuse their settings.
+When a round finishes, build the HTML report (`b2c-cli:b2c-search` step 8) and give its path, list the files written, summarize the `diff` and `analyze` findings (warnings first, affected queries, likely causes as things to check), and say what is left, for example "turn Agentic Commerce Search on, then run `/b2c-acs-test` again and choose round two". On a rerun, read the `request` section of the earlier capture files (`jq -c .request scapi-lexical.json`) to reuse their settings.
 
 ## Related Skills
 
 - `b2c-cli:b2c-search` - Check that Agentic Commerce Search is serving; Shopper Search API captures, diff, and analyze
 - `b2c-cli:b2c-slas` - Find or create the SLAS client
 - `b2c-cli:b2c-config` - Resolved instance, site, and credential configuration
+- `b2c-cli:b2c-storefront-search` - The storefront search page with Agentic Commerce Search on and off, next to the Shopper Search API
