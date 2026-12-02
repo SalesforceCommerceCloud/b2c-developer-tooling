@@ -1,0 +1,53 @@
+---
+description: Browse and transfer B2C Commerce WebDAV files in Cyberduck or Mountain Duck, signing in with your Account Manager account.
+---
+
+# Cyberduck
+
+[Cyberduck](https://cyberduck.io/) and [Mountain Duck](https://mountainduck.io/) let you browse an instance's WebDAV files on your desktop: open logs, and drag files to and from Impex or Cartridges. With `b2c setup cyberduck`, you sign in with your Account Manager account, so you don't need a WebDAV access key.
+
+<!-- TODO: add docs/public/screenshots/cyberduck-impex.png (Cyberduck browsing an instance's Impex folder), then uncomment:
+[![Cyberduck browsing the Impex folder of a sandbox with a bookmark created by b2c setup cyberduck.](/screenshots/cyberduck-impex.png)](/screenshots/cyberduck-impex.png)
+-->
+
+## Set Up
+
+Create a profile for your instance and install it in Cyberduck:
+
+```bash
+b2c setup cyberduck --open
+```
+
+Cyberduck opens a bookmark for the instance. Connect, sign in with your account in the browser, and you're in. Cyberduck keeps you signed in.
+
+For another instance, pass `--instance`:
+
+```bash
+b2c setup cyberduck --instance staging --open
+```
+
+You can install a profile for each of your instances.
+
+## Start in Another Folder
+
+The bookmark opens in Impex. To start somewhere else, such as Cartridges or Logs, pass `--root`:
+
+```bash
+b2c setup cyberduck --root cartridges --open
+```
+
+The folders you can open depend on your WebDAV permissions. See [WebDAV Access](./authentication#webdav-access).
+
+## Use Your Own Client
+
+The profile uses the toolkit's built-in client, and ignores any API client in your configuration. To use your organization's own client instead, pass its ID with `--client-id`. See the [command reference](/cli/setup#b2c-setup-cyberduck).
+
+## Troubleshooting
+
+- **Sign-in doesn't finish:** close other programs that use port 8080, such as a running `b2c auth login`, and connect again.
+- **You can't open a folder:** check your WebDAV permissions with your Account Manager administrator.
+
+## See Also
+
+- [`b2c setup cyberduck` reference](/cli/setup#b2c-setup-cyberduck)
+- [WebDAV commands](/cli/webdav)

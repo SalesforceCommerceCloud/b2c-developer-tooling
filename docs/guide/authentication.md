@@ -373,7 +373,7 @@ b2c logs list --server my-sandbox.dx.commercecloud.salesforce.com
 
 You stay signed in, so later commands don't ask again. The same sign-in works in the MCP server and the VS Code extension.
 
-To browse WebDAV in [Cyberduck](https://cyberduck.io/) with the same sign-in, create a connection profile with [`b2c setup cyberduck`](/cli/setup#b2c-setup-cyberduck).
+To browse WebDAV in [Cyberduck](https://cyberduck.io/) with the same sign-in, create a connection profile with `b2c setup cyberduck`. See [Cyberduck](./cyberduck).
 
 What you can do depends on your Business Manager roles on the instance. If a request is refused, the error names the permission you need:
 

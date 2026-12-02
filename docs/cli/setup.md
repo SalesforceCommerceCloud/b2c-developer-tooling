@@ -574,9 +574,7 @@ With a [plugin config source](../guide/extending#instance-management-methods), e
 
 ## b2c setup cyberduck
 
-Create a [Cyberduck](https://cyberduck.io/) (or Mountain Duck) connection profile for the instance's WebDAV. The profile signs in with your Account Manager account in the browser, so you don't need a WebDAV access key. Cyberduck keeps you signed in and stores the tokens in your system keychain. The profile itself contains no secrets.
-
-By default the profile uses the built-in client, the same one `b2c auth login` uses. A client ID in your configuration is ignored, because Cyberduck can't sign in with an API client secret (client credentials). To use your own client, pass `--client-id` with a public client that allows Authorization Code + PKCE, and `--redirect-uri` if it isn't registered for `http://localhost:8080`.
+Create a [Cyberduck](https://cyberduck.io/) (or Mountain Duck) profile for browsing the instance's WebDAV files. You sign in with your Account Manager account, so you don't need a WebDAV access key. See the [Cyberduck guide](../guide/cyberduck).
 
 ### Usage
 
@@ -586,20 +584,18 @@ b2c setup cyberduck [FLAGS]
 
 ### Flags
 
-| Flag                     | Description                                                                        | Default                                   |
-| ------------------------ | ---------------------------------------------------------------------------------- | ----------------------------------------- |
-| `--name`                 | Bookmark and profile name                                                          | Instance name, or first part of hostname  |
-| `--output`, `-o`         | File or directory to write the profile to                                          | Current directory                         |
-| `--open`                 | Open the profile to install it in Cyberduck                                        | `false`                                   |
-| `--force`, `-f`          | Overwrite an existing profile file                                                 | `false`                                   |
-| `--client-id`            | Public client to sign in with, instead of the built-in client                     | Built-in client                           |
-| `--redirect-uri`         | Redirect URI registered for `--client-id`                                          | `http://localhost:8080`                   |
-| `--auth-scope`           | Scopes to request                                                                  | The built-in client's scopes              |
-| `--root`, `-r`           | WebDAV root the bookmark opens in: `impex`, `temp`, `cartridges`, `realmdata`, `catalogs`, `libraries`, `static`, `dynamic`, `logs`, `securitylogs` | `impex` |
-| `--account-manager-host` | Account Manager host                                                               | `account.demandware.com`                  |
-| `--json`                 | Output the profile details as JSON                                                 | `false`                                   |
+| Flag             | Description                                                                                                                                    | Default                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `--open`         | Install the profile in Cyberduck                                                                                                               | `false`                 |
+| `--root`, `-r`   | Folder the bookmark opens in: `impex`, `temp`, `cartridges`, `realmdata`, `catalogs`, `libraries`, `static`, `dynamic`, `logs`, `securitylogs` | `impex`                 |
+| `--name`         | Bookmark name                                                                                                                                  | Instance name           |
+| `--output`, `-o` | File or folder to save the profile to                                                                                                          | Current directory       |
+| `--force`, `-f`  | Overwrite an existing profile file                                                                                                             | `false`                 |
+| `--client-id`    | Sign in with your organization's own public client instead of the built-in one                                                                 | Built-in client         |
+| `--redirect-uri` | Redirect URI of `--client-id`                                                                                                                  | `http://localhost:8080` |
+| `--json`         | Output the profile details as JSON                                                                                                             | `false`                 |
 
-Instance flags such as `--instance` and `--server` select the instance. A configured WebDAV hostname (`--webdav-server`) is used when set.
+Use `--instance` or `--server` to choose the instance. An API client in your configuration isn't used; Cyberduck can't sign in with a client secret.
 
 ### Examples
 
@@ -607,28 +603,16 @@ Instance flags such as `--instance` and `--server` select the instance. A config
 # Create and install a profile for the active instance
 b2c setup cyberduck --open
 
-# Profile for another instance that opens in the cartridges root, written to a folder
-b2c setup cyberduck --instance staging --root cartridges --output ~/Downloads
+# Profile for another instance that opens in Cartridges
+b2c setup cyberduck --instance staging --root cartridges --open
 
-# Sign in with your own public client
+# Sign in with your own client
 b2c setup cyberduck --client-id my-public-client --redirect-uri http://localhost:9000
 ```
 
-The base WebDAV path can't be listed, so the bookmark opens in a WebDAV root. To browse another root, change the bookmark's path in Cyberduck (for example to `/on/demandware.servlet/webdav/Sites/Logs`) or go to it with **Go → Go to Folder**. Which roots you can open depends on your [WebDAV permissions](../guide/authentication#webdav-access).
-
-Each instance gets its own profile, so you can install several side by side. Running the command again for the same instance and installing the new file replaces the installed profile.
-
-When you connect, Cyberduck opens Account Manager in your browser. After you sign in, the browser asks to open Cyberduck. You can allow it or close the tab; the sign-in finishes either way.
-
-To sign in again from scratch, quit Cyberduck and delete the items for the client ID (`OAuth2 Access Token`, `OAuth2 Refresh Token`, `OAuth2 Token Expiry`, `OIDC Id Token`) from your keychain.
-
-::: tip
-Sign-in listens on port 8080 on your computer. Stop other programs using that port (such as a running `b2c auth login`) before connecting.
-:::
-
 ### See Also
 
-- [WebDAV Access](../guide/authentication#webdav-access)
+- [Cyberduck guide](../guide/cyberduck)
 - [WebDAV commands](./webdav)
 
 ## b2c setup openshell
