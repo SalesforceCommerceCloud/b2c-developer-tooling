@@ -7,9 +7,9 @@ packages:
 
 catalog:
   '@eslint/compat': ^1
-  '@oclif/core': 4.8.0
+  '@oclif/core': 5.1.15
   '@oclif/prettier-config': ^0.2.1
-  '@oclif/test': ^4
+  '@oclif/test': ^5
   '@salesforce/dev-config': ^4.3.2
   '@types/chai': ^4
   '@types/mocha': ^10
@@ -24,11 +24,11 @@ catalog:
   eslint-config-prettier: ^10
   eslint-plugin-header: ^3.1.1
   eslint-plugin-prettier: ^5.5.5
-  glob: 13.0.0
+  glob: 14.0.6
   jsonschema: 1.5.0
   mocha: ^11
   msw: ^2.12.4
-  oclif: ^4
+  oclif: ^6
   open: 11.0.0
   prettier: ^3.8.3
   shx: ^0.3.3
@@ -44,6 +44,8 @@ minimumReleaseAgeExclude:
   [
     # Renovate security update: pnpm@10.34.5
     pnpm@10.34.5,
+    # oclif/core 5 upgrade (dependency audit): pin latest patch
+    '@oclif/core@5.1.15',
     # Renovate security update: markdown-it@14.3.1 || 14.3.2 || 14.3.3
     markdown-it@14.3.1 || 14.3.2 || 14.3.3,
     # Renovate security update: node-forge@1.4.1

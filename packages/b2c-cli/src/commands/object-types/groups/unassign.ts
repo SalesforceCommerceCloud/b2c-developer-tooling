@@ -18,6 +18,7 @@ export default class ObjectTypesGroupsUnassign extends ObjectTypesCommand<typeof
   static args = {
     'object-type': objectTypeArg,
     group: Args.string({description: 'Attribute group ID', required: true}),
+    attributes: Args.string({description: 'Attribute IDs to remove', multiple: true}),
   };
 
   static description = withDocs(
@@ -32,15 +33,11 @@ export default class ObjectTypesGroupsUnassign extends ObjectTypesCommand<typeof
     '<%= config.bin %> <%= command.id %> Product materials c_fabric c_lining',
   ];
 
-  static strict = false;
-
   async run(): Promise<ObjectTypesGroupsUnassignResult> {
     this.requireOAuthCredentials();
     const objectType = this.args['object-type'];
     const {group} = this.args;
-    // Variadic attribute IDs are everything in argv after the object-type and group positionals.
-    const {argv} = await this.parse(ObjectTypesGroupsUnassign);
-    const attributes = (argv as string[]).slice(2).map((id) => normalizeAttributeId(id));
+    const attributes = (this.args.attributes ?? []).map((id) => normalizeAttributeId(id));
     if (attributes.length === 0) {
       this.error(t('commands.objectTypes.groups.attributesRequired', 'Pass one or more attribute IDs.'));
     }
