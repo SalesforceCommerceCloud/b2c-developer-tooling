@@ -6,7 +6,7 @@
 import * as assert from 'assert';
 import type {LogsApiEntry} from '@salesforce/b2c-tooling-sdk/clients';
 import {renderLogsExplorerHtml} from '../logs/logs-explorer-html.js';
-import {bucketRows} from '../webview-ui/logs-explorer/Histogram.js';
+import {bucketRows, loadedFrom} from '../webview-ui/logs-explorer/Histogram.js';
 import {lcqlCompletions, lcqlValue} from '../webview-ui/logs-explorer/lcql.js';
 import {RETENTION_MS, validateRange} from '../webview-ui/logs-explorer/time.js';
 import {
@@ -171,5 +171,13 @@ suite('logs explorer model', () => {
     assert.strictEqual(buckets[0].counts.error, 1);
     assert.strictEqual(buckets[0].counts.warn, 1);
     assert.strictEqual(buckets.at(-1)?.counts.other, 1);
+  });
+
+  test('loadedFrom marks the range older than the loaded entries only when truncated', () => {
+    const from = Date.parse('2026-12-03T11:00:00Z');
+    const rows = [toExplorerRow(entry({timestamp: from + 600_000})), toExplorerRow(entry({timestamp: from + 900_000}))];
+    assert.strictEqual(loadedFrom(rows, from, true), from + 600_000);
+    assert.strictEqual(loadedFrom(rows, from, false), undefined);
+    assert.strictEqual(loadedFrom([], from, true), undefined);
   });
 });

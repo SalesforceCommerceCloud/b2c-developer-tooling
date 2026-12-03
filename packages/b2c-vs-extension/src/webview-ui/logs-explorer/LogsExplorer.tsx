@@ -152,6 +152,7 @@ export function LogsExplorer() {
             rows={rows}
             from={fromMs}
             to={toMs}
+            truncated={results.truncated}
             onSelectRange={(from, to) =>
               update({from: new Date(from).toISOString(), to: new Date(Math.min(to, Date.now())).toISOString()}, true)
             }
