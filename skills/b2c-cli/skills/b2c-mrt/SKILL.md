@@ -159,7 +159,7 @@ b2c mrt project member add user@example.com -p my-storefront --role developer
 # Show where the storefront is managed (Runtime Admin or Business Manager) and SCAPI / legacy MRT API access
 b2c mrt project manage-access get -p my-storefront
 
-# Change it (prompts to confirm; only the passed flags are changed; --scapi and --legacy-mrt-api require a trusted caller)
+# Change it (prompts to confirm; only the passed flags are changed; requires MRT project admin)
 b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
 ```
 
