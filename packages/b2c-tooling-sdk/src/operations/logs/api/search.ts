@@ -26,6 +26,8 @@ export const LOGS_API_MAX_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const LOGS_API_MAX_LIMIT = 500;
 /** Maximum `offset + limit` within one search window. */
 export const LOGS_API_MAX_RESULT_WINDOW = 10_000;
+/** Range searched when no start is given. */
+export const LOGS_API_DEFAULT_WINDOW_MS = 60 * 60 * 1000;
 /** Margin kept inside the retention floor so edge requests survive clock skew. */
 export const LOGS_API_RETENTION_SAFETY_MARGIN_MS = 5 * 60 * 1000;
 
@@ -99,6 +101,79 @@ function compactFilter(filter: LogsApiTypedFilter | undefined): LogsApiTypedFilt
   return Object.keys(result).length > 0 ? (result as LogsApiTypedFilter) : undefined;
 }
 
+/** LCQL field names the Logs API accepts, in the case it requires. */
+export const LCQL_FIELDS = [
+  'text',
+  'stackTrace',
+  'stackTraceUUID',
+  'category',
+  'thread',
+  'activityID',
+  'requestID',
+  'sessionID',
+  'externalID',
+] as const;
+
+const LCQL_FIELD_BY_LOWER = new Map(LCQL_FIELDS.map((field) => [field.toLowerCase(), field]));
+
+/** Index just past the closing `delimiter`, honoring backslash escapes; the end when unterminated. */
+function skipDelimited(query: string, start: number, delimiter: string): number {
+  for (let i = start + 1; i < query.length; i++) {
+    if (query[i] === '\\') i++;
+    else if (query[i] === delimiter) return i + 1;
+  }
+  return query.length;
+}
+
+const LOWERCASE_OPERATORS = new Set(['and', 'not', 'or']);
+
+/**
+ * Rewrites an LCQL query into a form the Logs API accepts:
+ *
+ * - field names in the case the API requires (`requestid:` becomes `requestID:`)
+ * - lowercase `and`, `or`, and `not`, which the API rejects: uppercased when
+ *   they stand alone (`timeout and payment`), escaped when attached to other
+ *   text so they are searched as words (`not-found`)
+ *
+ * Tokens are read the way the API reads them: quoted phrases, regular
+ * expressions, and escaped characters are left alone. Unknown fields are kept
+ * as written so the API reports them.
+ */
+export function normalizeAdvancedQuery(query: string): string {
+  let result = '';
+  let i = 0;
+  while (i < query.length) {
+    const ch = query[i];
+    if (ch === '\\') {
+      result += query.slice(i, i + 2);
+      i += 2;
+    } else if (ch === '"' || ch === '/') {
+      const end = skipDelimited(query, i, ch);
+      result += query.slice(i, end);
+      i = end;
+    } else if (/\p{L}/u.test(ch)) {
+      let end = i + 1;
+      while (end < query.length && /[\p{L}\p{N}_]/u.test(query[end])) end++;
+      const word = query.slice(i, end);
+      if (query[end] === ':') {
+        result += LCQL_FIELD_BY_LOWER.get(word.toLowerCase()) ?? word;
+      } else if (LOWERCASE_OPERATORS.has(word)) {
+        // The API rejects these. Alone, they are meant as operators; attached
+        // to other text (`not-found`, `text:not`), they are search words.
+        const standalone = /^$|[\s(]/.test(query[i - 1] ?? '') && /^$|[\s)]/.test(query[end] ?? '');
+        result += standalone ? word.toUpperCase() : `\\${word}`;
+      } else {
+        result += word;
+      }
+      i = end;
+    } else {
+      result += ch;
+      i++;
+    }
+  }
+  return result;
+}
+
 /** Builds the search request body for one window. */
 export function buildSearchRequest(query: LogsApiQuery, fromMs: number, toMs: number): LogsApiSearchRequest {
   const body: LogsApiSearchRequest = {from: Math.floor(fromMs / 1000), to: Math.floor(toMs / 1000)};
@@ -111,7 +186,7 @@ export function buildSearchRequest(query: LogsApiQuery, fromMs: number, toMs: nu
   const notFilter = compactFilter(query.notFilter);
   if (notFilter) body.notFilter = notFilter;
   const advanced = query.advanced?.trim();
-  if (advanced) body.advanced = advanced;
+  if (advanced) body.advanced = normalizeAdvancedQuery(advanced);
   return body;
 }
 
@@ -289,7 +364,7 @@ function parseDuration(value: number | string): number {
  * Resolves `from`/`to`/`window` into a time range, clamping `from` to the
  * retention floor.
  *
- * - nothing: the last `defaultWindowMs` (default 24 hours)
+ * - nothing: the last `defaultWindowMs` (default 1 hour)
  * - `from` only: `from` until now
  * - `to` only: `defaultWindowMs` before `to`
  * - `window` with zero or one bound: derives the missing bound
@@ -302,7 +377,7 @@ export function resolveLogsWindow(
   options: {defaultWindowMs?: number; now?: Date} = {},
 ): ResolvedLogsWindow {
   const now = options.now ?? new Date();
-  const defaultWindowMs = options.defaultWindowMs ?? LOGS_API_MAX_WINDOW_MS;
+  const defaultWindowMs = options.defaultWindowMs ?? LOGS_API_DEFAULT_WINDOW_MS;
   const has = (value: unknown) => value !== undefined && value !== '';
   if (has(input.from) && has(input.to) && has(input.window)) {
     throw new RangeError('Specify at most two of from, to, and window.');

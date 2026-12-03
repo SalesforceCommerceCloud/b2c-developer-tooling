@@ -105,7 +105,7 @@ export function createLogsGetRecentTool(
       idempotent: true,
       openWorld: true,
       description: apiEnabled
-        ? 'Fetch recent B2C instance logs (errors, exceptions, warnings, custom logs). Reads the Logs API (closed beta; server-side filters, 24h by default, since up to 15 days) when configured, else log files. Use for quick lookups; start a log watch before actions whose entries must not be missed.'
+        ? 'Fetch recent B2C instance logs (errors, exceptions, warnings, custom logs). Reads the Logs API (closed beta; server-side filters, last hour by default, since up to 15 days) when configured, else log files. Use for quick lookups; start a log watch before actions whose entries must not be missed.'
         : 'Fetch recent B2C instance logs (errors, exceptions, warnings, custom logs). Use for quick lookups; start a log watch before actions whose entries must not be missed.',
       toolsets: ['CARTRIDGES', 'DIAGNOSTICS', 'SCAPI'],
       requiresInstance: true,

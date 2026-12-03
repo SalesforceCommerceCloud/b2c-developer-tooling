@@ -70,6 +70,11 @@ export const logsApiFilterFlags = {
     multiple: true,
     hidden,
   }),
+  'external-id': Flags.string({
+    description: t('flags.logs.externalId.description', 'External ID to include (repeatable). Logs API only'),
+    multiple: true,
+    hidden,
+  }),
   query: Flags.string({
     description: t(
       'flags.logs.query.description',
@@ -91,6 +96,7 @@ export interface LogsApiFilterFlagValues {
   'activity-id'?: string[];
   category?: string[];
   'exclude-category'?: string[];
+  'external-id'?: string[];
   query?: string;
   'request-id'?: string[];
   'session-id'?: string[];
@@ -103,6 +109,7 @@ const FILTER_FLAG_KEYS: Array<[keyof LogsApiFilterFlagValues, keyof LogsApiTyped
   ['request-id', 'requestId'],
   ['session-id', 'sessionId'],
   ['activity-id', 'activityId'],
+  ['external-id', 'externalId'],
 ];
 
 /** True when any Logs API-only filter flag was given. */
@@ -164,7 +171,7 @@ export function resolveRequestedSource(
     error(
       t(
         'error.logsApiOnlyFlags',
-        '--category, --exclude-category, --thread, --request-id, --session-id, --activity-id, and --query need the Logs API; remove --source webdav.',
+        '--category, --exclude-category, --thread, --request-id, --session-id, --activity-id, --external-id, and --query need the Logs API; remove --source webdav.',
       ),
     );
   }
@@ -250,7 +257,7 @@ export const logsWindowFlags = {
   from: Flags.string({
     description: t(
       'flags.logs.from.description',
-      'Start of the range: relative ("2h" ago, "3d") or ISO 8601. The Logs API keeps 15 days. Default: 24 hours before --to',
+      'Start of the range: relative ("2h" ago, "3d") or ISO 8601. The Logs API keeps 15 days. Default: 1 hour before --to',
     ),
   }),
   to: Flags.string({

@@ -30,6 +30,7 @@ export interface ExplorerSearchForm {
   category?: string;
   count?: number;
   excludeCategory?: string;
+  externalId?: string;
   from?: string;
   keywords?: string;
   levels?: string[];
@@ -87,7 +88,7 @@ export function splitValues(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
-type StringFilterKey = 'activityId' | 'category' | 'requestId' | 'sessionId' | 'thread';
+type StringFilterKey = 'activityId' | 'category' | 'externalId' | 'requestId' | 'sessionId' | 'thread';
 
 const FILTER_FIELDS: Array<[StringFilterKey, StringFilterKey & keyof LogsApiTypedFilter]> = [
   ['category', 'category'],
@@ -95,6 +96,7 @@ const FILTER_FIELDS: Array<[StringFilterKey, StringFilterKey & keyof LogsApiType
   ['requestId', 'requestId'],
   ['sessionId', 'sessionId'],
   ['activityId', 'activityId'],
+  ['externalId', 'externalId'],
 ];
 
 /** Builds a Logs API query from the search form. */

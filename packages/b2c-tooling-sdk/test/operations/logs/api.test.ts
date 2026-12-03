@@ -18,6 +18,7 @@ import {
   logEntryKey,
   LogsApiRequestError,
   mergeQueries,
+  normalizeAdvancedQuery,
   prefixesToQueries,
   resolveLogsWindow,
   retryDelayMs,
@@ -81,6 +82,29 @@ describe('operations/logs Logs API', () => {
     });
   });
 
+  describe('normalizeAdvancedQuery', () => {
+    it('rewrites field names to the case the API requires', () => {
+      expect(normalizeAdvancedQuery('requestid:abc AND StackTrace:NPE OR TEXT:(x)')).to.equal(
+        'requestID:abc AND stackTrace:NPE OR text:(x)',
+      );
+    });
+
+    it('leaves phrases, regexes, escapes, values, and unknown fields alone', () => {
+      const query = 'text:"category:x" AND thread:/a:b/ AND text:a\\:b AND foo:bar AND category:Custom*';
+      expect(normalizeAdvancedQuery(query)).to.equal(query);
+    });
+
+    it('uppercases standalone lowercase operators and escapes attached ones', () => {
+      expect(normalizeAdvancedQuery('timeout and (a or b) not c')).to.equal('timeout AND (a OR b) NOT c');
+      expect(normalizeAdvancedQuery('text:not-found OR text:not')).to.equal('text:\\not-found OR text:\\not');
+      expect(normalizeAdvancedQuery('text:"not and" android notify')).to.equal('text:"not and" android notify');
+    });
+
+    it('is applied by buildSearchRequest', () => {
+      expect(buildSearchRequest({advanced: 'sessionid:s1'}, 0, 1000).advanced).to.equal('sessionID:s1');
+    });
+  });
+
   describe('buildSearchRequest', () => {
     it('converts to epoch seconds without widening the window', () => {
       const body = buildSearchRequest({}, 1_000_999, 1_000_999 + DAY);
@@ -106,10 +130,10 @@ describe('operations/logs Logs API', () => {
   describe('resolveLogsWindow', () => {
     const now = new Date('2026-12-03T12:00:00Z');
 
-    it('defaults to the last 24 hours', () => {
+    it('defaults to the last hour', () => {
       const w = resolveLogsWindow({}, {now});
       expect(w.to.getTime()).to.equal(now.getTime());
-      expect(now.getTime() - w.from.getTime()).to.equal(DAY);
+      expect(now.getTime() - w.from.getTime()).to.equal(60 * 60 * 1000);
       expect(w.defaulted).to.equal(true);
     });
 

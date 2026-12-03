@@ -62,7 +62,7 @@ const windowSchema = {
   from: z
     .string()
     .optional()
-    .describe('Start: relative ("2h", "3d" ago) or ISO 8601. Retention is 15 days. Default: 24 hours before to.'),
+    .describe('Start: relative ("2h", "3d" ago) or ISO 8601. Retention is 15 days. Default: 1 hour before to.'),
   to: z.string().optional().describe('End: relative or ISO 8601. Default: now.'),
   window: z
     .string()
@@ -204,7 +204,7 @@ function createLogsGetEntryTool(
       idempotent: true,
       openWorld: true,
       description:
-        `Get one log entry with all fields and the full message by the logEntryId from a recent logs_search, logs_get_recent, or logs_watch_poll result. IDs expire after a short time. ${BETA} ` +
+        `Get one log entry with all fields and the full message by the logEntryId from a recent logs_search, logs_get_recent, or logs_watch_poll result. ${BETA} ` +
         'LogCenter links cannot be resolved; search by their activity or request ID with logs_search instead.',
       toolsets: [...TOOLSETS],
       requiresInstance: false,

@@ -15,7 +15,7 @@ export default class LogsEntry extends LogsApiCommand<typeof LogsEntry> {
     logEntryId: Args.string({
       description: t(
         'args.logs.entry.logEntryId',
-        'The logEntryId from a recent logs search, get, or tail (JSON output). IDs expire after a short time',
+        'The logEntryId from a recent logs search, get, or tail (JSON output)',
       ),
       required: true,
     }),

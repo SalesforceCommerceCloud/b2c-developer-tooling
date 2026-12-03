@@ -87,7 +87,7 @@ export interface GetRecentApiLogsResult {
  * counterpart of {@link getRecentLogs}: it accepts the same file prefixes and
  * applies severity, keyword, and correlation filters on the server.
  *
- * Without a time bound it reads the last 24 hours; pass `from` (or `window`)
+ * Without a time bound it reads the last hour; pass `from` (or `window`)
  * for up to the 15-day retention.
  */
 export async function getRecentApiLogs(

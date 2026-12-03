@@ -256,7 +256,7 @@ b2c logs search --request-id abc123 --details
 # activityID, requestID, sessionID, externalID. Use --level for severity.
 b2c logs search 'text:"timeout" AND NOT category:custom*'
 
-# One entry by the logEntryId from an earlier JSON result (IDs expire quickly)
+# One entry by the logEntryId from an earlier JSON result
 b2c logs entry <logEntryId> --json
 
 # Every occurrence of the same stack trace
@@ -264,7 +264,7 @@ b2c logs stack-trace <stackTraceId> --from 7d --json
 ```
 
 - `--source auto|api|webdav` on `logs get`/`logs tail` picks the backend; `auto` falls back to log files when the API is not usable.
-- `--category`, `--exclude-category`, `--thread`, `--request-id`, `--session-id`, `--activity-id`, and `--query` filter on the server.
+- `--category`, `--exclude-category`, `--thread`, `--request-id`, `--session-id`, `--activity-id`, `--external-id`, and `--query` filter on the server.
 - The API has no files: `custom-<name>` prefixes are skipped with a warning. Use `--category` with the logger category instead. Entries don't name the app server.
 - JSON entries add `category`, `thread`, `requestId`, `sessionId`, `activityId`, `stackTraceId`, `logEntryId`, and `source: "api"`.
 - LogCenter links can't be looked up; search by the activity or request ID from the LogCenter entry instead.

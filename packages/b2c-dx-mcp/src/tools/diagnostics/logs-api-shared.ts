@@ -30,6 +30,7 @@ export interface LogsApiFilterInput {
   advanced?: string;
   category?: string[];
   excludeCategory?: string[];
+  externalId?: string[];
   requestId?: string[];
   sessionId?: string[];
   thread?: string[];
@@ -45,6 +46,7 @@ export const logsApiFilterSchema = {
   requestId: z.array(z.string()).optional().describe('Request IDs to include. Logs API only.'),
   sessionId: z.array(z.string()).optional().describe('Session IDs to include. Logs API only.'),
   activityId: z.array(z.string()).optional().describe('Activity IDs to include. Logs API only.'),
+  externalId: z.array(z.string()).optional().describe('External IDs to include. Logs API only.'),
   advanced: z
     .string()
     .optional()
@@ -68,6 +70,7 @@ const FILTER_KEYS: Array<keyof LogsApiFilterInput & keyof LogsApiTypedFilter> = 
   'requestId',
   'sessionId',
   'activityId',
+  'externalId',
 ];
 
 /** True when any Logs API-only filter is set. */
@@ -113,7 +116,7 @@ export function resolveToolLogsSource(
   if (apiOnly) {
     if (source === 'webdav') {
       throw new Error(
-        'category, excludeCategory, thread, requestId, sessionId, activityId, and advanced need the Logs API; remove source "webdav".',
+        'category, excludeCategory, thread, requestId, sessionId, activityId, externalId, and advanced need the Logs API; remove source "webdav".',
       );
     }
     source = 'api';

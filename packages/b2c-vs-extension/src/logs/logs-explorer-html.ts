@@ -95,6 +95,7 @@ export function renderLogsExplorerHtml(nonce: string, cspSource: string): string
     <label>Session ID <input name="sessionId"></label>
     <label>Activity ID <input name="activityId"></label>
     <label>Thread <input name="thread"></label>
+    <label>External ID <input name="externalId"></label>
     <label class="wide">LogCenter query (LCQL) <input name="advanced" placeholder='text:"timeout" AND NOT category:custom*'></label>
   </div></details>
   <div class="actions"><button type="submit">Search</button><button type="reset" class="secondary">Reset</button>
@@ -132,7 +133,7 @@ export function renderLogsExplorerHtml(nonce: string, cspSource: string): string
       keywords: value('keywords'), window: value('window'), from: value('from'), to: value('to'),
       count: Number(value('count')) || undefined, levels: data.getAll('levels').map(String),
       category: value('category'), excludeCategory: value('excludeCategory'), requestId: value('requestId'),
-      sessionId: value('sessionId'), activityId: value('activityId'), thread: value('thread'), advanced: value('advanced'),
+      sessionId: value('sessionId'), activityId: value('activityId'), externalId: value('externalId'), thread: value('thread'), advanced: value('advanced'),
     };
   }
 
@@ -172,7 +173,7 @@ export function renderLogsExplorerHtml(nonce: string, cspSource: string): string
       ['Time', row.timestamp], ['Severity', row.level], ['Category', row.category, 'category'],
       ['Thread', row.thread, 'thread'], ['Request ID', row.requestId, 'requestId'],
       ['Session ID', row.sessionId, 'sessionId'], ['Activity ID', row.activityId, 'activityId'],
-      ['External ID', row.externalId], ['Stack trace ID', row.stackTraceId],
+      ['External ID', row.externalId, 'externalId'], ['Stack trace ID', row.stackTraceId],
     ];
     const dl = el('dl');
     for (const [label, value, filterField] of fields) {

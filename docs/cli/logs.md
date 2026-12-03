@@ -49,6 +49,7 @@ The Logs API searches an instance's application logs on the server, up to 15 day
 | `--request-id`       | Request ID (repeatable)                                                                                                      |
 | `--session-id`       | Session ID (repeatable)                                                                                                      |
 | `--activity-id`      | Activity ID (repeatable)                                                                                                     |
+| `--external-id`      | External ID (repeatable)                                                                                                     |
 | `--query`            | LogCenter query (LCQL), for example `'text:"timeout" AND NOT category:custom*'`. See [LogCenter queries](#logcenter-queries) |
 | `--source`           | `auto`, `api`, or `webdav` (`logs get` and `logs tail` only)                                                                 |
 
@@ -56,8 +57,8 @@ The Logs API searches an instance's application logs on the server, up to 15 day
 
 `--query` (and the `QUERY` argument of `logs search`) takes a LogCenter Query Language (LCQL) query, the same syntax as the LogCenter search box, with these limits:
 
-- Fields: `text` (the message), `stackTrace`, `stackTraceUUID`, `category`, `thread`, `activityID`, `requestID`, `sessionID`, and `externalID`. Other fields are rejected. Use `--level` for severity.
-- Operators: `AND`, `OR`, `NOT` (uppercase), `-`, parentheses, phrases (`text:("payment failed")`), trailing wildcards (`category:custom*`, at most 2 per clause), fuzzy matches (`~1`, `~2`), regular expressions up to 64 characters, and ranges.
+- Fields: `text` (the message), `stackTrace`, `stackTraceUUID`, `category`, `thread`, `activityID`, `requestID`, `sessionID`, and `externalID`. Field names are not case-sensitive. Other fields are rejected. Use `--level` for severity.
+- Operators: `AND`, `OR`, `NOT`, `-`, parentheses, phrases (`text:("payment failed")`), trailing wildcards (`category:custom*`, at most 2 per clause), fuzzy matches (`~1`, `~2`), regular expressions up to 64 characters, and ranges.
 - At most 32 clauses and 1,024 characters. Leading wildcards are not allowed.
 
 A term without a field matches the message, like `text:`.
@@ -315,7 +316,7 @@ b2c logs search [QUERY] [--search <keywords>] [--level <level>...] [--from <time
 | ---------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------- |
 | `--search`, `-g` | Keywords to match in the message and stack trace (all words must match)                                    | -                      |
 | `--level`        | Severity to include (repeatable): TRACE, DEBUG, INFO, WARN, ERROR, FATAL                                   | -                      |
-| `--from`         | Start of the range: relative (`2h`, `3d`) or ISO 8601                                                      | 24 hours before `--to` |
+| `--from`         | Start of the range: relative (`2h`, `3d`) or ISO 8601                                                      | 1 hour before `--to`   |
 | `--to`           | End of the range: relative or ISO 8601                                                                     | now                    |
 | `--window`       | Range duration (`30m`, `2d`). With `--from` or `--to`, derives the other bound; alone, the last `<window>` | -                      |
 | `--count`, `-n`  | Maximum entries to return                                                                                  | `50`                   |
@@ -347,7 +348,7 @@ b2c logs search --from "2026-01-25T10:00:00" --to "2026-01-25T11:00:00" --json
 
 ### Output
 
-JSON output includes `entries`, `count`, `total` (matches reported by the API; a lower bound when `totalIsApproximate` is true), `truncated` (more entries matched than were returned), and `cappedWindows`. The API reads at most 10,000 matches per 24-hour window; narrow the range or query when `cappedWindows` is not empty.
+JSON output includes `entries`, `count`, `total` (all matching entries; a lower bound when `totalIsApproximate` is true), `truncated` (more entries matched than were returned), and `cappedWindows`. Up to 10,000 entries can be read from each day of the range; `cappedWindows` lists the days that matched more, so narrow the range or query to see them all.
 
 Entries from the Logs API have the same fields as log file entries (`timestamp`, `level`, `file`, `message`, `raw`) plus `category`, `thread`, `requestId`, `sessionId`, `activityId`, `externalId`, `stackTrace`, `stackTraceId`, `logEntryId`, and `source: "api"`. For Logs API entries, `file` is the logger category.
 
@@ -359,7 +360,7 @@ Entries from the Logs API have the same fields as log file entries (`timestamp`,
 Requires `SFCC_LOGS_API=1`. See [Logs API](#logs-api).
 :::
 
-Get one log entry with all its fields by the `logEntryId` from an earlier `logs search`, `logs get`, or `logs tail` JSON result. The ID differs on each response and expires after a short time.
+Get one log entry with all its fields by the `logEntryId` from an earlier `logs search`, `logs get`, or `logs tail` JSON result. The ID can be used for as long as the entry is kept (15 days).
 
 ```bash
 b2c logs entry <logEntryId> [--json]
