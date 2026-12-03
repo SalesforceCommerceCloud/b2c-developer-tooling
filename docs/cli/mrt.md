@@ -462,6 +462,8 @@ b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true
 
 At least one of `--ui`, `--scapi`, or `--legacy-mrt-api` is required.
 
+`--scapi` and `--legacy-mrt-api` can only be changed by trusted callers. With any other API key, the MRT API rejects the update after you confirm, and nothing is changed. `--ui` has no such restriction.
+
 Before prompting, the command shows the environments and B2C instances the storefront spans, the current and new value of each flag that changes, and a warning for each change. All other flags, including ones you did not pass, are listed as `(unchanged)` and are not sent. If nothing would change, the command exits without prompting.
 
 Example output (before the confirmation prompt):
