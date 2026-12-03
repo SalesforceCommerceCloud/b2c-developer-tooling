@@ -50,12 +50,12 @@ The Logs API searches an instance's application logs on the server, up to 15 day
 | `--session-id`       | Session ID (repeatable)                                                                                                      |
 | `--activity-id`      | Activity ID (repeatable)                                                                                                     |
 | `--external-id`      | External ID (repeatable)                                                                                                     |
-| `--query`            | LogCenter query (LCQL), for example `'text:"timeout" AND NOT category:custom*'`. See [LogCenter queries](#logcenter-queries) |
+| `--query`            | LogCenter query (LCQL), for example `'text:"timeout" AND NOT category:custom*'` (`logs get` and `logs tail`; `logs search` uses `--lcql`). See [LogCenter queries](#logcenter-queries) |
 | `--source`           | `auto`, `api`, or `webdav` (`logs get` and `logs tail` only)                                                                 |
 
 #### LogCenter queries
 
-`--query` (and the `QUERY` argument of `logs search`) takes a LogCenter Query Language (LCQL) query, the same syntax as the LogCenter search box, with these limits:
+`logs search --lcql` and the `--query` flag of `logs get` and `logs tail` take a LogCenter Query Language (LCQL) query, the same syntax as the LogCenter search box, with these limits:
 
 - Fields: `text` (the message), `stackTrace`, `stackTraceUUID`, `category`, `thread`, `activityID`, `requestID`, `sessionID`, and `externalID`. Field names are not case-sensitive. Other fields are rejected. Use `--level` for severity.
 - Operators: `AND`, `OR`, `NOT` (uppercase; lowercase `and`, `or`, and `not` are searched as words), `-`, parentheses, phrases (`text:("payment failed")`), trailing wildcards (`category:custom*`, at most 2 per clause), fuzzy matches (`~1`, `~2`), regular expressions up to 64 characters, and ranges.
@@ -301,20 +301,20 @@ Search log entries with the Logs API by keyword, severity, category, request, se
 ### Usage
 
 ```bash
-b2c logs search [QUERY] [--search <keywords>] [--level <level>...] [--from <time>] [--to <time>] [--window <duration>]
+b2c logs search [QUERY...] [--lcql] [--level <level>...] [--from <time>] [--to <time>] [--window <duration>]
 ```
 
 ### Arguments
 
 | Argument | Description                                                                                                 |
 | -------- | ----------------------------------------------------------------------------------------------------------- |
-| `QUERY`  | Optional [LogCenter query](#logcenter-queries), the same as `--query`. When both are given, both must match |
+| `QUERY`  | Words to find in the message or stack trace; all must match, in any order. With `--lcql`, a [LogCenter query](#logcenter-queries) |
 
 ### Flags
 
 | Flag             | Description                                                                                                | Default                |
 | ---------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `--search`, `-g` | Keywords to match in the message and stack trace (all words must match)                                    | -                      |
+| `--lcql`         | Read `QUERY` as a [LogCenter query](#logcenter-queries) instead of words                                  | `false`                |
 | `--level`        | Severity to include (repeatable): TRACE, DEBUG, INFO, WARN, ERROR, FATAL                                   | -                      |
 | `--from`         | Start of the range: relative (`2h`, `3d`) or ISO 8601                                                      | 1 hour before `--to`   |
 | `--to`           | End of the range: relative or ISO 8601                                                                     | now                    |
@@ -322,11 +322,14 @@ b2c logs search [QUERY] [--search <keywords>] [--level <level>...] [--from <time
 | `--count`, `-n`  | Maximum entries to return                                                                                  | `50`                   |
 | `--details`      | Show category, thread, request, session, activity, and stack trace IDs for each entry                      | `false`                |
 
-Also accepts the [Logs API filters](#logs-api), `--cartridge-path`, `--no-normalize`, `--no-color`, and `--json`.
+Also accepts the [Logs API filters](#logs-api) except `--query`, `--cartridge-path`, `--no-normalize`, `--no-color`, and `--json`.
 
 ### Examples
 
 ```bash
+# Entries mentioning both words, in the last hour
+b2c logs search payment declined
+
 # Errors and fatals from the last 3 days
 b2c logs search --level error --level fatal --from 3d
 
@@ -337,10 +340,10 @@ b2c logs search --category custom.payments --window 2h
 b2c logs search --request-id abc123 --details
 
 # LogCenter query
-b2c logs search 'text:"timeout" AND NOT category:custom*'
+b2c logs search --lcql 'text:"timeout" AND NOT category:custom*'
 
 # Cross-field OR over the last 3 days
-b2c logs search 'stackTrace:NullPointerException OR text:("payment failed")' --from 3d
+b2c logs search --lcql 'stackTrace:NullPointerException OR text:("payment failed")' --from 3d
 
 # A fixed range as JSON
 b2c logs search --from "2026-01-25T10:00:00" --to "2026-01-25T11:00:00" --json

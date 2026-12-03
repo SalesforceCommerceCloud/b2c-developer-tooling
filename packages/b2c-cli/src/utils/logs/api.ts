@@ -84,13 +84,6 @@ export const logsApiFilterFlags = {
   }),
 };
 
-/** ANDs the positional query and --query; either may be empty. */
-export function combineAdvancedQueries(...queries: Array<string | undefined>): string | undefined {
-  const parts = queries.map((q) => q?.trim() ?? '').filter(Boolean);
-  if (parts.length <= 1) return parts[0];
-  return parts.map((q) => `(${q})`).join(' AND ');
-}
-
 /** Flag values read by {@link buildApiQuery}. */
 export interface LogsApiFilterFlagValues {
   'activity-id'?: string[];
@@ -141,6 +134,16 @@ export function buildApiQuery(
   if (options.keywords) query.keywords = options.keywords;
   if (flags.query) query.advanced = flags.query;
   return query;
+}
+
+/**
+ * Reads the `logs search` positional words as keywords, or as an LCQL query
+ * when `lcql` is set. Unquoted words arrive as separate arguments.
+ */
+export function searchText(words: string[], lcql: boolean): {advanced?: string; keywords?: string} {
+  const text = words.join(' ').trim();
+  if (!text) return {};
+  return lcql ? {advanced: text} : {keywords: text};
 }
 
 /** The message shown when a Logs API feature is used without SFCC_LOGS_API. */

@@ -6,11 +6,11 @@
 import {expect} from 'chai';
 import {
   buildApiQuery,
-  combineAdvancedQueries,
   formatEntryDetails,
   hasApiOnlyFlags,
   isLogCenterUrl,
   resolveRequestedSource,
+  searchText,
 } from '../../../src/utils/logs/api.js';
 
 const fail = (message: string): never => {
@@ -27,6 +27,23 @@ describe('utils/logs/api', () => {
   afterEach(() => {
     if (saved === undefined) delete process.env.SFCC_LOGS_API;
     else process.env.SFCC_LOGS_API = saved;
+  });
+
+  describe('searchText', () => {
+    it('joins the words into keywords', () => {
+      expect(searchText(['payment', 'not', 'found'], false)).to.deep.equal({keywords: 'payment not found'});
+    });
+
+    it('reads the words as LCQL with --lcql', () => {
+      expect(searchText(['text:"timeout"', 'AND', 'category:job'], true)).to.deep.equal({
+        advanced: 'text:"timeout" AND category:job',
+      });
+    });
+
+    it('returns nothing for an empty search', () => {
+      expect(searchText([], true)).to.deep.equal({});
+      expect(searchText(['  '], false)).to.deep.equal({});
+    });
   });
 
   describe('buildApiQuery', () => {
@@ -46,16 +63,6 @@ describe('utils/logs/api', () => {
 
     it('returns an empty query without flags', () => {
       expect(buildApiQuery({})).to.deep.equal({});
-    });
-  });
-
-  describe('combineAdvancedQueries', () => {
-    it('ANDs the positional query and --query', () => {
-      expect(combineAdvancedQueries('text:a OR text:b', 'category:job*')).to.equal(
-        '(text:a OR text:b) AND (category:job*)',
-      );
-      expect(combineAdvancedQueries(' text:a ', undefined)).to.equal('text:a');
-      expect(combineAdvancedQueries(undefined, '')).to.equal(undefined);
     });
   });
 

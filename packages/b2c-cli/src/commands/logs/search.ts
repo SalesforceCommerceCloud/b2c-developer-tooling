@@ -15,11 +15,11 @@ import {
 import {t, withDocs} from '../../i18n/index.js';
 import {
   buildApiQuery,
-  combineAdvancedQueries,
   formatEntryDetails,
   logsApiFilterFlags,
   LogsApiCommand,
   logsWindowFlags,
+  searchText,
 } from '../../utils/logs/api.js';
 import {formatEntry, setupPathNormalizer} from '../../utils/logs/index.js';
 
@@ -37,12 +37,15 @@ interface LogsSearchResult {
   cappedWindows: Array<{from: string; to: string}>;
 }
 
+// The search argument replaces --query here; --lcql reads it as LCQL.
+const {query: _query, ...searchFilterFlags} = logsApiFilterFlags;
+
 export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
   static args = {
     query: Args.string({
       description: t(
         'args.logs.search.query',
-        'LogCenter query (LCQL), e.g. \'text:"timeout" AND NOT category:custom*\'. Same as --query',
+        'Words to find in the message or stack trace (all must match). With --lcql, a LogCenter query',
       ),
       required: false,
     }),
@@ -59,23 +62,24 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
   static enableJsonFlag = true;
 
   static examples = [
-    '<%= config.bin %> <%= command.id %> --search OutOfMemoryError',
+    '<%= config.bin %> <%= command.id %> OutOfMemoryError',
+    '<%= config.bin %> <%= command.id %> payment not found --from 3d',
     '<%= config.bin %> <%= command.id %> --level error --level fatal --from 3d',
     '<%= config.bin %> <%= command.id %> --category custom.payments --window 2h',
     '<%= config.bin %> <%= command.id %> --request-id abc123 --details',
-    '<%= config.bin %> <%= command.id %> \'text:"timeout" AND NOT category:custom*\'',
-    '<%= config.bin %> <%= command.id %> \'stackTrace:NullPointerException OR text:("payment failed")\' --from 3d',
+    '<%= config.bin %> <%= command.id %> --lcql \'text:"timeout" AND NOT category:custom*\'',
+    '<%= config.bin %> <%= command.id %> --lcql \'stackTrace:NullPointerException OR text:("payment failed")\' --from 3d',
     '<%= config.bin %> <%= command.id %> --from "2026-01-25T10:00:00" --to "2026-01-25T11:00:00" --json',
   ];
 
   static flags = {
     ...LogsApiCommand.baseFlags,
-    search: Flags.string({
-      char: 'g',
+    lcql: Flags.boolean({
       description: t(
-        'flags.logs.search.keywords',
-        'Keywords to match in the message and stack trace (all words must match)',
+        'flags.logs.search.lcql',
+        'Read the search as a LogCenter query (LCQL), e.g. \'text:"timeout" AND NOT category:custom*\'',
       ),
+      default: false,
     }),
     level: Flags.string({
       description: t(
@@ -84,7 +88,7 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
       ),
       multiple: true,
     }),
-    ...logsApiFilterFlags,
+    ...searchFilterFlags,
     ...logsWindowFlags,
     count: Flags.integer({
       char: 'n',
@@ -113,15 +117,16 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
     }),
   };
 
+  static strict = false;
+
   async run(): Promise<LogsSearchResult> {
     const context = this.getLogsApiContext();
     const window = this.resolveWindow();
     const useColor = !this.flags['no-color'] && process.stdout.isTTY && !this.jsonEnabled();
     const pathNormalizer = setupPathNormalizer(this.flags['cartridge-path'], this.flags['no-normalize']);
-    const query = buildApiQuery(
-      {...this.flags, query: combineAdvancedQueries(this.args.query, this.flags.query)},
-      {keywords: this.flags.search, levels: this.flags.level},
-    );
+    const {argv} = await this.parse(LogsSearch);
+    const {advanced, keywords} = searchText(argv as string[], this.flags.lcql);
+    const query = buildApiQuery({...this.flags, query: advanced}, {keywords, levels: this.flags.level});
 
     if (!this.jsonEnabled()) {
       this.log(
