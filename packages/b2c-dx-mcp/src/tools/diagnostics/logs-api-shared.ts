@@ -6,7 +6,6 @@
 
 import {z} from 'zod';
 import {
-  isLogsApiEnabled,
   LOGS_SOURCES,
   LogsApiRequestError,
   resolveLogsSource,
@@ -17,12 +16,6 @@ import {
 } from '@salesforce/b2c-tooling-sdk/operations/logs';
 import type {LogsApiTypedFilter} from '@salesforce/b2c-tooling-sdk/clients';
 import type {B2CInstance} from '@salesforce/b2c-tooling-sdk';
-
-/**
- * Logs API inputs and tools are only registered when SFCC_LOGS_API is set.
- * Remove this gate (grep isLogsApiEnabled) when the Logs API is GA.
- */
-export const logsApiEnabled = (): boolean => isLogsApiEnabled();
 
 /** Server-side Logs API filters, shared by the logs tools. */
 export interface LogsApiFilterInput {
@@ -51,7 +44,7 @@ export const logsApiFilterSchema = {
     .string()
     .optional()
     .describe(
-      'LogCenter query (LCQL), e.g. \'text:"timeout" AND NOT category:custom*\'. Fields: text, stackTrace, stackTraceUUID, category, thread, activityID, requestID, sessionID, externalID. Logs API only.',
+      'LogCenter query (LCQL), e.g. \'text:"timeout" AND NOT category:custom*\'. Fields: skill://mcp/b2c-mcp-logs.',
     ),
 };
 
@@ -60,7 +53,7 @@ export const logsSourceSchema = {
     .enum(LOGS_SOURCES as [LogsSource, ...LogsSource[]])
     .optional()
     .describe(
-      'Where to read logs: "api" (Logs API, server-side search, 15 days), "webdav" (log files), or "auto" (Logs API when the instance has a short code, tenant ID, and API client; otherwise log files). Default: auto.',
+      '"api" (Logs API, 15 days), "webdav" (log files), or "auto": the Logs API when configured, else files. Default: auto.',
     ),
 };
 
@@ -103,15 +96,13 @@ export type ToolLogsSource =
   | {reason?: string; requested: LogsSource; source: 'webdav'};
 
 /**
- * Picks the backend for a logs tool call. Without the feature flag, always
- * WebDAV. API-only filters force the Logs API.
+ * Picks the backend for a logs tool call. API-only filters force the Logs API.
  */
 export function resolveToolLogsSource(
   instance: B2CInstance,
   requested: LogsSource | undefined,
   apiOnly: boolean,
 ): ToolLogsSource {
-  if (!logsApiEnabled()) return {source: 'webdav', requested: 'webdav'};
   let source = requested ?? 'auto';
   if (apiOnly) {
     if (source === 'webdav') {

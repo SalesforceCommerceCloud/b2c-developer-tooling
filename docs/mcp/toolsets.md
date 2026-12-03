@@ -42,7 +42,7 @@ with development patterns and operational workflows. No separate skills
 installation is needed. Skills are also served as MCP resources (`skill://` URIs),
 and assistants that support the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview)
 list the server's MCP workflow skills (`b2c-mcp-server`, `b2c-mcp-config`,
-`b2c-mcp-scapi`, `b2c-mcp-cip`, `b2c-mcp-debugger`) alongside their own skills.
+`b2c-mcp-scapi`, `b2c-mcp-cip`, `b2c-mcp-logs`, `b2c-mcp-debugger`) alongside their own skills.
 
 <ExamplePrompt>
 
@@ -176,9 +176,11 @@ Instance logs need only your instance hostname; you'll be asked to sign in the f
 
 **Toolsets:** `CARTRIDGES`, `DIAGNOSTICS`, `SCAPI`
 
-Set `SFCC_LOGS_API=1` in the MCP server's environment to search application logs on the server, up to 15 days back, with the [Logs API](/cli/logs#logs-api). This needs a short code, tenant ID, and an API client with the OAuth scope `sfcc.logs`; browser sign-in is not supported.
+Search application logs on the server, up to 15 days back, with the [Logs API](/cli/logs#logs-api). The Logs API is in closed beta until 27.1. It needs a short code, tenant ID, and an API client with the OAuth scope `sfcc.logs`; browser sign-in is not supported.
 
-With the Logs API enabled, `logs_get_recent` and `logs_watch` read from it when the instance has an API client, short code, and tenant ID, and read log files otherwise. They accept a `source` input (`auto`, `api`, or `webdav`) and server-side filters (`category`, `excludeCategory`, `thread`, `requestId`, `sessionId`, `activityId`, `externalId`, `advanced`), and report the `source` they used.
+`logs_get_recent` and `logs_watch` read from the Logs API when the instance has an API client, short code, and tenant ID, and read log files otherwise. They accept a `source` input (`auto`, `api`, or `webdav`) and server-side filters (`category`, `excludeCategory`, `thread`, `requestId`, `sessionId`, `activityId`, `externalId`, `advanced`), and report the `source` they used.
+
+The `b2c-mcp-logs` skill (`skill://mcp/b2c-mcp-logs/SKILL.md`) shows assistants which tool to use, how to write keyword and LogCenter (LCQL) queries, and how to trace a failed request.
 
 | Tool               | Capability                                                                        |
 | ------------------ | --------------------------------------------------------------------------------- |

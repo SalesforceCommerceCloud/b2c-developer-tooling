@@ -23,7 +23,6 @@ import {getLogWatchRegistry} from './log-watch-registry.js';
 import {
   buildApiQuery,
   hasApiOnlyFilters,
-  logsApiEnabled,
   logsApiFilterSchema,
   logsSourceSchema,
   probeLogsApi,
@@ -55,8 +54,7 @@ interface StartOutput {
   prefixes: string[];
   started_at: string;
   watch_id: string;
-  /** Present when the Logs API is enabled. */
-  source?: 'api' | 'webdav';
+  source: 'api' | 'webdav';
   unmapped_prefixes?: string[];
   fallback_reason?: string;
 }
@@ -66,7 +64,6 @@ function createLogsWatchStartTool(
   serverContext?: ServerContext,
   injections?: LogsWatchStartInjections,
 ): McpTool {
-  const apiEnabled = logsApiEnabled();
   return createToolAdapter<StartInput, StartOutput>(
     {
       name: 'logs_watch',
@@ -91,9 +88,7 @@ function createLogsWatchStartTool(
           .min(0)
           .optional()
           .describe(
-            apiEnabled
-              ? 'Existing entries to emit at startup (per file for log files; overall for the Logs API). Default: 0.'
-              : 'Existing entries per file to emit at startup. Default: 0.',
+            'Existing entries to emit at startup (per file for log files; overall for the Logs API). Default: 0.',
           ),
         poll_interval_ms: z
           .number()
@@ -101,13 +96,12 @@ function createLogsWatchStartTool(
           .positive()
           .optional()
           .describe(
-            apiEnabled
-              ? 'Polling interval, in milliseconds. Default: 3000 for log files; 5000 (minimum 2000) for the Logs API.'
-              : 'WebDAV polling interval, in milliseconds. Default: 3000.',
+            'Polling interval, in milliseconds. Default: 3000 for log files; 5000 (minimum 2000) for the Logs API.',
           ),
         level: z.array(z.string()).optional().describe('Keep matching levels before buffering.'),
         search: z.string().optional().describe('Case-insensitive substring filter applied as entries arrive.'),
-        ...(apiEnabled ? {...logsSourceSchema, ...logsApiFilterSchema} : {}),
+        ...logsSourceSchema,
+        ...logsApiFilterSchema,
       },
       async execute(args, context) {
         const registry = getLogWatchRegistry(context);
@@ -119,11 +113,11 @@ function createLogsWatchStartTool(
               `Stop it with logs_watch(action: stop) first, or poll the existing watch.`,
           );
         }
-        const apiOnly = apiEnabled && hasApiOnlyFilters(args);
-        const resolved = apiEnabled ? resolveToolLogsSource(context.b2cInstance!, args.source, apiOnly) : undefined;
-        let fallbackReason = resolved?.source === 'webdav' ? resolved.reason : undefined;
+        const apiOnly = hasApiOnlyFilters(args);
+        const resolved = resolveToolLogsSource(context.b2cInstance!, args.source, apiOnly);
+        let fallbackReason = resolved.source === 'webdav' ? resolved.reason : undefined;
         let api: undefined | {context: LogsApiContext; query: LogsApiQuery};
-        if (resolved?.source === 'api') {
+        if (resolved.source === 'api') {
           const probeFn = injections?.probeLogsApi ?? probeLogsApi;
           fallbackReason = resolved.requested === 'auto' ? await probeFn(resolved.context) : undefined;
           if (!fallbackReason) {
@@ -155,12 +149,10 @@ function createLogsWatchStartTool(
           prefixes: watch.prefixes,
           started_at: new Date(watch.info().createdAt).toISOString(),
           watch_id: entry.watchId,
+          source: watch.source,
         };
-        if (apiEnabled) {
-          output.source = watch.source;
-          if (watch.unmappedPrefixes.length > 0) output.unmapped_prefixes = watch.unmappedPrefixes;
-          if (fallbackReason) output.fallback_reason = fallbackReason;
-        }
+        if (watch.unmappedPrefixes.length > 0) output.unmapped_prefixes = watch.unmappedPrefixes;
+        if (fallbackReason) output.fallback_reason = fallbackReason;
         return output;
       },
       formatOutput: (output) => jsonResult(output),
@@ -195,7 +187,7 @@ export function createLogsWatchTool(
               hostname,
               last_activity_at: new Date(info.lastActivityAt).toISOString(),
               prefixes: info.prefixes,
-              ...(logsApiEnabled() ? {source: info.source} : {}),
+              source: info.source,
               stopped: info.stopped,
               total_entries_seen: info.totalEntriesSeen,
               watch_id: watchId,

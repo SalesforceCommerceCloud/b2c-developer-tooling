@@ -33,7 +33,6 @@ import {createToolAdapter, jsonResult} from '../adapter.js';
 import {
   buildApiQuery,
   hasApiOnlyFilters,
-  logsApiEnabled,
   logsApiFilterSchema,
   logsSourceSchema,
   resolveToolLogsSource,
@@ -69,7 +68,7 @@ interface GetRecentOutput {
   /** On an empty result: custom logger categories that the prefixes did not read. */
   unreadCustomLogs?: string[];
   hint?: string;
-  /** Present when the Logs API is enabled: where the entries came from. */
+  /** Where the entries came from. */
   source?: 'api' | 'webdav';
   /** Logs API: prefixes with no API equivalent, skipped. */
   unmappedPrefixes?: string[];
@@ -96,7 +95,6 @@ export function createLogsGetRecentTool(
   const getRecentLogsFn = injections?.getRecentLogs ?? getRecentLogs;
   const listLogFilesFn = injections?.listLogFiles ?? listLogFiles;
   const getRecentApiLogsFn = injections?.getRecentApiLogs ?? getRecentApiLogs;
-  const apiEnabled = logsApiEnabled();
   return createToolAdapter<GetRecentInput, GetRecentOutput>(
     {
       name: 'logs_get_recent',
@@ -104,9 +102,8 @@ export function createLogsGetRecentTool(
       effect: 'read',
       idempotent: true,
       openWorld: true,
-      description: apiEnabled
-        ? 'Fetch recent B2C instance logs (errors, exceptions, warnings, custom logs). Reads the Logs API (closed beta; server-side filters, last hour by default, since up to 15 days) when configured, else log files. Use for quick lookups; start a log watch before actions whose entries must not be missed.'
-        : 'Fetch recent B2C instance logs (errors, exceptions, warnings, custom logs). Use for quick lookups; start a log watch before actions whose entries must not be missed.',
+      description:
+        'Fetch recent B2C instance logs to see why something is failing: errors, exceptions, warnings, custom logs. Reads the Logs API (closed beta; last hour by default, up to 15 days) when configured, else log files. Start a log watch before actions whose entries must not be missed.',
       toolsets: ['CARTRIDGES', 'DIAGNOSTICS', 'SCAPI'],
       requiresInstance: true,
       inputSchema: {
@@ -128,11 +125,7 @@ export function createLogsGetRecentTool(
         search: z
           .string()
           .optional()
-          .describe(
-            apiEnabled
-              ? 'Text filter. Log files: case-insensitive substring. Logs API: whole words, all must match.'
-              : 'Case-insensitive substring filter applied to entry message and raw text.',
-          ),
+          .describe('Text filter. Log files: case-insensitive substring. Logs API: whole words, all must match.'),
         maxMessageLength: z
           .number()
           .int()
@@ -141,49 +134,48 @@ export function createLogsGetRecentTool(
           .describe(
             `Truncate each message to this many characters; truncatedChars reports the remainder. Default: ${DEFAULT_MAX_MESSAGE_LENGTH}; 0 disables.`,
           ),
-        ...(apiEnabled ? {...logsSourceSchema, ...logsApiFilterSchema} : {}),
+        ...logsSourceSchema,
+        ...logsApiFilterSchema,
       },
       async execute(args, context) {
         const count = args.count ?? DEFAULT_COUNT;
         const maxMessageLength = args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH;
-        const apiOnly = apiEnabled && hasApiOnlyFilters(args);
+        const apiOnly = hasApiOnlyFilters(args);
         // With API-only filters and no explicit prefixes, search every category.
         const prefixes = args.prefixes ?? (apiOnly ? [] : DEFAULT_PREFIXES);
 
         let fallbackReason: string | undefined;
-        if (apiEnabled) {
-          const resolved = resolveToolLogsSource(context.b2cInstance!, args.source, apiOnly);
-          if (resolved.source === 'api') {
-            try {
-              const result = await getRecentApiLogsFn(resolved.context, {
-                prefixes,
-                query: buildApiQuery(args, {keywords: args.search, levels: args.level}),
-                from: args.since,
-                maxEntries: count,
-              });
-              const output: GetRecentOutput = {
-                count: result.entries.length,
-                entries: result.entries.map((entry) => toRecentEntry(entry, maxMessageLength)),
-                source: 'api',
-              };
-              if (result.unmappedPrefixes.length > 0) {
-                output.unmappedPrefixes = result.unmappedPrefixes;
-                output.hint =
-                  'The Logs API has no files: unmapped prefixes were skipped. Filter by logger category instead (category: ["custom.<name>"]), or use source "webdav".';
-              }
-              if (result.truncated) output.truncated = true;
-              return output;
-            } catch (error) {
-              if (!(resolved.requested === 'auto' && error instanceof LogsApiRequestError && error.isUnavailable)) {
-                throw error;
-              }
-              fallbackReason = error.message;
+        const resolved = resolveToolLogsSource(context.b2cInstance!, args.source, apiOnly);
+        if (resolved.source === 'api') {
+          try {
+            const result = await getRecentApiLogsFn(resolved.context, {
+              prefixes,
+              query: buildApiQuery(args, {keywords: args.search, levels: args.level}),
+              from: args.since,
+              maxEntries: count,
+            });
+            const output: GetRecentOutput = {
+              count: result.entries.length,
+              entries: result.entries.map((entry) => toRecentEntry(entry, maxMessageLength)),
+              source: 'api',
+            };
+            if (result.unmappedPrefixes.length > 0) {
+              output.unmappedPrefixes = result.unmappedPrefixes;
+              output.hint =
+                'The Logs API has no files: unmapped prefixes were skipped. Filter by logger category instead (category: ["custom.<name>"]), or use source "webdav".';
             }
-          } else {
-            fallbackReason = resolved.reason;
+            if (result.truncated) output.truncated = true;
+            return output;
+          } catch (error) {
+            if (!(resolved.requested === 'auto' && error instanceof LogsApiRequestError && error.isUnavailable)) {
+              throw error;
+            }
+            fallbackReason = error.message;
           }
+        } else {
+          fallbackReason = resolved.reason;
         }
-        const sourceFields = apiEnabled ? {source: 'webdav' as const, ...(fallbackReason ? {fallbackReason} : {})} : {};
+        const sourceFields = {source: 'webdav' as const, ...(fallbackReason ? {fallbackReason} : {})};
 
         let sinceDate: Date | undefined;
         if (args.since) {

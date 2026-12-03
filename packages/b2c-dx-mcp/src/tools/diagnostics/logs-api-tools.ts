@@ -22,6 +22,7 @@ import type {McpTool} from '../../utils/index.js';
 import type {Services} from '../../services.js';
 import type {ServerContext} from '../../server-context.js';
 import {createToolAdapter, jsonResult} from '../adapter.js';
+import {MCP_SKILL_REFERENCES} from '../../skill-references.js';
 import {buildApiQuery, logsApiFilterSchema, type LogsApiFilterInput} from './logs-api-shared.js';
 
 export interface LogsApiToolInjections {
@@ -42,6 +43,12 @@ const DEFAULT_COUNT = 50;
 const MAX_COUNT = 1000;
 const DEFAULT_MAX_MESSAGE_LENGTH = 2000;
 const TOOLSETS = ['CARTRIDGES', 'DIAGNOSTICS', 'SCAPI'] as const;
+/** Missing configuration or access: point to the logs skill's access section. */
+const ACCESS_ERROR =
+  /short code required|tenant id required|\b(401|403)\b|sfcc\.logs|invalid_(scope|client)|unauthorized|forbidden|not supported|did not recognize this organization/i;
+const accessReferences = (message: string) =>
+  ACCESS_ERROR.test(message) ? [MCP_SKILL_REFERENCES.logsAccess] : undefined;
+
 const BETA =
   'CLOSED BETA. Needs a short code, tenant ID, and an API client with OAuth scope sfcc.logs (browser sign-in is not supported).';
 
@@ -155,6 +162,7 @@ function createLogsSearchTool(
       toolsets: [...TOOLSETS],
       requiresInstance: false,
       usesConfigurationContext: true,
+      errorSkillReferences: accessReferences,
       inputSchema: {
         keywords: z
           .string()
@@ -209,6 +217,7 @@ function createLogsGetEntryTool(
       toolsets: [...TOOLSETS],
       requiresInstance: false,
       usesConfigurationContext: true,
+      errorSkillReferences: accessReferences,
       inputSchema: {
         logEntryId: z.string().min(1).describe('logEntryId from a Logs API result.'),
       },
@@ -251,6 +260,7 @@ function createLogsStackTraceTool(
       toolsets: [...TOOLSETS],
       requiresInstance: false,
       usesConfigurationContext: true,
+      errorSkillReferences: accessReferences,
       inputSchema: {
         stackTraceId: z.string().min(1).describe('stackTraceId from a Logs API entry.'),
         ...windowSchema,

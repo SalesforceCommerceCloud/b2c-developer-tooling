@@ -1,0 +1,125 @@
+---
+name: b2c-mcp-logs
+description: Instance logs. Pick logs_search, logs_get_recent, or logs_watch; write keyword and LCQL queries; trace one failed request.
+---
+
+# Instance logs
+
+Use these tools for application logs of a B2C instance (storefront, SCAPI,
+jobs, custom loggers). For Managed Runtime (PWA Kit, Storefront Next) use
+`mrt_logs_watch`. For response times and error rates use `metrics_get`.
+
+The Logs API is in **closed beta until 27.1**. It searches up to 15 days of
+entries on the server. Without it, the file tools read the instance log files
+over WebDAV.
+
+## Choose a tool
+
+| Task                                                                                | Tool                                                   |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Recent errors, quick look                                                           | `logs_get_recent`                                      |
+| Search by words, severity, category, or correlation ID; anything older than an hour | `logs_search`                                          |
+| One entry with every field and the full message                                     | `logs_get_entry`                                       |
+| How often and where one exception occurs                                            | `logs_stack_trace`                                     |
+| Catch entries an action is about to write                                           | `logs_watch` before the action, then `logs_watch_poll` |
+| Which log files exist (files only)                                                  | `logs_list_files`                                      |
+
+`logs_get_recent` and `logs_watch` take `source`: `auto` (the default) reads
+the Logs API when the instance is configured for it and log files otherwise,
+and reports `source` plus the reason when it fell back (`fallbackReason`;
+`fallback_reason` on `logs_watch`). `api` fails
+instead of falling back. `webdav` always reads files. The API-only filters
+(`category`, `excludeCategory`, `thread`, `requestId`, `sessionId`,
+`activityId`, `externalId`, `advanced`) always use the Logs API.
+
+`logs_search`, `logs_get_entry`, and `logs_stack_trace` use only the Logs API.
+
+## Write a query
+
+- `keywords`: whole words, all must match, in the message and stack trace.
+  `"timeout checkout"` finds entries with both words.
+- `level`: `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`, any case.
+- Filters: values within one field are OR; different fields are AND.
+  `category` matches hierarchically: `custom` matches `custom.payments`.
+- `advanced`: a LogCenter query (LCQL), combined with the other filters.
+  Fields: `text`, `stackTrace`, `stackTraceUUID`, `category`, `thread`,
+  `activityID`, `requestID`, `sessionID`, `externalID`. Field names are
+  corrected to the case the API needs. Operators are uppercase `AND`, `OR`,
+  `NOT`; lowercase `and`, `or`, and `not` are searched as words. Quote phrases
+  and use `*` for prefixes.
+
+Log file prefixes become filters on the Logs API: `error` (and the other
+severities) means system entries at that severity, `customerror` means script
+logger entries at that severity, `custom-` means all script loggers, and
+`jobs` and `sysevent` map to their categories. Named custom files
+(`custom-payments`) have no equivalent and come back in `unmappedPrefixes`;
+filter by the logger category instead (`category: ["custom.payments"]`).
+
+### Examples
+
+Errors from the last day, without script loggers:
+
+```json
+{"level": ["ERROR", "FATAL"], "excludeCategory": ["custom"], "window": "1d"}
+```
+
+A phrase in one logger category over the last week:
+
+```json
+{"advanced": "text:\"connection timed out\" AND category:custom.payments*", "from": "7d"}
+```
+
+Everything one request logged:
+
+```json
+{"requestId": ["<requestId from an entry>"], "from": "2026-12-01T10:00:00Z", "window": "2h"}
+```
+
+Errors whose message does not mention a known noisy word:
+
+```json
+{"level": ["ERROR"], "advanced": "NOT text:deprecated", "window": "6h"}
+```
+
+## Follow a failure
+
+1. `logs_search` for the error: words from the message, `level: ["ERROR"]`,
+   and a window around when it happened.
+2. Take the entry's `requestId` (or `sessionId`, `activityId`) and search again
+   with only that filter and no level, to see everything around the failure in
+   order.
+3. `logs_get_entry` with the `logEntryId` for the full message and stack
+   trace when `truncatedChars` shows the message was cut.
+4. `logs_stack_trace` with the entry's `stackTraceId` to see how often the same
+   exception occurs and in which requests.
+
+Use `logEntryId` values from the latest result only; they can change between
+responses. LogCenter links cannot be looked up; search by the activity or
+request ID shown on the entry instead.
+
+## Limits and result fields
+
+- Retention is 15 days. An older `from` is moved forward and `hint` says so.
+- Time: `from` and `to` take relative (`"2h"`, `"3d"`) or ISO 8601 times;
+  `window` alone means the last `<window>`. The default is the last hour.
+- Ranges are searched in 24-hour windows of at most 10,000 entries each.
+  `cappedWindows` lists windows that hit the cap; narrow the query or range to
+  see the rest. `total` is the match count; `totalIsApproximate` means it is a
+  lower bound.
+- `count` defaults to 50 (max 1000), newest first. `truncated: true` means more
+  entries matched; narrow the query rather than raising `count` by default.
+- Messages are cut at `maxMessageLength` (default 2000); `truncatedChars` is
+  the remainder. `logs_get_entry` returns the full message.
+
+## Access
+
+The Logs API needs a SCAPI short code, a tenant ID, and an API client
+(client credentials or JWT) with the OAuth scope `sfcc.logs`. Browser sign-in
+is not supported. Check what is configured with `config_inspect`;
+[MCP configuration](skill://mcp/b2c-mcp-config/SKILL.md) explains where values
+come from.
+
+A 401 or 403 usually means the client lacks `sfcc.logs` or the tenant; a 404
+can mean the instance does not have the API yet. With `source: "auto"`, the
+file tools fall back to log files on these errors. An empty result is not proof
+that nothing was logged: check the window, filters, and the fallback reason.

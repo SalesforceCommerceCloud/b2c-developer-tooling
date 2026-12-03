@@ -22,7 +22,6 @@ import {createLogsGetRecentTool, type LogsGetRecentInjections} from './logs-get-
 import {createLogsWatchTool, type LogsWatchStartInjections} from './logs-watch.js';
 import {createLogsWatchPollTool} from './logs-watch-poll.js';
 import {createLogsApiTools, type LogsApiToolInjections} from './logs-api-tools.js';
-import {logsApiEnabled} from './logs-api-shared.js';
 import {createMrtLogsWatchTool, type MrtLogsWatchStartInjections} from './mrt-logs-watch.js';
 import {createMrtLogsWatchPollTool} from './mrt-logs-watch-poll.js';
 
@@ -54,7 +53,7 @@ export function createDiagnosticsTools(
     createLogsGetRecentTool(loadServices, serverContext, injections),
     createLogsWatchTool(loadServices, serverContext, injections),
     createLogsWatchPollTool(loadServices, serverContext),
-    ...(logsApiEnabled() ? createLogsApiTools(loadServices, serverContext, injections) : []),
+    ...createLogsApiTools(loadServices, serverContext, injections),
     createMrtLogsWatchTool(loadServices, serverContext, injections),
     createMrtLogsWatchPollTool(loadServices, serverContext),
   ];

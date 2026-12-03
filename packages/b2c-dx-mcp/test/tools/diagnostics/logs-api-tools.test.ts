@@ -73,36 +73,28 @@ function findTool(tools: McpTool[], name: string): McpTool {
 
 describe('tools/diagnostics Logs API', () => {
   let serverContext: ServerContext;
-  let saved: string | undefined;
 
   beforeEach(() => {
-    saved = process.env.SFCC_LOGS_API;
-    process.env.SFCC_LOGS_API = '1';
     serverContext = new ServerContext();
   });
 
   afterEach(async () => {
-    if (saved === undefined) delete process.env.SFCC_LOGS_API;
-    else process.env.SFCC_LOGS_API = saved;
     await serverContext.destroyAll();
   });
 
   describe('registration', () => {
-    it('registers the Logs API tools only with SFCC_LOGS_API', () => {
+    it('always registers the Logs API tools, marked closed beta', () => {
       const services = createServices(createInstance(true));
-      const names = createDiagnosticsTools(() => services, serverContext).map((t) => t.name);
+      const tools = createDiagnosticsTools(() => services, serverContext);
+      const names = tools.map((t) => t.name);
       expect(names).to.include.members(['logs_search', 'logs_get_entry', 'logs_stack_trace']);
-
-      delete process.env.SFCC_LOGS_API;
-      const without = createDiagnosticsTools(() => services, serverContext).map((t) => t.name);
-      expect(without).to.not.include('logs_search');
+      expect(tools.find((t) => t.name === 'logs_search')!.description).to.include('CLOSED BETA');
     });
 
-    it('hides source and API filter inputs without SFCC_LOGS_API', () => {
-      delete process.env.SFCC_LOGS_API;
+    it('lists source and API filter inputs on logs_get_recent', () => {
       const services = createServices(createInstance(true));
       const tool = createLogsGetRecentTool(() => services, serverContext);
-      expect(Object.keys(tool.inputSchema)).to.not.include.members(['source', 'requestId']);
+      expect(Object.keys(tool.inputSchema)).to.include.members(['source', 'requestId', 'advanced']);
     });
   });
 
@@ -239,6 +231,18 @@ describe('tools/diagnostics Logs API', () => {
       const result = await tool.handler({});
       expect(result.isError).to.equal(true);
       expect(getResultText(result)).to.contain('short code');
+      expect(getResultText(result)).to.contain('skill://mcp/b2c-mcp-logs/SKILL.md');
+      expect(result.structuredContent).to.deep.include({
+        skillReferences: [{uri: 'skill://mcp/b2c-mcp-logs/SKILL.md', section: 'access'}],
+      });
+    });
+
+    it('logs_search points query errors nowhere', async () => {
+      const search = sinon.stub().rejects(new Error('Logs API request failed (400): unknown field "foo"'));
+      const tool = findTool(tools({searchLogEntriesRange: search}), 'logs_search');
+      const result = await tool.handler({advanced: 'foo:bar'});
+      expect(result.isError).to.equal(true);
+      expect(getResultText(result)).to.not.contain('skill://');
     });
 
     it('logs_get_entry returns the full entry and rejects links', async () => {
