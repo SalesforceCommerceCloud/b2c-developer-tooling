@@ -462,7 +462,7 @@ b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true
 
 At least one of `--ui`, `--scapi`, or `--legacy-mrt-api` is required.
 
-Only an admin of the MRT project can change any of these flags. For any other user, the MRT API rejects the update after you confirm (`Only project admins may set …`), and nothing is changed. The MRT API also rejects:
+Only trusted callers can change any of these flags. For any other caller, the MRT API rejects the update after you confirm (`Only project admins may set …`), and nothing is changed. The MRT API also rejects:
 
 - `--scapi` or `--legacy-mrt-api` for a project that does not belong to a B2C organization.
 - `--ui b2c` unless the project belongs to a B2C organization and every environment is connected to a B2C instance.

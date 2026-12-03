@@ -211,7 +211,7 @@ b2c mrt project manage-access get -p my-storefront --json
 
 ### Set Manage Access State
 
-Changes `ui` (`mrt` or `b2c`), `scapi` (`true`/`false`), and/or `legacy-mrt-api` (`true`/`false`). Before prompting, it shows the environments/instances affected and a before -> after diff with a warning per flag; passed flags that already match are shown as `(unchanged)` and not sent. Changed flags are applied together in one request after confirmation. Only an admin of the MRT project can change any of these flags; other users get `Only project admins may set …` after confirming and nothing is changed. The API also rejects `scapi`/`legacy-mrt-api` on non-B2C projects, and `ui b2c` unless the project is B2C and every environment is connected to a B2C instance.
+Changes `ui` (`mrt` or `b2c`), `scapi` (`true`/`false`), and/or `legacy-mrt-api` (`true`/`false`). Before prompting, it shows the environments/instances affected and a before -> after diff with a warning per flag; passed flags that already match are shown as `(unchanged)` and not sent. Changed flags are applied together in one request after confirmation. Only trusted callers can change any of these flags; other callers get `Only project admins may set …` after confirming and nothing is changed. The API also rejects `scapi`/`legacy-mrt-api` on non-B2C projects, and `ui b2c` unless the project is B2C and every environment is connected to a B2C instance.
 
 ```bash
 b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
