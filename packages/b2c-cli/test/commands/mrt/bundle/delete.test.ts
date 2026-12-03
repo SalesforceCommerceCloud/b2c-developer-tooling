@@ -67,4 +67,21 @@ describe('mrt bundle delete', () => {
     expect(result.queued).to.deep.equal([1, 3]);
     expect(result.rejected).to.have.lengthOf(1);
   });
+
+  for (const bad of ['abc', '0', '5x']) {
+    it(`rejects invalid bundle ID "${bad}" with the command's own message`, async () => {
+      const command = createCommand(['1', bad, '--project', 'p', '--force']);
+      stubAuthAndConfig(command);
+      command.operations = {deleteBundle: sinon.stub(), bulkDeleteBundles: sinon.stub()};
+      const errorStub = sinon.stub(command, 'error').throws(new Error('stop'));
+
+      try {
+        await command.run();
+        expect.fail('expected an error');
+      } catch (error) {
+        expect((error as Error).message).to.equal('stop');
+      }
+      expect(String(errorStub.firstCall.args[0])).to.equal(`Invalid bundle ID: ${bad}`);
+    });
+  }
 });

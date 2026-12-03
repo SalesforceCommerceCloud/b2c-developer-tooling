@@ -11,6 +11,7 @@ See [Project Setup](./project-setup) for optional assistant instructions and tea
 ## Development
 
 - [Storefront Next](./storefront-next) - Manage environment variables, tail logs, and develop with your AI assistant.
+- [Site Audit](./site-audit) - Check a Storefront Next storefront's launch readiness: performance, SEO, security, and best practices.
 - [Scaffolding](./scaffolding) - Generate projects, cartridges, and components.
 - [Script debugger](./script-debugger) - Inspect live cartridge code with your editor or AI assistant.
 - [IDE integration](./ide-integration) - Connect editor tooling and Script API IntelliSense.

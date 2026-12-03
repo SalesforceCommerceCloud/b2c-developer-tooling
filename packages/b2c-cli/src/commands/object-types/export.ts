@@ -23,6 +23,7 @@ export default class ObjectTypesExport extends ObjectTypesCommand<typeof ObjectT
   static args = {
     'object-type': Args.string({
       description: 'System object types to export (for example Product Order)',
+      multiple: true,
       required: true,
     }),
   };
@@ -59,12 +60,9 @@ export default class ObjectTypesExport extends ObjectTypesCommand<typeof ObjectT
     }),
   };
 
-  static strict = false;
-
   async run(): Promise<ExportResult> {
     this.requireOAuthCredentials();
-    const {argv} = await this.parse(ObjectTypesExport);
-    const types = [...new Set(argv as string[])];
+    const types = [...new Set(this.args['object-type'])];
     const objectTypes = await exportObjectTypes(this.objectTypes, types, {
       includeInternalGroups: this.flags['include-internal'],
     });
