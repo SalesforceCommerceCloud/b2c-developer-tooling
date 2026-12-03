@@ -1,0 +1,108 @@
+/*
+ * Copyright (c) 2025, Salesforce, Inc.
+ * SPDX-License-Identifier: Apache-2
+ * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
+ */
+// Virtualized list of entries: only the visible rows are rendered, so
+// thousands of entries scroll smoothly. Arrow keys move the selection.
+import * as React from 'react';
+import {useEffect, useRef} from 'react';
+import {useVirtualizer} from '@tanstack/react-virtual';
+import {formatRowTime, relativeTime} from './time.js';
+import type {ExplorerRow} from './protocol.js';
+
+interface Props {
+  now: number;
+  onOpen: (row: ExplorerRow) => void;
+  onSelect: (row: ExplorerRow) => void;
+  rows: ExplorerRow[];
+  selectedKey?: string;
+  wrap: boolean;
+}
+
+export function LogList({now, onOpen, onSelect, rows, selectedKey, wrap}: Props) {
+  const parentRef = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => (wrap ? 58 : 40),
+    overscan: 12,
+    getItemKey: (index) => rows[index].key,
+  });
+
+  useEffect(() => virtualizer.measure(), [wrap]);
+
+  const selectedIndex = rows.findIndex((r) => r.key === selectedKey);
+
+  useEffect(() => {
+    if (selectedIndex >= 0) virtualizer.scrollToIndex(selectedIndex, {align: 'auto'});
+  }, [selectedIndex]);
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (rows.length === 0) return;
+    const move = (index: number) => {
+      event.preventDefault();
+      onSelect(rows[Math.max(0, Math.min(rows.length - 1, index))]);
+    };
+    if (event.key === 'ArrowDown' || event.key === 'j') move(selectedIndex + 1);
+    else if (event.key === 'ArrowUp' || event.key === 'k') move(Math.max(0, selectedIndex - 1));
+    else if (event.key === 'Home') move(0);
+    else if (event.key === 'End') move(rows.length - 1);
+    else if (event.key === 'PageDown') move(selectedIndex + 10);
+    else if (event.key === 'PageUp') move(selectedIndex - 10);
+    else if (event.key === 'Enter' && selectedIndex >= 0) {
+      event.preventDefault();
+      onOpen(rows[selectedIndex]);
+    }
+  };
+
+  return (
+    <div
+      ref={parentRef}
+      className="lx-list"
+      tabIndex={0}
+      role="listbox"
+      aria-label="Log entries"
+      aria-activedescendant={selectedKey ? `lx-row-${selectedIndex}` : undefined}
+      onKeyDown={onKeyDown}
+    >
+      <div style={{height: virtualizer.getTotalSize(), position: 'relative'}}>
+        {virtualizer.getVirtualItems().map((item) => {
+          const row = rows[item.index];
+          return (
+            <div
+              key={item.key}
+              id={`lx-row-${item.index}`}
+              data-index={item.index}
+              ref={virtualizer.measureElement}
+              role="option"
+              aria-selected={row.key === selectedKey}
+              className={`lx-row lx-row--${row.level}${row.key === selectedKey ? ' is-selected' : ''}${wrap ? ' is-wrapped' : ''}`}
+              style={{transform: `translateY(${item.start}px)`}}
+              onClick={() => onSelect(row)}
+              onDoubleClick={() => onOpen(row)}
+            >
+              <div className="lx-row__head">
+                <span className="lx-row__time" title={`${row.timestamp} · ${relativeTime(row.timestampMs, now)}`}>
+                  {formatRowTime(row.timestampMs)}
+                </span>
+                <span className={`lx-badge lx-badge--${row.level}`}>{row.level}</span>
+                {row.category ? (
+                  <span className="lx-row__category" title={row.category}>
+                    {row.category}
+                  </span>
+                ) : null}
+                {row.stackTraceId ? (
+                  <span className="lx-row__tag" title="Has a stack trace">
+                    stack
+                  </span>
+                ) : null}
+              </div>
+              <div className="lx-row__message">{wrap ? row.message.slice(0, 600) : row.summary}</div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -21,35 +21,35 @@ import {
   explorerCount,
   explorerWindow,
   formatExplorerRow,
+  lcqlSuggestions,
   toExplorerRow,
-  type ExplorerResults,
-  type ExplorerRow,
   type ExplorerSearchForm,
 } from './logs-explorer-model.js';
 import {renderLogsExplorerHtml} from './logs-explorer-html.js';
+import type {FromHostMessage, ToHostMessage} from '../webview-ui/logs-explorer/protocol.js';
 
-type InboundMessage =
-  | {form: ExplorerSearchForm; type: 'search'}
-  | {form: ExplorerSearchForm; stackTraceId: string; type: 'stackTrace'}
-  | {row: ExplorerRow; type: 'openEntry'}
-  | {type: 'ready'};
-
-type OutboundMessage =
-  | {instance?: string; type: 'context'}
-  | {message: string; type: 'error'}
-  | {results: ExplorerResults; type: 'results'}
-  | {type: 'loading'};
+/** Read-only documents for "Open in editor", so closing one never asks to save. */
+const ENTRY_SCHEME = 'b2c-log-entry';
 
 const NO_API_MESSAGE =
   'The Logs API needs a short code, tenant ID, and an API client (client ID and secret) with the sfcc.logs scope. Browser sign-in is not supported.';
 
 export class LogsExplorer implements vscode.Disposable {
+  private readonly entries = new Map<string, string>();
+  private readonly entryProvider: vscode.Disposable;
   private panel: vscode.WebviewPanel | undefined;
   private pathNormalizer: ((message: string) => string) | undefined;
   private normalizerLoaded = false;
   private requestSeq = 0;
 
-  constructor(private readonly configProvider: B2CExtensionConfig) {}
+  constructor(
+    private readonly configProvider: B2CExtensionConfig,
+    private readonly extensionUri: vscode.Uri,
+  ) {
+    this.entryProvider = vscode.workspace.registerTextDocumentContentProvider(ENTRY_SCHEME, {
+      provideTextDocumentContent: (uri) => this.entries.get(uri.toString()) ?? '',
+    });
+  }
 
   /** Opens the panel, or reveals it when already open. */
   show(): void {
@@ -61,26 +61,50 @@ export class LogsExplorer implements vscode.Disposable {
       'b2c-dx.logsExplorer',
       'B2C DX · Logs Explorer',
       vscode.ViewColumn.Active,
-      {enableScripts: true, retainContextWhenHidden: true},
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [this.webviewUiUri, this.stylesUri],
+      },
     );
     this.panel = panel;
     panel.onDidDispose(() => {
       this.panel = undefined;
     });
-    panel.webview.onDidReceiveMessage((message: InboundMessage) => this.handle(message));
-    panel.webview.html = renderLogsExplorerHtml(randomBytes(16).toString('hex'), panel.webview.cspSource);
+    panel.webview.onDidReceiveMessage((message: ToHostMessage) => this.handle(message));
+    const webview = panel.webview;
+    panel.webview.html = renderLogsExplorerHtml({
+      nonce: randomBytes(16).toString('hex'),
+      cspSource: webview.cspSource,
+      scriptUri: webview.asWebviewUri(vscode.Uri.joinPath(this.webviewUiUri, 'logs-explorer.js')).toString(),
+      styleUris: [
+        webview.asWebviewUri(vscode.Uri.joinPath(this.stylesUri, 'cip-styles.css')).toString(),
+        webview.asWebviewUri(vscode.Uri.joinPath(this.webviewUiUri, 'logs-explorer.css')).toString(),
+      ],
+    });
   }
 
   /** Re-sends the instance label after a configuration change. */
   refreshContext(): void {
-    this.post({type: 'context', instance: this.instanceLabel()});
+    this.post({type: 'context', instance: this.instanceLabel(), lcql: lcqlSuggestions()});
   }
 
   dispose(): void {
     this.panel?.dispose();
+    this.entryProvider.dispose();
   }
 
-  private async handle(message: InboundMessage): Promise<void> {
+  /** The bundled webview scripts (esbuild output). */
+  private get webviewUiUri(): vscode.Uri {
+    return vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview-ui');
+  }
+
+  /** The shared webview stylesheet. */
+  private get stylesUri(): vscode.Uri {
+    return vscode.Uri.joinPath(this.extensionUri, 'dist', 'cip-analytics');
+  }
+
+  private async handle(message: ToHostMessage): Promise<void> {
     switch (message?.type) {
       case 'ready':
         this.refreshContext();
@@ -92,10 +116,18 @@ export class LogsExplorer implements vscode.Disposable {
         await this.stackTrace(message.stackTraceId, message.form);
         break;
       case 'openEntry': {
-        const doc = await vscode.workspace.openTextDocument({content: formatExplorerRow(message.row), language: 'log'});
+        const time = message.row.timestamp.replace(/[^0-9]/g, '').slice(0, 17);
+        const uri = vscode.Uri.from({scheme: ENTRY_SCHEME, path: `${time}-${message.row.level || 'log'}.log`});
+        this.entries.set(uri.toString(), formatExplorerRow(message.row));
+        const doc = await vscode.workspace.openTextDocument(uri);
+        await vscode.languages.setTextDocumentLanguage(doc, 'log');
         await vscode.window.showTextDocument(doc, {preview: true, viewColumn: vscode.ViewColumn.Beside});
         break;
       }
+      case 'copy':
+        await vscode.env.clipboard.writeText(message.text);
+        void vscode.window.setStatusBarMessage('Copied to clipboard', 2000);
+        break;
     }
   }
 
@@ -132,14 +164,14 @@ export class LogsExplorer implements vscode.Disposable {
   }
 
   private async stackTrace(stackTraceId: string, form: ExplorerSearchForm): Promise<void> {
-    await this.run(form, `Entries with stack trace ${stackTraceId}`, (ctx, window, maxEntries) =>
+    await this.run(form, stackTraceId, (ctx, window, maxEntries) =>
       getStackTraceLogEntriesRange(ctx, stackTraceId, {from: window.from, to: window.to, maxEntries}),
     );
   }
 
   private async run(
     form: ExplorerSearchForm,
-    title: string | undefined,
+    stackTraceId: string | undefined,
     fetch: (
       ctx: LogsApiContext,
       window: {from: Date; to: Date},
@@ -168,7 +200,7 @@ export class LogsExplorer implements vscode.Disposable {
           totalIsApproximate: result.totalIsApproximate,
           truncated: result.truncated,
           cappedWindows: result.cappedWindows.length,
-          title,
+          stackTraceId,
         },
       });
     } catch (error) {
@@ -177,7 +209,7 @@ export class LogsExplorer implements vscode.Disposable {
     }
   }
 
-  private post(message: OutboundMessage): void {
+  private post(message: FromHostMessage): void {
     void this.panel?.webview.postMessage(message);
   }
 }

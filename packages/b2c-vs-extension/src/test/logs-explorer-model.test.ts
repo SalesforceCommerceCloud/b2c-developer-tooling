@@ -6,14 +6,17 @@
 import * as assert from 'assert';
 import type {LogsApiEntry} from '@salesforce/b2c-tooling-sdk/clients';
 import {renderLogsExplorerHtml} from '../logs/logs-explorer-html.js';
+import {bucketRows} from '../webview-ui/logs-explorer/Histogram.js';
+import {lcqlCompletions, lcqlValue} from '../webview-ui/logs-explorer/lcql.js';
+import {RETENTION_MS, validateRange} from '../webview-ui/logs-explorer/time.js';
 import {
   buildExplorerQuery,
   explorerCount,
   explorerWindow,
   formatExplorerRow,
+  lcqlSuggestions,
   logsApiFeatureEnabled,
   MAX_EXPLORER_COUNT,
-  splitValues,
   toExplorerRow,
 } from '../logs/logs-explorer-model.js';
 
@@ -45,19 +48,17 @@ suite('logs explorer model', () => {
     }
   });
 
-  test('splitValues splits on commas and newlines', () => {
-    assert.deepStrictEqual(splitValues(' a, b\nc ,, '), ['a', 'b', 'c']);
-    assert.deepStrictEqual(splitValues(undefined), []);
-  });
-
   test('buildExplorerQuery maps form fields and drops empty ones', () => {
     const query = buildExplorerQuery({
-      keywords: ' timeout ',
+      search: ' timeout ',
       levels: ['ERROR'],
-      category: 'custom.payments, job',
-      excludeCategory: 'custom.noisy',
-      requestId: '',
-      advanced: '  ',
+      filters: [
+        {field: 'category', value: 'custom.payments'},
+        {field: 'category', value: 'job'},
+        {field: 'category', value: 'job'},
+        {field: 'category', value: 'custom.noisy', exclude: true},
+        {field: 'requestId', value: ' '},
+      ],
     });
     assert.deepStrictEqual(query, {
       filter: {category: ['custom.payments', 'job']},
@@ -66,6 +67,23 @@ suite('logs explorer model', () => {
       keywords: 'timeout',
     });
     assert.deepStrictEqual(buildExplorerQuery({}), {});
+  });
+
+  test('buildExplorerQuery sends the search as LCQL when lcql is set', () => {
+    assert.deepStrictEqual(buildExplorerQuery({search: 'requestID:abc', lcql: true}), {advanced: 'requestID:abc'});
+    assert.deepStrictEqual(buildExplorerQuery({search: '  ', lcql: true}), {});
+  });
+
+  test('lcqlSuggestions offers every field and the uppercase operators', () => {
+    const suggestions = lcqlSuggestions();
+    const requestId = suggestions.find((s) => s.label === 'requestID');
+    assert.strictEqual(requestId?.insert, 'requestID:');
+    assert.strictEqual(requestId?.kind, 'field');
+    assert.deepStrictEqual(
+      suggestions.filter((s) => s.kind === 'operator').map((s) => s.label),
+      ['AND', 'OR', 'NOT'],
+    );
+    assert.ok(suggestions.every((s) => s.detail));
   });
 
   test('explorerCount clamps', () => {
@@ -101,8 +119,57 @@ suite('logs explorer model', () => {
   });
 
   test('the webview locks scripts to the nonce', () => {
-    const html = renderLogsExplorerHtml('abc123', 'vscode-resource:');
+    const html = renderLogsExplorerHtml({
+      nonce: 'abc123',
+      cspSource: 'vscode-resource:',
+      scriptUri: 'x.js',
+      styleUris: ['a.css'],
+    });
     assert.match(html, /script-src 'nonce-abc123'/);
-    assert.match(html, /<script nonce="abc123">/);
+    assert.match(html, /<script type="module" nonce="abc123" src="x.js">/);
+    assert.match(html, /<link rel="stylesheet" href="a.css"/);
+  });
+
+  test('lcqlCompletions suggests fields, operators after a term, and known values', () => {
+    const suggestions = lcqlSuggestions();
+    const fields = lcqlCompletions('req', 3, suggestions);
+    assert.strictEqual(fields?.from, 0);
+    assert.ok(fields?.items.some((s) => s.label === 'requestID'));
+    const ops = lcqlCompletions('timeout A', 9, suggestions);
+    assert.ok(ops?.items.some((s) => s.label === 'AND'));
+    const values = lcqlCompletions('category:cu', 11, suggestions, {values: {category: ['custom.payments', 'job']}});
+    assert.deepStrictEqual(
+      values?.items.map((s) => s.label),
+      ['custom.payments'],
+    );
+    assert.strictEqual(lcqlCompletions('"req', 4, suggestions), undefined);
+    assert.strictEqual(lcqlValue('a b'), '"a b"');
+    assert.strictEqual(lcqlValue('job'), 'job');
+  });
+
+  test('validateRange enforces order, now, and retention', () => {
+    const now = Date.parse('2026-12-03T12:00:00Z');
+    assert.strictEqual(validateRange(now - 3_600_000, now, now), undefined);
+    assert.ok(validateRange(now, now - 1, now));
+    assert.ok(validateRange(now - 1000, now + 3_600_000, now));
+    assert.ok(validateRange(now - RETENTION_MS - 3_600_000, now, now));
+  });
+
+  test('bucketRows counts rows by severity', () => {
+    const from = Date.parse('2026-12-03T11:00:00Z');
+    const to = from + 3_600_000;
+    const rows = [
+      toExplorerRow(entry({timestamp: from + 1000})),
+      toExplorerRow(entry({timestamp: from + 2000, severity: 'warn'} as Partial<LogsApiEntry>)),
+      toExplorerRow(entry({timestamp: to - 1000, severity: 'info'} as Partial<LogsApiEntry>)),
+    ];
+    const {buckets} = bucketRows(rows, from, to);
+    assert.strictEqual(
+      buckets.reduce((n, b) => n + b.total, 0),
+      3,
+    );
+    assert.strictEqual(buckets[0].counts.error, 1);
+    assert.strictEqual(buckets[0].counts.warn, 1);
+    assert.strictEqual(buckets.at(-1)?.counts.other, 1);
   });
 });

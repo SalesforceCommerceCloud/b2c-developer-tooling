@@ -19,6 +19,7 @@
   "dependencies": {
     "@salesforce/b2c-script-types": "workspace:*",
     "@salesforce/b2c-tooling-sdk": "workspace:*",
+    "@tanstack/react-virtual": "^3.14.31",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "swagger-ui-dist": "^5.18.0",

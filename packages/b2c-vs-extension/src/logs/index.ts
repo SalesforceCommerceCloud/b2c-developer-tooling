@@ -19,7 +19,7 @@ function useLogsApi(): boolean {
 
 export function registerLogs(context: vscode.ExtensionContext, configProvider: B2CExtensionConfig): void {
   const logManager = new LogTailManager(useLogsApi);
-  const explorer = new LogsExplorer(configProvider);
+  const explorer = new LogsExplorer(configProvider, context.extensionUri);
 
   const updateContextKey = () => vscode.commands.executeCommand('setContext', LOGS_API_CONTEXT_KEY, useLogsApi());
   void updateContextKey();

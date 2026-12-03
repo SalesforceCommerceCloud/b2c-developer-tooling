@@ -9,10 +9,17 @@
 import {
   apiEntryToLogEntry,
   isLogsApiEnabled,
+  LCQL_FIELDS,
   logEntryKey,
   type LogsApiQuery,
 } from '@salesforce/b2c-tooling-sdk/operations/logs';
 import type {LogsApiEntry, LogsApiTypedFilter} from '@salesforce/b2c-tooling-sdk/clients';
+import type {
+  ExplorerFilterField,
+  ExplorerRow,
+  ExplorerSearchForm,
+  LcqlSuggestion,
+} from '../webview-ui/logs-explorer/protocol.js';
 
 /**
  * Whether Logs API features are enabled: the `b2c-dx.logs.useLogsApi` setting
@@ -23,97 +30,73 @@ export function logsApiFeatureEnabled(setting: boolean | undefined): boolean {
   return Boolean(setting) || isLogsApiEnabled();
 }
 
-/** The Logs Explorer search form, as posted by the webview. */
-export interface ExplorerSearchForm {
-  activityId?: string;
-  advanced?: string;
-  category?: string;
-  count?: number;
-  excludeCategory?: string;
-  externalId?: string;
-  from?: string;
-  keywords?: string;
-  levels?: string[];
-  requestId?: string;
-  sessionId?: string;
-  thread?: string;
-  to?: string;
-  /** Duration like "1h"; used when from and to are empty. */
-  window?: string;
-}
-
-/** One entry, pre-formatted for the table and details pane. */
-export interface ExplorerRow {
-  activityId?: string;
-  category?: string;
-  externalId?: string;
-  /** Stable key for React lists; logEntryId changes on every response. */
-  key: string;
-  level: string;
-  logEntryId?: string;
-  /** Full message including the stack trace. */
-  message: string;
-  requestId?: string;
-  sessionId?: string;
-  stackTraceId?: string;
-  /** First line of the message, for the table. */
-  summary: string;
-  thread?: string;
-  timestamp: string;
-  timestampMs: number;
-}
-
-/** Results posted back to the webview. */
-export interface ExplorerResults {
-  cappedWindows: number;
-  from: string;
-  rows: ExplorerRow[];
-  /** Describes what the results are, e.g. a stack trace lookup. */
-  title?: string;
-  to: string;
-  total: number;
-  totalIsApproximate: boolean;
-  truncated: boolean;
-}
+export type {
+  ExplorerFilter,
+  ExplorerFilterField,
+  ExplorerResults,
+  ExplorerRow,
+  ExplorerSearchForm,
+  LcqlSuggestion,
+} from '../webview-ui/logs-explorer/protocol.js';
 
 export const DEFAULT_EXPLORER_COUNT = 200;
 export const MAX_EXPLORER_COUNT = 2000;
 
-/** Splits a comma- or newline-separated field into trimmed values. */
-export function splitValues(value: string | undefined): string[] {
-  if (!value) return [];
-  return value
-    .split(/[,\n]/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-}
-
-type StringFilterKey = 'activityId' | 'category' | 'externalId' | 'requestId' | 'sessionId' | 'thread';
-
-const FILTER_FIELDS: Array<[StringFilterKey, StringFilterKey & keyof LogsApiTypedFilter]> = [
-  ['category', 'category'],
-  ['thread', 'thread'],
-  ['requestId', 'requestId'],
-  ['sessionId', 'sessionId'],
-  ['activityId', 'activityId'],
-  ['externalId', 'externalId'],
-];
+const FILTER_KEYS: Record<ExplorerFilterField, keyof LogsApiTypedFilter> = {
+  category: 'category',
+  thread: 'thread',
+  requestId: 'requestId',
+  sessionId: 'sessionId',
+  activityId: 'activityId',
+  externalId: 'externalId',
+};
 
 /** Builds a Logs API query from the search form. */
 export function buildExplorerQuery(form: ExplorerSearchForm): LogsApiQuery {
-  const filter: LogsApiTypedFilter = {};
-  for (const [field, key] of FILTER_FIELDS) {
-    const values = splitValues(form[field]);
-    if (values.length > 0) filter[key] = values;
+  const filter: Record<string, string[]> = {};
+  const notFilter: Record<string, string[]> = {};
+  for (const {field, value, exclude} of form.filters ?? []) {
+    const key = FILTER_KEYS[field];
+    const trimmed = value?.trim();
+    if (!key || !trimmed) continue;
+    const values = ((exclude ? notFilter : filter)[key] ??= []);
+    if (!values.includes(trimmed)) values.push(trimmed);
   }
   const query: LogsApiQuery = {};
-  if (Object.keys(filter).length > 0) query.filter = filter;
-  const exclude = splitValues(form.excludeCategory);
-  if (exclude.length > 0) query.notFilter = {category: exclude};
+  if (Object.keys(filter).length > 0) query.filter = filter as LogsApiTypedFilter;
+  if (Object.keys(notFilter).length > 0) query.notFilter = notFilter as LogsApiTypedFilter;
   if (form.levels?.length) query.severity = form.levels;
-  if (form.keywords?.trim()) query.keywords = form.keywords.trim();
-  if (form.advanced?.trim()) query.advanced = form.advanced.trim();
+  const search = form.search?.trim();
+  if (search && form.lcql) query.advanced = search;
+  else if (search) query.keywords = search;
   return query;
+}
+
+const LCQL_FIELD_DETAILS: Record<(typeof LCQL_FIELDS)[number], string> = {
+  text: 'Message and stack trace',
+  stackTrace: 'Stack trace',
+  stackTraceUUID: 'Stack trace ID',
+  category: 'Log category',
+  thread: 'Thread name',
+  activityID: 'Activity ID',
+  requestID: 'Request ID',
+  sessionID: 'Session ID',
+  externalID: 'External ID',
+};
+
+/** Fields and operators offered while typing an LCQL query. */
+export function lcqlSuggestions(): LcqlSuggestion[] {
+  return [
+    ...LCQL_FIELDS.map((field) => ({
+      kind: 'field' as const,
+      label: field,
+      insert: `${field}:`,
+      detail: LCQL_FIELD_DETAILS[field],
+    })),
+    {kind: 'operator', label: 'AND', insert: 'AND ', detail: 'Both terms must match'},
+    {kind: 'operator', label: 'OR', insert: 'OR ', detail: 'Either term matches'},
+    {kind: 'operator', label: 'NOT', insert: 'NOT ', detail: 'Exclude the next term'},
+  ];
 }
 
 /** Clamps the requested result count. */

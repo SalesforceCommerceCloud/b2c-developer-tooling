@@ -1,0 +1,136 @@
+/*
+ * Copyright (c) 2025, Salesforce, Inc.
+ * SPDX-License-Identifier: Apache-2
+ * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
+ */
+// Bar chart of the loaded entries over the searched range, stacked by
+// severity. Click a bar to search just that interval.
+import * as React from 'react';
+import {useMemo, useState} from 'react';
+import {formatUtc} from './time.js';
+import type {ExplorerRow} from './protocol.js';
+
+const NICE_STEPS_MS = [
+  1000,
+  5000,
+  15_000,
+  30_000,
+  60_000,
+  5 * 60_000,
+  15 * 60_000,
+  30 * 60_000,
+  3_600_000,
+  3 * 3_600_000,
+  6 * 3_600_000,
+  12 * 3_600_000,
+  86_400_000,
+];
+const TARGET_BARS = 60;
+const HEIGHT = 56;
+
+type Group = 'error' | 'other' | 'warn';
+const groupOf = (level: string): Group =>
+  level === 'ERROR' || level === 'FATAL' ? 'error' : level === 'WARN' ? 'warn' : 'other';
+
+export interface Bucket {
+  counts: Record<Group, number>;
+  end: number;
+  start: number;
+  total: number;
+}
+
+/** Splits [from, to] into evenly sized buckets and counts rows in each. */
+export function bucketRows(rows: ExplorerRow[], from: number, to: number): {buckets: Bucket[]; stepMs: number} {
+  const span = Math.max(1000, to - from);
+  const stepMs = NICE_STEPS_MS.find((step) => span / step <= TARGET_BARS) ?? 86_400_000;
+  const first = Math.floor(from / stepMs) * stepMs;
+  const buckets: Bucket[] = [];
+  for (let start = first; start < to; start += stepMs) {
+    buckets.push({start, end: start + stepMs, total: 0, counts: {error: 0, warn: 0, other: 0}});
+  }
+  for (const row of rows) {
+    const index = Math.floor((row.timestampMs - first) / stepMs);
+    const bucket = buckets[index];
+    if (!bucket) continue;
+    bucket.total++;
+    bucket.counts[groupOf(row.level)]++;
+  }
+  return {buckets, stepMs};
+}
+
+function stepLabel(ms: number): string {
+  if (ms < 60_000) return `${ms / 1000}s`;
+  if (ms < 3_600_000) return `${ms / 60_000}m`;
+  if (ms < 86_400_000) return `${ms / 3_600_000}h`;
+  return '1d';
+}
+
+interface Props {
+  from: number;
+  onSelectRange: (from: number, to: number) => void;
+  rows: ExplorerRow[];
+  to: number;
+}
+
+export function Histogram({from, onSelectRange, rows, to}: Props) {
+  const {buckets, stepMs} = useMemo(() => bucketRows(rows, from, to), [rows, from, to]);
+  const [hover, setHover] = useState<Bucket>();
+  const max = Math.max(1, ...buckets.map((b) => b.total));
+  const width = 100 / Math.max(1, buckets.length);
+
+  return (
+    <div className="lx-histogram">
+      <div className="lx-histogram__meta">
+        <span>
+          {hover
+            ? `${formatUtc(hover.start)} UTC · ${hover.total.toLocaleString()} loaded`
+            : `Loaded entries per ${stepLabel(stepMs)}`}
+        </span>
+        <span className="lx-histogram__legend">
+          <i className="lx-swatch lx-swatch--error" /> Error <i className="lx-swatch lx-swatch--warn" /> Warn{' '}
+          <i className="lx-swatch lx-swatch--other" /> Other
+        </span>
+      </div>
+      <svg
+        className="lx-histogram__chart"
+        viewBox={`0 0 100 ${HEIGHT}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label="Loaded entries over time"
+        onMouseLeave={() => setHover(undefined)}
+      >
+        {buckets.map((bucket, i) => {
+          let y = HEIGHT;
+          const segments = (['other', 'warn', 'error'] as Group[]).map((group) => {
+            const h = (bucket.counts[group] / max) * (HEIGHT - 2);
+            y -= h;
+            return h > 0 ? (
+              <rect
+                key={group}
+                className={`lx-bar lx-bar--${group}`}
+                x={i * width + width * 0.1}
+                y={y}
+                width={width * 0.8}
+                height={h}
+              />
+            ) : null;
+          });
+          return (
+            <g
+              key={bucket.start}
+              onMouseEnter={() => setHover(bucket)}
+              onClick={() => bucket.total && onSelectRange(bucket.start, bucket.end)}
+            >
+              <rect className="lx-bar-hit" x={i * width} y={0} width={width} height={HEIGHT} />
+              {segments}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="lx-histogram__axis">
+        <span>{formatUtc(from)}</span>
+        <span>{formatUtc(to)} UTC</span>
+      </div>
+    </div>
+  );
+}
