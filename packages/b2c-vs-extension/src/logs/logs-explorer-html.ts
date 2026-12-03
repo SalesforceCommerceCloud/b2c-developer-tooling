@@ -95,7 +95,7 @@ export function renderLogsExplorerHtml(nonce: string, cspSource: string): string
     <label>Session ID <input name="sessionId"></label>
     <label>Activity ID <input name="activityId"></label>
     <label>Thread <input name="thread"></label>
-    <label class="wide">Advanced query <input name="advanced" placeholder='message:"timeout" AND NOT category:custom'></label>
+    <label class="wide">LogCenter query (LCQL) <input name="advanced" placeholder='text:"timeout" AND NOT category:custom*'></label>
   </div></details>
   <div class="actions"><button type="submit">Search</button><button type="reset" class="secondary">Reset</button>
     <span class="muted">Separate multiple values with commas. From/To override the time range. Up to 15 days back.</span></div>

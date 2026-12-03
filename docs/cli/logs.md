@@ -27,11 +27,11 @@ The Logs API searches an instance's application logs on the server, up to 15 day
 
 **Choosing the source.** `--source` on `logs get` and `logs tail` selects where entries come from:
 
-| Value | Behavior |
-|-------|----------|
+| Value            | Behavior                                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `auto` (default) | The Logs API when the instance can use it; log files over WebDAV when it can't, or when the API returns an authorization or availability error |
-| `api` | The Logs API only |
-| `webdav` | Log files over WebDAV only |
+| `api`            | The Logs API only                                                                                                                              |
+| `webdav`         | Log files over WebDAV only                                                                                                                     |
 
 **Differences from log files:**
 
@@ -41,16 +41,26 @@ The Logs API searches an instance's application logs on the server, up to 15 day
 
 **Logs API filters.** `logs get`, `logs tail`, and `logs search` accept these server-side filters. Each one switches to the Logs API; with them, the default `--filter` is ignored and every category is searched.
 
-| Flag | Description |
-|------|-------------|
-| `--category` | Logger category to include (repeatable). Categories match hierarchically: `custom` also matches `custom.payments` |
-| `--exclude-category` | Logger category to exclude (repeatable) |
-| `--thread` | Thread name (repeatable) |
-| `--request-id` | Request ID (repeatable) |
-| `--session-id` | Session ID (repeatable) |
-| `--activity-id` | Activity ID (repeatable) |
-| `--query` | Advanced query, for example `'message:"timeout" AND NOT category:custom'` |
-| `--source` | `auto`, `api`, or `webdav` (`logs get` and `logs tail` only) |
+| Flag                 | Description                                                                                                                  |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `--category`         | Logger category to include (repeatable). Categories match hierarchically: `custom` also matches `custom.payments`            |
+| `--exclude-category` | Logger category to exclude (repeatable)                                                                                      |
+| `--thread`           | Thread name (repeatable)                                                                                                     |
+| `--request-id`       | Request ID (repeatable)                                                                                                      |
+| `--session-id`       | Session ID (repeatable)                                                                                                      |
+| `--activity-id`      | Activity ID (repeatable)                                                                                                     |
+| `--query`            | LogCenter query (LCQL), for example `'text:"timeout" AND NOT category:custom*'`. See [LogCenter queries](#logcenter-queries) |
+| `--source`           | `auto`, `api`, or `webdav` (`logs get` and `logs tail` only)                                                                 |
+
+#### LogCenter queries
+
+`--query` (and the `QUERY` argument of `logs search`) takes a LogCenter Query Language (LCQL) query, the same syntax as the LogCenter search box, with these limits:
+
+- Fields: `text` (the message), `stackTrace`, `stackTraceUUID`, `category`, `thread`, `activityID`, `requestID`, `sessionID`, and `externalID`. Other fields are rejected. Use `--level` for severity.
+- Operators: `AND`, `OR`, `NOT` (uppercase), `-`, parentheses, phrases (`text:("payment failed")`), trailing wildcards (`category:custom*`, at most 2 per clause), fuzzy matches (`~1`, `~2`), regular expressions up to 64 characters, and ranges.
+- At most 32 clauses and 1,024 characters. Leading wildcards are not allowed.
+
+A term without a field matches the message, like `text:`.
 
 ---
 
@@ -66,18 +76,18 @@ b2c logs get
 
 ### Flags
 
-| Flag | Description | Default |
-|------|-------------|---------|
-| `--filter`, `-f` | Log prefixes to read (can specify multiple). Replaces the default rather than adding to it. Matches the start of the file name or of its category. Use a path like `internal/server` to fetch logs from a subdirectory. See [Custom logger files](#custom-logger-files). | `error`, `customerror` |
-| `--count`, `-n` | Maximum number of entries to retrieve | `20` |
-| `--since` | Only show entries after this time (e.g., "5m", "1h", "2d", or ISO 8601) | - |
-| `--level` | Filter by log level (can specify multiple): ERROR, WARN, INFO, DEBUG, FATAL, TRACE | - |
-| `--search`, `-g` | Filter entries containing this text (case-insensitive) | - |
-| `--cartridge-path` | Override cartridge path for path normalization | Auto-discovered |
-| `--no-normalize` | Disable automatic path normalization | `false` |
-| `--no-color` | Disable colored output | `false` |
-| `--json` | Output as JSON | `false` |
-| `--source` and Logs API filters | See [Logs API](#logs-api) (closed beta) | - |
+| Flag                            | Description                                                                                                                                                                                                                                                              | Default                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| `--filter`, `-f`                | Log prefixes to read (can specify multiple). Replaces the default rather than adding to it. Matches the start of the file name or of its category. Use a path like `internal/server` to fetch logs from a subdirectory. See [Custom logger files](#custom-logger-files). | `error`, `customerror` |
+| `--count`, `-n`                 | Maximum number of entries to retrieve                                                                                                                                                                                                                                    | `20`                   |
+| `--since`                       | Only show entries after this time (e.g., "5m", "1h", "2d", or ISO 8601)                                                                                                                                                                                                  | -                      |
+| `--level`                       | Filter by log level (can specify multiple): ERROR, WARN, INFO, DEBUG, FATAL, TRACE                                                                                                                                                                                       | -                      |
+| `--search`, `-g`                | Filter entries containing this text (case-insensitive)                                                                                                                                                                                                                   | -                      |
+| `--cartridge-path`              | Override cartridge path for path normalization                                                                                                                                                                                                                           | Auto-discovered        |
+| `--no-normalize`                | Disable automatic path normalization                                                                                                                                                                                                                                     | `false`                |
+| `--no-color`                    | Disable colored output                                                                                                                                                                                                                                                   | `false`                |
+| `--json`                        | Output as JSON                                                                                                                                                                                                                                                           | `false`                |
+| `--source` and Logs API filters | See [Logs API](#logs-api) (closed beta)                                                                                                                                                                                                                                  | -                      |
 
 ### Examples
 
@@ -170,14 +180,14 @@ b2c logs list
 
 ### Flags
 
-| Flag | Description | Default |
-|------|-------------|---------|
-| `--filter`, `-f` | Filter by log prefix (can specify multiple). Matches the start of the file name or of its category. Use a path like `internal/server` to list logs in a subdirectory. | All logs |
-| `--sort` | Sort field: `name`, `date`, `size` | `date` |
-| `--order`, `-o` | Sort order: `asc`, `desc` | `desc` |
-| `--columns`, `-c` | Columns to display (comma-separated). Available: name, prefix, size, modified | - |
-| `--extended`, `-x` | Show all columns including extended fields | `false` |
-| `--json` | Output as JSON | `false` |
+| Flag               | Description                                                                                                                                                           | Default  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `--filter`, `-f`   | Filter by log prefix (can specify multiple). Matches the start of the file name or of its category. Use a path like `internal/server` to list logs in a subdirectory. | All logs |
+| `--sort`           | Sort field: `name`, `date`, `size`                                                                                                                                    | `date`   |
+| `--order`, `-o`    | Sort order: `asc`, `desc`                                                                                                                                             | `desc`   |
+| `--columns`, `-c`  | Columns to display (comma-separated). Available: name, prefix, size, modified                                                                                         | -        |
+| `--extended`, `-x` | Show all columns including extended fields                                                                                                                            | `false`  |
+| `--json`           | Output as JSON                                                                                                                                                        | `false`  |
 
 ### Examples
 
@@ -222,18 +232,18 @@ b2c logs tail
 
 ### Flags
 
-| Flag | Description | Default |
-|------|-------------|---------|
-| `--filter`, `-f` | Log prefixes to tail (can specify multiple). Replaces the default rather than adding to it. Matches the start of the file name or of its category. Use a path like `internal/server` to tail logs in a subdirectory. | `error`, `customerror` |
-| `--interval` | Polling interval in milliseconds | `3000` |
-| `--last`, `-l` | Show last N entries per file on startup (0 to skip) | `1` |
-| `--level` | Filter by log level (can specify multiple): ERROR, WARN, INFO, DEBUG, FATAL, TRACE | - |
-| `--search`, `-g` | Filter entries containing this text (case-insensitive) | - |
-| `--cartridge-path` | Override cartridge path for path normalization | Auto-discovered |
-| `--no-normalize` | Disable automatic path normalization | `false` |
-| `--no-color` | Disable colored output | `false` |
-| `--json` | Output as NDJSON (newline-delimited JSON) | `false` |
-| `--source` and Logs API filters | See [Logs API](#logs-api) (closed beta) | - |
+| Flag                            | Description                                                                                                                                                                                                          | Default                |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `--filter`, `-f`                | Log prefixes to tail (can specify multiple). Replaces the default rather than adding to it. Matches the start of the file name or of its category. Use a path like `internal/server` to tail logs in a subdirectory. | `error`, `customerror` |
+| `--interval`                    | Polling interval in milliseconds                                                                                                                                                                                     | `3000`                 |
+| `--last`, `-l`                  | Show last N entries per file on startup (0 to skip)                                                                                                                                                                  | `1`                    |
+| `--level`                       | Filter by log level (can specify multiple): ERROR, WARN, INFO, DEBUG, FATAL, TRACE                                                                                                                                   | -                      |
+| `--search`, `-g`                | Filter entries containing this text (case-insensitive)                                                                                                                                                               | -                      |
+| `--cartridge-path`              | Override cartridge path for path normalization                                                                                                                                                                       | Auto-discovered        |
+| `--no-normalize`                | Disable automatic path normalization                                                                                                                                                                                 | `false`                |
+| `--no-color`                    | Disable colored output                                                                                                                                                                                               | `false`                |
+| `--json`                        | Output as NDJSON (newline-delimited JSON)                                                                                                                                                                            | `false`                |
+| `--source` and Logs API filters | See [Logs API](#logs-api) (closed beta)                                                                                                                                                                              | -                      |
 
 ### Examples
 
@@ -290,20 +300,26 @@ Search log entries with the Logs API by keyword, severity, category, request, se
 ### Usage
 
 ```bash
-b2c logs search [--search <keywords>] [--level <level>...] [--from <time>] [--to <time>] [--window <duration>]
+b2c logs search [QUERY] [--search <keywords>] [--level <level>...] [--from <time>] [--to <time>] [--window <duration>]
 ```
+
+### Arguments
+
+| Argument | Description                                                                                                 |
+| -------- | ----------------------------------------------------------------------------------------------------------- |
+| `QUERY`  | Optional [LogCenter query](#logcenter-queries), the same as `--query`. When both are given, both must match |
 
 ### Flags
 
-| Flag | Description | Default |
-|------|-------------|---------|
-| `--search`, `-g` | Keywords to match in the message and stack trace (all words must match) | - |
-| `--level` | Severity to include (repeatable): TRACE, DEBUG, INFO, WARN, ERROR, FATAL | - |
-| `--from` | Start of the range: relative (`2h`, `3d`) or ISO 8601 | 24 hours before `--to` |
-| `--to` | End of the range: relative or ISO 8601 | now |
-| `--window` | Range duration (`30m`, `2d`). With `--from` or `--to`, derives the other bound; alone, the last `<window>` | - |
-| `--count`, `-n` | Maximum entries to return | `50` |
-| `--details` | Show category, thread, request, session, activity, and stack trace IDs for each entry | `false` |
+| Flag             | Description                                                                                                | Default                |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `--search`, `-g` | Keywords to match in the message and stack trace (all words must match)                                    | -                      |
+| `--level`        | Severity to include (repeatable): TRACE, DEBUG, INFO, WARN, ERROR, FATAL                                   | -                      |
+| `--from`         | Start of the range: relative (`2h`, `3d`) or ISO 8601                                                      | 24 hours before `--to` |
+| `--to`           | End of the range: relative or ISO 8601                                                                     | now                    |
+| `--window`       | Range duration (`30m`, `2d`). With `--from` or `--to`, derives the other bound; alone, the last `<window>` | -                      |
+| `--count`, `-n`  | Maximum entries to return                                                                                  | `50`                   |
+| `--details`      | Show category, thread, request, session, activity, and stack trace IDs for each entry                      | `false`                |
 
 Also accepts the [Logs API filters](#logs-api), `--cartridge-path`, `--no-normalize`, `--no-color`, and `--json`.
 
@@ -319,8 +335,11 @@ b2c logs search --category custom.payments --window 2h
 # Everything logged for one request, with correlation IDs
 b2c logs search --request-id abc123 --details
 
-# Advanced query
-b2c logs search --query 'message:"timeout" AND NOT category:custom'
+# LogCenter query
+b2c logs search 'text:"timeout" AND NOT category:custom*'
+
+# Cross-field OR over the last 3 days
+b2c logs search 'stackTrace:NullPointerException OR text:("payment failed")' --from 3d
 
 # A fixed range as JSON
 b2c logs search --from "2026-01-25T10:00:00" --to "2026-01-25T11:00:00" --json
@@ -375,13 +394,13 @@ B2C Commerce instances generate various log files:
 
 ### Custom Logs (Script-Generated)
 
-| Type | Generated By | Default State |
-|------|--------------|---------------|
-| `customdebug` | `Logger.debug()` | Disabled |
-| `custominfo` | `Logger.info()` | Disabled |
-| `customwarn` | `Logger.warn()` | Always enabled |
+| Type          | Generated By     | Default State  |
+| ------------- | ---------------- | -------------- |
+| `customdebug` | `Logger.debug()` | Disabled       |
+| `custominfo`  | `Logger.info()`  | Disabled       |
+| `customwarn`  | `Logger.warn()`  | Always enabled |
 | `customerror` | `Logger.error()` | Always enabled |
-| `customfatal` | `log.fatal()` | Always enabled |
+| `customfatal` | `log.fatal()`    | Always enabled |
 
 ### Custom Logger Files
 
@@ -400,17 +419,17 @@ b2c logs get --filter custom-MyIntegration-CustomApi
 
 ### System Logs
 
-| Type | Description |
-|------|-------------|
-| `error` | System errors in scripts, templates, platform |
-| `warn` | Lock status, slot warnings, servlet warnings |
-| `info` | System information |
-| `debug` | Debug information (when enabled) |
-| `fatal` | Critical system failures |
-| `api` | API problems and violations |
-| `deprecation` | Usage of deprecated APIs |
-| `jobs` | Job status information |
-| `quota` | Quota warnings and limit violations |
+| Type          | Description                                   |
+| ------------- | --------------------------------------------- |
+| `error`       | System errors in scripts, templates, platform |
+| `warn`        | Lock status, slot warnings, servlet warnings  |
+| `info`        | System information                            |
+| `debug`       | Debug information (when enabled)              |
+| `fatal`       | Critical system failures                      |
+| `api`         | API problems and violations                   |
+| `deprecation` | Usage of deprecated APIs                      |
+| `jobs`        | Job status information                        |
+| `quota`       | Quota warnings and limit violations           |
 
 ---
 

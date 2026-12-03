@@ -252,8 +252,9 @@ b2c logs search --search OutOfMemoryError --level error --from 3d --json
 b2c logs search --category custom.payments --window 2h
 b2c logs search --request-id abc123 --details
 
-# Advanced query
-b2c logs search --query 'message:"timeout" AND NOT category:custom'
+# LogCenter query (LCQL); fields: text, stackTrace, stackTraceUUID, category, thread,
+# activityID, requestID, sessionID, externalID. Use --level for severity.
+b2c logs search 'text:"timeout" AND NOT category:custom*'
 
 # One entry by the logEntryId from an earlier JSON result (IDs expire quickly)
 b2c logs entry <logEntryId> --json

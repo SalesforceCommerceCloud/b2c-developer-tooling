@@ -48,7 +48,9 @@ export const logsApiFilterSchema = {
   advanced: z
     .string()
     .optional()
-    .describe('Advanced query, e.g. \'message:"timeout" AND NOT category:custom\'. Logs API only.'),
+    .describe(
+      'LogCenter query (LCQL), e.g. \'text:"timeout" AND NOT category:custom*\'. Fields: text, stackTrace, stackTraceUUID, category, thread, activityID, requestID, sessionID, externalID. Logs API only.',
+    ),
 };
 
 export const logsSourceSchema = {

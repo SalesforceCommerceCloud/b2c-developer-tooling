@@ -6,6 +6,7 @@
 import {expect} from 'chai';
 import {
   buildApiQuery,
+  combineAdvancedQueries,
   formatEntryDetails,
   hasApiOnlyFlags,
   isLogCenterUrl,
@@ -31,7 +32,7 @@ describe('utils/logs/api', () => {
   describe('buildApiQuery', () => {
     it('maps flags to filters', () => {
       const query = buildApiQuery(
-        {category: ['custom'], 'request-id': ['r1'], 'exclude-category': ['job'], query: 'message:x'},
+        {category: ['custom'], 'request-id': ['r1'], 'exclude-category': ['job'], query: 'text:x'},
         {keywords: 'boom', levels: ['ERROR']},
       );
       expect(query).to.deep.equal({
@@ -39,12 +40,22 @@ describe('utils/logs/api', () => {
         notFilter: {category: ['job']},
         severity: ['ERROR'],
         keywords: 'boom',
-        advanced: 'message:x',
+        advanced: 'text:x',
       });
     });
 
     it('returns an empty query without flags', () => {
       expect(buildApiQuery({})).to.deep.equal({});
+    });
+  });
+
+  describe('combineAdvancedQueries', () => {
+    it('ANDs the positional query and --query', () => {
+      expect(combineAdvancedQueries('text:a OR text:b', 'category:job*')).to.equal(
+        '(text:a OR text:b) AND (category:job*)',
+      );
+      expect(combineAdvancedQueries(' text:a ', undefined)).to.equal('text:a');
+      expect(combineAdvancedQueries(undefined, '')).to.equal(undefined);
     });
   });
 

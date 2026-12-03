@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
-import {Flags, ux} from '@oclif/core';
+import {Args, Flags, ux} from '@oclif/core';
 import {ERROR_CODE} from '@salesforce/b2c-tooling-sdk/cli';
 import {
   apiEntryToLogEntry,
@@ -15,6 +15,7 @@ import {
 import {t, withDocs} from '../../i18n/index.js';
 import {
   buildApiQuery,
+  combineAdvancedQueries,
   formatEntryDetails,
   logsApiFilterFlags,
   LogsApiCommand,
@@ -37,6 +38,16 @@ interface LogsSearchResult {
 }
 
 export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
+  static args = {
+    query: Args.string({
+      description: t(
+        'args.logs.search.query',
+        'LogCenter query (LCQL), e.g. \'text:"timeout" AND NOT category:custom*\'. Same as --query',
+      ),
+      required: false,
+    }),
+  };
+
   static description = withDocs(
     t(
       'commands.logs.search.description',
@@ -52,7 +63,8 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
     '<%= config.bin %> <%= command.id %> --level error --level fatal --from 3d',
     '<%= config.bin %> <%= command.id %> --category custom.payments --window 2h',
     '<%= config.bin %> <%= command.id %> --request-id abc123 --details',
-    '<%= config.bin %> <%= command.id %> --query \'message:"timeout" AND NOT category:custom\'',
+    '<%= config.bin %> <%= command.id %> \'text:"timeout" AND NOT category:custom*\'',
+    '<%= config.bin %> <%= command.id %> \'stackTrace:NullPointerException OR text:("payment failed")\' --from 3d',
     '<%= config.bin %> <%= command.id %> --from "2026-01-25T10:00:00" --to "2026-01-25T11:00:00" --json',
   ];
 
@@ -106,7 +118,10 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
     const window = this.resolveWindow();
     const useColor = !this.flags['no-color'] && process.stdout.isTTY && !this.jsonEnabled();
     const pathNormalizer = setupPathNormalizer(this.flags['cartridge-path'], this.flags['no-normalize']);
-    const query = buildApiQuery(this.flags, {keywords: this.flags.search, levels: this.flags.level});
+    const query = buildApiQuery(
+      {...this.flags, query: combineAdvancedQueries(this.args.query, this.flags.query)},
+      {keywords: this.flags.search, levels: this.flags.level},
+    );
 
     if (!this.jsonEnabled()) {
       this.log(

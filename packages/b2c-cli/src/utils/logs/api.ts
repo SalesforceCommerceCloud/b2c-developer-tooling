@@ -73,11 +73,18 @@ export const logsApiFilterFlags = {
   query: Flags.string({
     description: t(
       'flags.logs.query.description',
-      'Advanced query, e.g. \'message:"timeout" AND NOT category:custom\'. Logs API only',
+      'LogCenter query (LCQL), e.g. \'text:"timeout" AND NOT category:custom*\'. Fields: text, stackTrace, stackTraceUUID, category, thread, activityID, requestID, sessionID, externalID. Logs API only',
     ),
     hidden,
   }),
 };
+
+/** ANDs the positional query and --query; either may be empty. */
+export function combineAdvancedQueries(...queries: Array<string | undefined>): string | undefined {
+  const parts = queries.map((q) => q?.trim() ?? '').filter(Boolean);
+  if (parts.length <= 1) return parts[0];
+  return parts.map((q) => `(${q})`).join(' AND ');
+}
 
 /** Flag values read by {@link buildApiQuery}. */
 export interface LogsApiFilterFlagValues {
