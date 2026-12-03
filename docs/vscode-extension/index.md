@@ -122,6 +122,10 @@ Browse your sandbox's catalogs, libraries, and IMPEX folders right inside your e
 
 Stream live `error-*.log`, `warn-*.log`, and `info-*.log` files from your sandbox into your editor's output panel. Use **Start Tailing Logs** to begin and **Stop Tailing Logs** to end. The prefix picker also lists the custom logger files (`custom-*.log`) found on the instance, plus `custom-` to tail all of them.
 
+### Logs Explorer (closed beta)
+
+With the **B2C DX > Logs: Use Logs API** setting (`b2c-dx.logs.useLogsApi`) enabled, **Open Logs Explorer** searches up to 15 days of application logs through the [Logs API](../cli/logs#logs-api): keywords, severity, logger category, request, session, or activity ID. Select an entry to see all its fields, filter on any of them, find other entries with the same stack trace, or open it in an editor. Log tailing also reads from the Logs API when the instance has an API client, short code, and tenant ID, and falls back to log files otherwise. The Logs API needs the `sfcc.logs` OAuth scope; browser sign-in is not supported.
+
 ### Active Instance Status Bar
 
 The bottom-left of the window shows your active instance — the name, the hostname, and a pin icon if you've locked a particular folder as the project root. Click it to switch instances; every view updates instantly. Palette **Start/Stop/Restart Sandbox** commands use this active instance.

@@ -172,6 +172,26 @@ Instance logs need only your instance hostname; you'll be asked to sign in the f
 
 </ExamplePrompt>
 
+### Logs API (closed beta) {#logs-api}
+
+**Toolsets:** `CARTRIDGES`, `DIAGNOSTICS`, `SCAPI`
+
+Set `SFCC_LOGS_API=1` in the MCP server's environment to search application logs on the server, up to 15 days back, with the [Logs API](/cli/logs#logs-api). This needs a short code, tenant ID, and an API client with the OAuth scope `sfcc.logs`; browser sign-in is not supported.
+
+With the Logs API enabled, `logs_get_recent` and `logs_watch` read from it when the instance has an API client, short code, and tenant ID, and read log files otherwise. They accept a `source` input (`auto`, `api`, or `webdav`) and server-side filters (`category`, `excludeCategory`, `thread`, `requestId`, `sessionId`, `activityId`, `advanced`), and report the `source` they used.
+
+| Tool               | Capability                                                                        |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `logs_search`      | Search log entries by keyword, severity, category, request, session, or activity. |
+| `logs_get_entry`   | Get one entry with all fields by its `logEntryId`.                                |
+| `logs_stack_trace` | List entries that reported the same stack trace.                                  |
+
+<ExamplePrompt>
+
+> Find every log entry for request ID abc123 from yesterday and explain what failed.
+
+</ExamplePrompt>
+
 ### Managed Runtime logs {#mrt}
 
 **Toolsets:** `DIAGNOSTICS`, `MRT`, `PWAV3`, `STOREFRONTNEXT`

@@ -12,6 +12,48 @@ Logs commands need only your instance hostname. The first time, your browser ope
 
 ---
 
+## Logs API
+
+::: danger CLOSED BETA
+The Logs API is a closed beta feature. Set `SFCC_LOGS_API=1` to use it. Its behavior, output, and OAuth scopes may change without notice.
+:::
+
+The Logs API searches an instance's application logs on the server, up to 15 days back. With `SFCC_LOGS_API=1`, `logs get` and `logs tail` read from it when the instance has an API client, a short code, and a tenant ID, and read log files over WebDAV otherwise. The `logs search`, `logs entry`, and `logs stack-trace` commands use only the Logs API.
+
+**Requirements:**
+
+- A short code (`--short-code`, `SFCC_SHORTCODE`, or `short-code` in `dw.json`) and tenant ID (`--tenant-id`, `SFCC_TENANT_ID`, or `tenant-id` in `dw.json`)
+- An API client (client credentials or JWT) with the `sfcc.logs` scope. Browser sign-in is not supported.
+
+**Choosing the source.** `--source` on `logs get` and `logs tail` selects where entries come from:
+
+| Value | Behavior |
+|-------|----------|
+| `auto` (default) | The Logs API when the instance can use it; log files over WebDAV when it can't, or when the API returns an authorization or availability error |
+| `api` | The Logs API only |
+| `webdav` | Log files over WebDAV only |
+
+**Differences from log files:**
+
+- `--filter` prefixes are translated to severities and logger categories: `error` reads system errors, `customerror` reads script logger errors, `custom-` reads all script loggers, and `jobs` reads job logs. The API has no files, so named logger files (`custom-<name>`) and file-only logs like `security` are skipped with a warning. Filter by logger category instead: `--category custom.payments`.
+- `--level` and `--search` are applied on the server, and `--search` matches whole words.
+- Entries don't name the app server that wrote them.
+
+**Logs API filters.** `logs get`, `logs tail`, and `logs search` accept these server-side filters. Each one switches to the Logs API; with them, the default `--filter` is ignored and every category is searched.
+
+| Flag | Description |
+|------|-------------|
+| `--category` | Logger category to include (repeatable). Categories match hierarchically: `custom` also matches `custom.payments` |
+| `--exclude-category` | Logger category to exclude (repeatable) |
+| `--thread` | Thread name (repeatable) |
+| `--request-id` | Request ID (repeatable) |
+| `--session-id` | Session ID (repeatable) |
+| `--activity-id` | Activity ID (repeatable) |
+| `--query` | Advanced query, for example `'message:"timeout" AND NOT category:custom'` |
+| `--source` | `auto`, `api`, or `webdav` (`logs get` and `logs tail` only) |
+
+---
+
 ## b2c logs get
 
 Get recent log entries from a B2C Commerce instance. This command is designed for one-shot log retrieval with filtering options, suitable for both human use and programmatic/agent access.
@@ -35,6 +77,7 @@ b2c logs get
 | `--no-normalize` | Disable automatic path normalization | `false` |
 | `--no-color` | Disable colored output | `false` |
 | `--json` | Output as JSON | `false` |
+| `--source` and Logs API filters | See [Logs API](#logs-api) (closed beta) | - |
 
 ### Examples
 
@@ -98,9 +141,12 @@ JSON output (`--json`) returns:
       "message": "Error in OrderMgr.placeOrder at ./cartridges/app_storefront/cartridge/scripts/checkout.js:42",
       "raw": "[2026-01-25 10:30:45.123 GMT] ERROR ... (full raw line)"
     }
-  ]
+  ],
+  "source": "webdav"
 }
 ```
+
+`source` is `webdav` or `api`. Entries from the [Logs API](#logs-api) carry more fields, and the result lists any `unmappedPrefixes` that were skipped.
 
 ### Path Normalization
 
@@ -187,6 +233,7 @@ b2c logs tail
 | `--no-normalize` | Disable automatic path normalization | `false` |
 | `--no-color` | Disable colored output | `false` |
 | `--json` | Output as NDJSON (newline-delimited JSON) | `false` |
+| `--source` and Logs API filters | See [Logs API](#logs-api) (closed beta) | - |
 
 ### Examples
 
@@ -228,6 +275,97 @@ b2c logs tail --json
 - The command discovers and monitors all matching log files, including newly created files during rotation
 - JSON mode outputs NDJSON (one JSON object per line) suitable for streaming parsers
 - For non-interactive log retrieval, use `b2c logs get` instead
+- With the [Logs API](#logs-api), the tail polls the API search (default every 5 seconds, minimum 2) and `--last` shows the last N entries overall instead of per file. Entries reach the API a few seconds after they are written.
+
+---
+
+## b2c logs search
+
+::: danger CLOSED BETA
+Requires `SFCC_LOGS_API=1`. See [Logs API](#logs-api).
+:::
+
+Search log entries with the Logs API by keyword, severity, category, request, session, and time range, up to 15 days back. Results are newest first.
+
+### Usage
+
+```bash
+b2c logs search [--search <keywords>] [--level <level>...] [--from <time>] [--to <time>] [--window <duration>]
+```
+
+### Flags
+
+| Flag | Description | Default |
+|------|-------------|---------|
+| `--search`, `-g` | Keywords to match in the message and stack trace (all words must match) | - |
+| `--level` | Severity to include (repeatable): TRACE, DEBUG, INFO, WARN, ERROR, FATAL | - |
+| `--from` | Start of the range: relative (`2h`, `3d`) or ISO 8601 | 24 hours before `--to` |
+| `--to` | End of the range: relative or ISO 8601 | now |
+| `--window` | Range duration (`30m`, `2d`). With `--from` or `--to`, derives the other bound; alone, the last `<window>` | - |
+| `--count`, `-n` | Maximum entries to return | `50` |
+| `--details` | Show category, thread, request, session, activity, and stack trace IDs for each entry | `false` |
+
+Also accepts the [Logs API filters](#logs-api), `--cartridge-path`, `--no-normalize`, `--no-color`, and `--json`.
+
+### Examples
+
+```bash
+# Errors and fatals from the last 3 days
+b2c logs search --level error --level fatal --from 3d
+
+# One logger category over the last 2 hours
+b2c logs search --category custom.payments --window 2h
+
+# Everything logged for one request, with correlation IDs
+b2c logs search --request-id abc123 --details
+
+# Advanced query
+b2c logs search --query 'message:"timeout" AND NOT category:custom'
+
+# A fixed range as JSON
+b2c logs search --from "2026-01-25T10:00:00" --to "2026-01-25T11:00:00" --json
+```
+
+### Output
+
+JSON output includes `entries`, `count`, `total` (matches reported by the API; a lower bound when `totalIsApproximate` is true), `truncated` (more entries matched than were returned), and `cappedWindows`. The API reads at most 10,000 matches per 24-hour window; narrow the range or query when `cappedWindows` is not empty.
+
+Entries from the Logs API have the same fields as log file entries (`timestamp`, `level`, `file`, `message`, `raw`) plus `category`, `thread`, `requestId`, `sessionId`, `activityId`, `externalId`, `stackTrace`, `stackTraceId`, `logEntryId`, and `source: "api"`. For Logs API entries, `file` is the logger category.
+
+---
+
+## b2c logs entry
+
+::: danger CLOSED BETA
+Requires `SFCC_LOGS_API=1`. See [Logs API](#logs-api).
+:::
+
+Get one log entry with all its fields by the `logEntryId` from an earlier `logs search`, `logs get`, or `logs tail` JSON result. The ID differs on each response and expires after a short time.
+
+```bash
+b2c logs entry <logEntryId> [--json]
+```
+
+LogCenter links can't be looked up through the Logs API. Copy the activity or request ID from the LogCenter entry and use `b2c logs search --activity-id <id>` or `--request-id <id>`.
+
+---
+
+## b2c logs stack-trace
+
+::: danger CLOSED BETA
+Requires `SFCC_LOGS_API=1`. See [Logs API](#logs-api).
+:::
+
+List every log entry that reported the same stack trace, to see how often and where an error occurs. Takes the `stackTraceId` of an entry.
+
+```bash
+b2c logs stack-trace <stackTraceId> [--from <time>] [--to <time>] [--window <duration>] [--count <n>] [--details] [--json]
+```
+
+```bash
+# Occurrences over the last 7 days
+b2c logs stack-trace fd34c40039060b4b889f182138043a48 --from 7d --count 200
+```
 
 ---
 

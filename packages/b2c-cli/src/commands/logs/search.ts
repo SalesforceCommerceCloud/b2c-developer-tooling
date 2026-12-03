@@ -1,0 +1,190 @@
+/*
+ * Copyright (c) 2025, Salesforce, Inc.
+ * SPDX-License-Identifier: Apache-2
+ * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
+ */
+import {Flags, ux} from '@oclif/core';
+import {ERROR_CODE} from '@salesforce/b2c-tooling-sdk/cli';
+import {
+  apiEntryToLogEntry,
+  resolveLogsWindow,
+  searchLogEntriesRange,
+  type LogEntry,
+  type ResolvedLogsWindow,
+} from '@salesforce/b2c-tooling-sdk/operations/logs';
+import {t, withDocs} from '../../i18n/index.js';
+import {
+  buildApiQuery,
+  formatEntryDetails,
+  logsApiFilterFlags,
+  LogsApiCommand,
+  logsWindowFlags,
+} from '../../utils/logs/api.js';
+import {formatEntry, setupPathNormalizer} from '../../utils/logs/index.js';
+
+interface LogsSearchResult {
+  count: number;
+  entries: LogEntry[];
+  from: string;
+  to: string;
+  /** Matching entries the API reported across the windows read. A lower bound when `totalIsApproximate`. */
+  total: number;
+  totalIsApproximate: boolean;
+  /** More entries matched than were returned. */
+  truncated: boolean;
+  /** 24-hour windows with more than 10,000 matches; narrow the range or query to see them all. */
+  cappedWindows: Array<{from: string; to: string}>;
+}
+
+export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
+  static description = withDocs(
+    t(
+      'commands.logs.search.description',
+      '[CLOSED BETA] Search log entries with the Logs API: keywords, severity, category, request, session, and time range, up to 15 days back',
+    ),
+    '/cli/logs.html#b2c-logs-search',
+  );
+
+  static enableJsonFlag = true;
+
+  static examples = [
+    '<%= config.bin %> <%= command.id %> --search OutOfMemoryError',
+    '<%= config.bin %> <%= command.id %> --level error --level fatal --from 3d',
+    '<%= config.bin %> <%= command.id %> --category custom.payments --window 2h',
+    '<%= config.bin %> <%= command.id %> --request-id abc123 --details',
+    '<%= config.bin %> <%= command.id %> --query \'message:"timeout" AND NOT category:custom\'',
+    '<%= config.bin %> <%= command.id %> --from "2026-01-25T10:00:00" --to "2026-01-25T11:00:00" --json',
+  ];
+
+  static flags = {
+    ...LogsApiCommand.baseFlags,
+    search: Flags.string({
+      char: 'g',
+      description: t(
+        'flags.logs.search.keywords',
+        'Keywords to match in the message and stack trace (all words must match)',
+      ),
+    }),
+    level: Flags.string({
+      description: t(
+        'flags.logs.level.description',
+        'Severity to include (repeatable): TRACE, DEBUG, INFO, WARN, ERROR, FATAL',
+      ),
+      multiple: true,
+    }),
+    ...logsApiFilterFlags,
+    ...logsWindowFlags,
+    count: Flags.integer({
+      char: 'n',
+      description: t('flags.logs.search.count', 'Maximum entries to return'),
+      default: 50,
+      min: 1,
+      max: 10_000,
+    }),
+    details: Flags.boolean({
+      description: t(
+        'flags.logs.details.description',
+        'Show category, thread, request, session, activity, and stack trace IDs for each entry',
+      ),
+      default: false,
+    }),
+    'cartridge-path': Flags.string({
+      description: 'Override cartridge path for path normalization (auto-discovered by default)',
+    }),
+    'no-normalize': Flags.boolean({
+      description: 'Disable automatic path normalization',
+      default: false,
+    }),
+    'no-color': Flags.boolean({
+      description: 'Disable colored output',
+      default: false,
+    }),
+  };
+
+  async run(): Promise<LogsSearchResult> {
+    const context = this.getLogsApiContext();
+    const window = this.resolveWindow();
+    const useColor = !this.flags['no-color'] && process.stdout.isTTY && !this.jsonEnabled();
+    const pathNormalizer = setupPathNormalizer(this.flags['cartridge-path'], this.flags['no-normalize']);
+    const query = buildApiQuery(this.flags, {keywords: this.flags.search, levels: this.flags.level});
+
+    if (!this.jsonEnabled()) {
+      this.log(
+        t('commands.logs.search.searching', 'Searching logs from {{from}} to {{to}}...', {
+          from: window.from.toISOString(),
+          to: window.to.toISOString(),
+        }),
+      );
+    }
+
+    let result;
+    try {
+      result = await searchLogEntriesRange(context, query, {
+        from: window.from,
+        to: window.to,
+        maxEntries: this.flags.count,
+      });
+    } catch (error) {
+      if (error instanceof TypeError) this.error(error.message, {code: ERROR_CODE.VALIDATION});
+      throw error;
+    }
+
+    const entries = result.entries.map((entry) => apiEntryToLogEntry(entry, pathNormalizer));
+    const output: LogsSearchResult = {
+      count: entries.length,
+      entries,
+      from: window.from.toISOString(),
+      to: window.to.toISOString(),
+      total: result.total,
+      totalIsApproximate: result.totalIsApproximate,
+      truncated: result.truncated,
+      cappedWindows: result.cappedWindows.map((w) => ({from: w.from.toISOString(), to: w.to.toISOString()})),
+    };
+    if (this.jsonEnabled()) return output;
+
+    if (entries.length === 0) {
+      ux.stdout(t('commands.logs.search.noEntries', 'No log entries found.'));
+      return output;
+    }
+    for (const entry of entries) {
+      ux.stdout(this.flags.details ? formatEntryDetails(entry) : formatEntry(entry, useColor));
+    }
+
+    const total = `${result.total}${result.totalIsApproximate ? '+' : ''}`;
+    this.log(
+      result.truncated
+        ? t(
+            'commands.logs.search.summaryTruncated',
+            '\nShowing {{count}} of {{total}} matching entries, newest first. Use --count, a narrower range, or more filters to see others.',
+            {count: entries.length, total},
+          )
+        : t('commands.logs.search.summary', '\nFound {{count}} log entries.', {count: entries.length}),
+    );
+    if (result.cappedWindows.length > 0) {
+      this.warn(
+        t(
+          'commands.logs.search.capped',
+          'Some 24-hour windows have more than 10,000 matches; only the newest 10,000 of each can be read. Narrow the range or query.',
+        ),
+      );
+    }
+    return output;
+  }
+
+  private resolveWindow(): ResolvedLogsWindow {
+    let window: ResolvedLogsWindow;
+    try {
+      window = resolveLogsWindow({from: this.flags.from, to: this.flags.to, window: this.flags.window});
+    } catch (error) {
+      this.error(error instanceof Error ? error.message : String(error), {code: ERROR_CODE.VALIDATION});
+    }
+    if (window.clampedFrom && !this.jsonEnabled()) {
+      this.warn(
+        t('commands.logs.search.clampedFrom', 'The Logs API keeps 15 days of entries; searching from {{from}}.', {
+          from: window.from.toISOString(),
+        }),
+      );
+    }
+    return window;
+  }
+}

@@ -240,6 +240,34 @@ b2c logs get --filter error --filter internal/server
 
 This works the same across `logs list`, `logs get`, and `logs tail` (and the equivalent MCP tools).
 
+## Logs API (Closed Beta)
+
+When `SFCC_LOGS_API=1` is set and the instance has an API client (client credentials or JWT with the `sfcc.logs` scope), a short code, and a tenant ID, `logs get` and `logs tail` read from the server-side Logs API, and these commands become available:
+
+```bash
+# Search up to 15 days back by keyword, severity, and time
+b2c logs search --search OutOfMemoryError --level error --from 3d --json
+
+# Filter by logger category or correlation IDs
+b2c logs search --category custom.payments --window 2h
+b2c logs search --request-id abc123 --details
+
+# Advanced query
+b2c logs search --query 'message:"timeout" AND NOT category:custom'
+
+# One entry by the logEntryId from an earlier JSON result (IDs expire quickly)
+b2c logs entry <logEntryId> --json
+
+# Every occurrence of the same stack trace
+b2c logs stack-trace <stackTraceId> --from 7d --json
+```
+
+- `--source auto|api|webdav` on `logs get`/`logs tail` picks the backend; `auto` falls back to log files when the API is not usable.
+- `--category`, `--exclude-category`, `--thread`, `--request-id`, `--session-id`, `--activity-id`, and `--query` filter on the server.
+- The API has no files: `custom-<name>` prefixes are skipped with a warning. Use `--category` with the logger category instead. Entries don't name the app server.
+- JSON entries add `category`, `thread`, `requestId`, `sessionId`, `activityId`, `stackTraceId`, `logEntryId`, and `source: "api"`.
+- LogCenter links can't be looked up; search by the activity or request ID from the LogCenter entry instead.
+
 ## More Commands
 
 See `b2c logs --help` for all available commands and options.

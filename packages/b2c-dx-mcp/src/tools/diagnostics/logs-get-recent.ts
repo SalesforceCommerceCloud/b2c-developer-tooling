@@ -9,12 +9,18 @@ import {
   filterByLevel,
   filterBySearch,
   filterBySince,
+  getRecentApiLogs,
   getRecentLogs,
   listLogFiles,
+  LogsApiRequestError,
   parseSinceTime,
   InvalidTimeError,
   unreadCustomPrefixes,
+  type GetRecentApiLogsOptions,
+  type GetRecentApiLogsResult,
   type GetRecentLogsOptions,
+  type LogsApiContext,
+  type LogsSource,
   type ListLogsOptions,
   type LogEntry,
   type LogFile,
@@ -24,8 +30,18 @@ import type {McpTool} from '../../utils/index.js';
 import type {Services} from '../../services.js';
 import type {ServerContext} from '../../server-context.js';
 import {createToolAdapter, jsonResult} from '../adapter.js';
+import {
+  buildApiQuery,
+  hasApiOnlyFilters,
+  logsApiEnabled,
+  logsApiFilterSchema,
+  logsSourceSchema,
+  resolveToolLogsSource,
+  type LogsApiFilterInput,
+} from './logs-api-shared.js';
 
 export interface LogsGetRecentInjections {
+  getRecentApiLogs?: (ctx: LogsApiContext, options?: GetRecentApiLogsOptions) => Promise<GetRecentApiLogsResult>;
   getRecentLogs?: (instance: B2CInstance, options?: GetRecentLogsOptions) => Promise<LogEntry[]>;
   listLogFiles?: (instance: B2CInstance, options?: ListLogsOptions) => Promise<LogFile[]>;
 }
@@ -34,13 +50,14 @@ const DEFAULT_PREFIXES = ['error', 'customerror'];
 const DEFAULT_COUNT = 50;
 const DEFAULT_MAX_MESSAGE_LENGTH = 2000;
 
-interface GetRecentInput {
+interface GetRecentInput extends LogsApiFilterInput {
   count?: number;
   level?: string[];
   maxMessageLength?: number;
   prefixes?: string[];
   search?: string;
   since?: string;
+  source?: LogsSource;
 }
 
 /** Entries omit `raw`; it repeats `message` with the timestamp and level already parsed out. */
@@ -52,6 +69,14 @@ interface GetRecentOutput {
   /** On an empty result: custom logger categories that the prefixes did not read. */
   unreadCustomLogs?: string[];
   hint?: string;
+  /** Present when the Logs API is enabled: where the entries came from. */
+  source?: 'api' | 'webdav';
+  /** Logs API: prefixes with no API equivalent, skipped. */
+  unmappedPrefixes?: string[];
+  /** Logs API: more entries matched than were returned. */
+  truncated?: boolean;
+  /** Why `auto` read log files instead of the Logs API. */
+  fallbackReason?: string;
 }
 
 function toRecentEntry({raw: _raw, ...entry}: LogEntry, maxMessageLength: number): RecentLogEntry {
@@ -70,6 +95,8 @@ export function createLogsGetRecentTool(
 ): McpTool {
   const getRecentLogsFn = injections?.getRecentLogs ?? getRecentLogs;
   const listLogFilesFn = injections?.listLogFiles ?? listLogFiles;
+  const getRecentApiLogsFn = injections?.getRecentApiLogs ?? getRecentApiLogs;
+  const apiEnabled = logsApiEnabled();
   return createToolAdapter<GetRecentInput, GetRecentOutput>(
     {
       name: 'logs_get_recent',
@@ -77,8 +104,9 @@ export function createLogsGetRecentTool(
       effect: 'read',
       idempotent: true,
       openWorld: true,
-      description:
-        'Fetch recent B2C instance logs (errors, exceptions, warnings, custom logs). Use for quick lookups; start a log watch before actions whose entries must not be missed.',
+      description: apiEnabled
+        ? 'Fetch recent B2C instance logs (errors, exceptions, warnings, custom logs). Reads the Logs API (closed beta; server-side filters, 24h by default, since up to 15 days) when configured, else log files. Use for quick lookups; start a log watch before actions whose entries must not be missed.'
+        : 'Fetch recent B2C instance logs (errors, exceptions, warnings, custom logs). Use for quick lookups; start a log watch before actions whose entries must not be missed.',
       toolsets: ['CARTRIDGES', 'DIAGNOSTICS', 'SCAPI'],
       requiresInstance: true,
       inputSchema: {
@@ -100,7 +128,11 @@ export function createLogsGetRecentTool(
         search: z
           .string()
           .optional()
-          .describe('Case-insensitive substring filter applied to entry message and raw text.'),
+          .describe(
+            apiEnabled
+              ? 'Text filter. Log files: case-insensitive substring. Logs API: whole words, all must match.'
+              : 'Case-insensitive substring filter applied to entry message and raw text.',
+          ),
         maxMessageLength: z
           .number()
           .int()
@@ -109,10 +141,49 @@ export function createLogsGetRecentTool(
           .describe(
             `Truncate each message to this many characters; truncatedChars reports the remainder. Default: ${DEFAULT_MAX_MESSAGE_LENGTH}; 0 disables.`,
           ),
+        ...(apiEnabled ? {...logsSourceSchema, ...logsApiFilterSchema} : {}),
       },
       async execute(args, context) {
-        const prefixes = args.prefixes ?? DEFAULT_PREFIXES;
         const count = args.count ?? DEFAULT_COUNT;
+        const maxMessageLength = args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH;
+        const apiOnly = apiEnabled && hasApiOnlyFilters(args);
+        // With API-only filters and no explicit prefixes, search every category.
+        const prefixes = args.prefixes ?? (apiOnly ? [] : DEFAULT_PREFIXES);
+
+        let fallbackReason: string | undefined;
+        if (apiEnabled) {
+          const resolved = resolveToolLogsSource(context.b2cInstance!, args.source, apiOnly);
+          if (resolved.source === 'api') {
+            try {
+              const result = await getRecentApiLogsFn(resolved.context, {
+                prefixes,
+                query: buildApiQuery(args, {keywords: args.search, levels: args.level}),
+                from: args.since,
+                maxEntries: count,
+              });
+              const output: GetRecentOutput = {
+                count: result.entries.length,
+                entries: result.entries.map((entry) => toRecentEntry(entry, maxMessageLength)),
+                source: 'api',
+              };
+              if (result.unmappedPrefixes.length > 0) {
+                output.unmappedPrefixes = result.unmappedPrefixes;
+                output.hint =
+                  'The Logs API has no files: unmapped prefixes were skipped. Filter by logger category instead (category: ["custom.<name>"]), or use source "webdav".';
+              }
+              if (result.truncated) output.truncated = true;
+              return output;
+            } catch (error) {
+              if (!(resolved.requested === 'auto' && error instanceof LogsApiRequestError && error.isUnavailable)) {
+                throw error;
+              }
+              fallbackReason = error.message;
+            }
+          } else {
+            fallbackReason = resolved.reason;
+          }
+        }
+        const sourceFields = apiEnabled ? {source: 'webdav' as const, ...(fallbackReason ? {fallbackReason} : {})} : {};
 
         let sinceDate: Date | undefined;
         if (args.since) {
@@ -142,10 +213,9 @@ export function createLogsGetRecentTool(
           entries = filterBySearch(entries, args.search);
         }
 
-        const maxMessageLength = args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH;
         const recent = entries.slice(0, count).map((entry) => toRecentEntry(entry, maxMessageLength));
 
-        if (recent.length > 0) return {count: recent.length, entries: recent};
+        if (recent.length > 0) return {count: recent.length, entries: recent, ...sourceFields};
 
         // Like `b2c logs get`: point to custom logger files the prefixes skipped.
         let unreadCustomLogs: string[] = [];
@@ -154,10 +224,11 @@ export function createLogsGetRecentTool(
         } catch {
           // Optional; the read itself already succeeded.
         }
-        if (unreadCustomLogs.length === 0) return {count: 0, entries: []};
+        if (unreadCustomLogs.length === 0) return {count: 0, entries: [], ...sourceFields};
         return {
           count: 0,
           entries: [],
+          ...sourceFields,
           unreadCustomLogs,
           hint: 'These custom logger files were not read; pass prefixes ["custom-"] (all) or a specific one.',
         };

@@ -169,6 +169,11 @@
           "default": true,
           "description": "Enable log tailing commands."
         },
+        "b2c-dx.logs.useLogsApi": {
+          "type": "boolean",
+          "default": false,
+          "description": "(Closed beta) Use the Logs API: tail logs through it when the instance has an API client, short code, and tenant ID, and enable the Logs Explorer for searching up to 15 days of logs. Needs the sfcc.logs OAuth scope."
+        },
         "b2c-dx.features.jobsExplorer": {
           "type": "boolean",
           "default": false,
@@ -1097,6 +1102,12 @@
         "command": "b2c-dx.logs.stopTail",
         "title": "Stop Tailing Logs",
         "icon": "$(debug-stop)",
+        "category": "B2C DX - Logs"
+      },
+      {
+        "command": "b2c-dx.logs.openExplorer",
+        "title": "Open Logs Explorer",
+        "icon": "$(search)",
         "category": "B2C DX - Logs"
       },
       {
@@ -2275,6 +2286,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "b2c-dx.logs.openExplorer",
+          "when": "b2c-dx.logsApiEnabled"
+        },
         {
           "command": "b2c-dx.isml.createTemplate",
           "when": "false"
