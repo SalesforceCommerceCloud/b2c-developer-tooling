@@ -167,6 +167,7 @@ export function planManageAccessChanges(
 const DOCS_LINKS = {
   bmRoles: 'https://help.salesforce.com/s/articleView?id=cc.b2c_creating_roles.htm',
   scapiClient: 'https://developer.salesforce.com/docs/commerce/commerce-api/guide/authorization-for-admin-apis.html',
+  scapiMigration: 'https://sfdc.co/mrt-scapi',
   mrtApiDeprecation:
     'https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/feature-retirement.html',
 };
@@ -252,8 +253,10 @@ function planNotes(entry: ManageAccessPlanEntry): PlanNote[] {
     {
       marker: '[!]',
       lines: [
-        'Direct MRT API read/writes become blocked for this storefront. Tools',
-        'and scripts that call the MRT API directly will fail.',
+        'Direct MRT API access will be BLOCKED immediately for this storefront,',
+        'across all environments/instances. Confirm CI/CD and scripts are',
+        'fully migrated to SCAPI first.',
+        `Docs: SCAPI migration guide -> ${DOCS_LINKS.scapiMigration}`,
       ],
     },
   ];
@@ -263,9 +266,8 @@ function planNotes(entry: ManageAccessPlanEntry): PlanNote[] {
  * Formats the before/after block shown before confirming `manage-access set`.
  *
  * @param entries - Requested keys from {@link planManageAccessChanges}
- * @param after - Resulting state once the changes are applied
  */
-export function formatManageAccessPlan(entries: ManageAccessPlanEntry[], after: ManageAccessState): string[] {
+export function formatManageAccessPlan(entries: ManageAccessPlanEntry[]): string[] {
   const changed = entries.filter((e) => e.changed);
   const unchanged = entries.filter((e) => !e.changed);
   const lines: string[] = [
@@ -284,10 +286,6 @@ export function formatManageAccessPlan(entries: ManageAccessPlanEntry[], after: 
 
   if (unchanged.length > 0) {
     lines.push('', ...unchanged.map((entry) => `  ${entry.key}: ${displayValue(entry.to)} (unchanged)`));
-  }
-
-  if (changed.length > 0 && after.scapi === false && after['legacy-mrt-api'] === false) {
-    lines.push('', '[!] No write path anywhere: SCAPI and direct MRT API access will both be off for this storefront.');
   }
 
   return lines;

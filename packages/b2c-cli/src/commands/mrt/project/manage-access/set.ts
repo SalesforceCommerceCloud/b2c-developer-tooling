@@ -20,7 +20,6 @@ import {
   planManageAccessChanges,
   toManageAccessState,
   type ManageAccessChanges,
-  type ManageAccessState,
 } from '../../../../utils/mrt/manage-access.js';
 
 const BOOLEAN_OPTIONS = ['true', 'false'] as const;
@@ -103,7 +102,6 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
     const before = toManageAccessState(access);
     const plan = planManageAccessChanges(before, requested);
     const changedEntries = plan.filter((e) => e.changed);
-    const after: ManageAccessState = {...before, ...requested};
 
     const envLines = formatEnvironments(access.environments);
     this.log(
@@ -111,7 +109,7 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
         formatResolvedSummary(access.slug, access.environments, access.instanceIds),
         ...(envLines.length > 0 ? ['', ...envLines] : []),
         '',
-        ...formatManageAccessPlan(plan, after),
+        ...formatManageAccessPlan(plan),
         '',
       ].join('\n'),
     );

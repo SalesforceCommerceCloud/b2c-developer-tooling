@@ -23,7 +23,7 @@ const DEPRECATION_LINK =
 
 function render(requested: Parameters<typeof planManageAccessChanges>[1], current = CURRENT): string {
   const plan = planManageAccessChanges(current, requested);
-  return formatManageAccessPlan(plan, {...current, ...requested}).join('\n');
+  return formatManageAccessPlan(plan).join('\n');
 }
 
 describe('utils/mrt/manage-access plan', () => {
@@ -85,8 +85,15 @@ describe('utils/mrt/manage-access plan', () => {
     it('warns when disabling SCAPI or legacy MRT API access', () => {
       const out = render({scapi: false, 'legacy-mrt-api': false}, {...CURRENT, scapi: true});
       expect(out).to.include('  scapi: true -> false\n    [!] SCAPI MRT Admin API becomes unavailable');
-      expect(out).to.include('  legacy-mrt-api: true -> false\n    [!] Direct MRT API read/writes become blocked');
-      expect(out).to.include('[!] No write path anywhere');
+      expect(out).to.include(
+        [
+          '  legacy-mrt-api: true -> false',
+          '    [!] Direct MRT API access will be BLOCKED immediately for this storefront,',
+          '        across all environments/instances. Confirm CI/CD and scripts are',
+          '        fully migrated to SCAPI first.',
+          '        Docs: SCAPI migration guide -> https://sfdc.co/mrt-scapi',
+        ].join('\n'),
+      );
     });
 
     it('links the deprecation timeline when enabling legacy MRT API access', () => {

@@ -114,14 +114,6 @@ describe('mrt project manage-access set', () => {
     );
   });
 
-  it('warns when the result leaves no write path', async () => {
-    const {command, log} = await createCommand({'legacy-mrt-api': 'false'});
-
-    await command.run();
-
-    expect(log.firstCall.args[0]).to.include('[!] No write path anywhere');
-  });
-
   it('does not write when the user declines', async () => {
     const {command, log, set} = await createCommand({ui: 'b2c'}, {confirmed: false});
 

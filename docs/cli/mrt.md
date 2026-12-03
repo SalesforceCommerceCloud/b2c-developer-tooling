@@ -497,7 +497,7 @@ The following will change, across ALL environments/instances above:
   legacy-mrt-api: true (unchanged)
 ```
 
-Moving back with `--ui mrt` warns that Runtime Admin becomes writable again, Business Manager becomes read-only, and automation already migrated to SCAPI is not reverted. Enabling `--legacy-mrt-api true` links to the [MRT API feature retirement timeline](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/feature-retirement.html).
+Moving back with `--ui mrt` warns that Runtime Admin becomes writable again, Business Manager becomes read-only, and automation already migrated to SCAPI is not reverted. Enabling `--legacy-mrt-api true` links to the [MRT API feature retirement timeline](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/feature-retirement.html). Disabling it with `--legacy-mrt-api false` warns that direct MRT API access is blocked immediately across all environments and instances, and links to the [SCAPI migration guide](https://sfdc.co/mrt-scapi) so you can confirm CI/CD and scripts are migrated first.
 
 All changed flags are applied together in a single request. If the API rejects the update (for example, an invalid transition or missing permission), the error is shown and nothing is applied.
 
