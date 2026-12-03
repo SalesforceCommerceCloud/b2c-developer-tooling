@@ -2,4 +2,4 @@
 'b2c-vs-extension': minor
 ---
 
-Add a Logs Explorer for searching application logs through the Logs API (closed beta; enable `b2c-dx.logs.useLogsApi`). With it enabled, log tailing also reads from the Logs API when the instance has an API client, short code, and tenant ID.
+Add a Logs Explorer for searching, filtering, and charting up to 15 days of application logs, and tail logs through the Logs API when it's configured. The Logs API is in closed beta until 27.1; enable the `b2c-dx.logs.useLogsApi` setting to try it.
