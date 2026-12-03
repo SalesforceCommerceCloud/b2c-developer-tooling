@@ -8,6 +8,7 @@ import debuggerImage from './images/script-debugger.png';
 import sandboxImage from './images/sandbox-explorer.png';
 import libraryImage from './images/library-explorer.png';
 import apiImage from './images/api-browser.png';
+import logsImage from './images/logs-explorer.png';
 </script>
 
 # B2C Commerce IDE Extension
@@ -125,6 +126,12 @@ Stream live `error-*.log`, `warn-*.log`, and `info-*.log` files from your sandbo
 ### Logs Explorer (closed beta)
 
 With the **B2C DX > Logs: Use Logs API** setting (`b2c-dx.logs.useLogsApi`) enabled, **Open Logs Explorer** searches up to 15 days of application logs through the [Logs API](../cli/logs#logs-api) by words, severity, logger category, or request, session, activity, or external ID. Turn on **LCQL** to write a LogCenter query instead; field names, operators, and category and thread values are suggested as you type (<kbd>Ctrl</kbd>+<kbd>Space</kbd> shows them all). Pick a preset period or a UTC start and end within the last 15 days, add or exclude filters, and click a bar in the chart to zoom in on that interval. The search and chart stay in place while the entry list scrolls; use the arrow keys to move through entries. Select an entry to see all its fields, filter on or exclude any of them, find other entries with the same stack trace, or open it in a read-only editor. Log tailing also reads from the Logs API when the instance has an API client, short code, and tenant ID, and falls back to log files otherwise. The Logs API needs the `sfcc.logs` OAuth scope; browser sign-in is not supported.
+
+<a :href="logsImage">
+
+![Logs Explorer](./images/logs-explorer.png)
+
+</a>
 
 ### Active Instance Status Bar
 
