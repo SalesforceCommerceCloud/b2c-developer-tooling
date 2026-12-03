@@ -131,9 +131,8 @@ const LOWERCASE_OPERATORS = new Set(['and', 'not', 'or']);
  * Rewrites an LCQL query into a form the Logs API accepts:
  *
  * - field names in the case the API requires (`requestid:` becomes `requestID:`)
- * - lowercase `and`, `or`, and `not`, which the API rejects: uppercased when
- *   they stand alone (`timeout and payment`), escaped when attached to other
- *   text so they are searched as words (`not-found`)
+ * - lowercase `and`, `or`, and `not`, which the API rejects, escaped so they
+ *   are searched as words (`not found`); operators must be uppercase
  *
  * Tokens are read the way the API reads them: quoted phrases, regular
  * expressions, and escaped characters are left alone. Unknown fields are kept
@@ -158,10 +157,8 @@ export function normalizeAdvancedQuery(query: string): string {
       if (query[end] === ':') {
         result += LCQL_FIELD_BY_LOWER.get(word.toLowerCase()) ?? word;
       } else if (LOWERCASE_OPERATORS.has(word)) {
-        // The API rejects these. Alone, they are meant as operators; attached
-        // to other text (`not-found`, `text:not`), they are search words.
-        const standalone = /^$|[\s(]/.test(query[i - 1] ?? '') && /^$|[\s)]/.test(query[end] ?? '');
-        result += standalone ? word.toUpperCase() : `\\${word}`;
+        // The API rejects these; operators are uppercase, so search them as words.
+        result += `\\${word}`;
       } else {
         result += word;
       }

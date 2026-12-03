@@ -58,7 +58,7 @@ The Logs API searches an instance's application logs on the server, up to 15 day
 `--query` (and the `QUERY` argument of `logs search`) takes a LogCenter Query Language (LCQL) query, the same syntax as the LogCenter search box, with these limits:
 
 - Fields: `text` (the message), `stackTrace`, `stackTraceUUID`, `category`, `thread`, `activityID`, `requestID`, `sessionID`, and `externalID`. Field names are not case-sensitive. Other fields are rejected. Use `--level` for severity.
-- Operators: `AND`, `OR`, `NOT`, `-`, parentheses, phrases (`text:("payment failed")`), trailing wildcards (`category:custom*`, at most 2 per clause), fuzzy matches (`~1`, `~2`), regular expressions up to 64 characters, and ranges.
+- Operators: `AND`, `OR`, `NOT` (uppercase; lowercase `and`, `or`, and `not` are searched as words), `-`, parentheses, phrases (`text:("payment failed")`), trailing wildcards (`category:custom*`, at most 2 per clause), fuzzy matches (`~1`, `~2`), regular expressions up to 64 characters, and ranges.
 - At most 32 clauses and 1,024 characters. Leading wildcards are not allowed.
 
 A term without a field matches the message, like `text:`.

@@ -94,8 +94,8 @@ describe('operations/logs Logs API', () => {
       expect(normalizeAdvancedQuery(query)).to.equal(query);
     });
 
-    it('uppercases standalone lowercase operators and escapes attached ones', () => {
-      expect(normalizeAdvancedQuery('timeout and (a or b) not c')).to.equal('timeout AND (a OR b) NOT c');
+    it('searches lowercase and, or, and not as words', () => {
+      expect(normalizeAdvancedQuery('not found or (a and b) NOT c')).to.equal('\\not found \\or (a \\and b) NOT c');
       expect(normalizeAdvancedQuery('text:not-found OR text:not')).to.equal('text:\\not-found OR text:\\not');
       expect(normalizeAdvancedQuery('text:"not and" android notify')).to.equal('text:"not and" android notify');
     });
