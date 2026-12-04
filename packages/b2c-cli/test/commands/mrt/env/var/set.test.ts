@@ -47,7 +47,7 @@ describe('mrt env var set', () => {
 
     sinon
       .stub(command, 'parse')
-      .resolves({argv: ['A=1'], args: {}, flags: {}, metadata: {}, raw: [], nonExistentFlags: {}});
+      .resolves({argv: ['A=1'], args: {variables: ['A=1']}, flags: {}, metadata: {}, raw: [], nonExistentFlags: {}});
     await command.init();
 
     sinon.stub(command, 'resolvedConfig').get(() => ({values: {mrtProject: undefined, mrtEnvironment: 'staging'}}));
@@ -65,9 +65,14 @@ describe('mrt env var set', () => {
   it('sets a space-containing KEY=value token as a single variable via the backend wrapper', async () => {
     const command = createCommand();
 
-    sinon
-      .stub(command, 'parse')
-      .resolves({argv: ['MESSAGE=hello world'], args: {}, flags: {}, metadata: {}, raw: [], nonExistentFlags: {}});
+    sinon.stub(command, 'parse').resolves({
+      argv: ['MESSAGE=hello world'],
+      args: {variables: ['MESSAGE=hello world']},
+      flags: {},
+      metadata: {},
+      raw: [],
+      nonExistentFlags: {},
+    });
     await command.init();
 
     stubBackendContext(command);
@@ -102,7 +107,7 @@ describe('mrt env var set', () => {
 
     sinon.stub(command, 'parse').resolves({
       argv: ['API_KEY=secret'],
-      args: {},
+      args: {variables: ['API_KEY=secret']},
       flags: {},
       metadata: {},
       raw: [],
@@ -134,7 +139,7 @@ describe('mrt env var set', () => {
 
     sinon
       .stub(command, 'parse')
-      .resolves({argv: ['A=1'], args: {}, flags: {}, metadata: {}, raw: [], nonExistentFlags: {}});
+      .resolves({argv: ['A=1'], args: {variables: ['A=1']}, flags: {}, metadata: {}, raw: [], nonExistentFlags: {}});
     await command.init();
 
     // --json: the write still happens, but the human success line is suppressed

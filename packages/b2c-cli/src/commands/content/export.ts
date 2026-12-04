@@ -17,6 +17,7 @@ export default class ContentExport extends JobCommand<typeof ContentExport> {
   static args = {
     pages: Args.string({
       description: 'Content IDs to export (pages, content assets, or components)',
+      multiple: true,
       required: true,
     }),
   };
@@ -85,17 +86,14 @@ export default class ContentExport extends JobCommand<typeof ContentExport> {
     }),
   };
 
-  // Allow multiple page arguments
-  static strict = false;
-
   protected operations = {
     exportContent,
     fetchContentLibrary,
   };
 
   async run(): Promise<ContentExportResult> {
-    const {argv, flags} = await this.parse(ContentExport);
-    const pageIds = argv as string[];
+    const {flags} = this;
+    const pageIds = this.args.pages;
     const outputPath =
       flags.output ??
       `content-${new Date()

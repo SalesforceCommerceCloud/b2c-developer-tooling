@@ -238,6 +238,10 @@ The [B2C MCP](/mcp/) includes Storefront Next skills for routing, data fetching,
 
 Your assistant can stream live MRT logs through the MCP. MRT environment-variable management uses the B2C CLI, so make it available for those changes.
 
+## Check Launch Readiness
+
+Before launch, ask your assistant to run a [site audit](./site-audit) of your deployed storefront. It measures the home, category, and product pages, checks performance, SEO, security, and best-practice rules, and reports whether the storefront is ready to launch.
+
 ## Next Steps
 
 - [Storefront Next documentation](https://developer.salesforce.com/docs/commerce/sfnext/guide/sfnext-get-started.html) - Platform setup and development guides.

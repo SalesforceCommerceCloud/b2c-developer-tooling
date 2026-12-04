@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {Flags, ux} from '@oclif/core';
+import {Args, Flags, ux} from '@oclif/core';
 import {BaseCommand} from '@salesforce/b2c-tooling-sdk/cli';
 import {
   SECURITY_SEVERITIES,
@@ -45,6 +45,13 @@ export interface SecurityScanResponse extends SecurityScanResult {
 }
 
 export default class SecurityScan extends BaseCommand<typeof SecurityScan> {
+  static args = {
+    paths: Args.string({
+      description: 'Files or directories to scan (defaults to the project directory)',
+      multiple: true,
+    }),
+  };
+
   static description = withDocs(
     t(
       'commands.security.scan.description',
@@ -100,13 +107,10 @@ export default class SecurityScan extends BaseCommand<typeof SecurityScan> {
     }),
   };
 
-  // Accept several paths.
-  static strict = false;
-
   protected operations = {scanSecurity};
 
   async run(): Promise<SecurityScanResponse> {
-    const {argv, flags} = await this.parse(SecurityScan);
+    const {flags} = this;
     const root = projectRoot(this.resolvedConfig);
 
     let baselineInfo: ReturnType<typeof loadBaseline>;
@@ -120,7 +124,7 @@ export default class SecurityScan extends BaseCommand<typeof SecurityScan> {
     try {
       result = this.operations.scanSecurity({
         root,
-        paths: argv as string[],
+        paths: this.args.paths ?? [],
         rules: flags.rule,
         excludeRules: flags['exclude-rule'],
         ignore: flags.ignore,

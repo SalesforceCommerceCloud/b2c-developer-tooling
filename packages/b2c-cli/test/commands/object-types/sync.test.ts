@@ -90,7 +90,7 @@ describe('object-types export/apply', () => {
     const command = await createCommand(
       ObjectTypesExport,
       {format: 'xml', output, 'include-internal': false},
-      {'object-type': 'Product'},
+      {'object-type': ['Product']},
       ['Product'],
     );
     const result = await command.run();

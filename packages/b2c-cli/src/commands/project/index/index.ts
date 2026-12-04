@@ -19,6 +19,7 @@ export default class ProjectIndexCommand extends BaseCommand<typeof ProjectIndex
   static args = {
     paths: Args.string({
       description: 'Additional directories to search for cartridges (the current directory is always searched)',
+      multiple: true,
     }),
   };
 
@@ -44,15 +45,13 @@ export default class ProjectIndexCommand extends BaseCommand<typeof ProjectIndex
     output: Flags.string({description: 'Write the index JSON to this file'}),
   };
 
-  static strict = false;
-
   protected operations = {loadProjectIndex};
 
   async run(): Promise<ProjectIndex> {
-    const {argv, flags} = await this.parse(ProjectIndexCommand);
+    const {flags} = this;
     const index = this.operations.loadProjectIndex(
       this.resolvedConfig.values.cartridges,
-      argv as string[],
+      this.args.paths ?? [],
       projectRoot(this.resolvedConfig),
       this.resolvedConfig.values.siteId,
       flags['all-cartridges'],
