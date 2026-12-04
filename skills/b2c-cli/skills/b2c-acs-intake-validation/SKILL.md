@@ -1,6 +1,6 @@
 ---
-name: b2c-acs-intake
-description: Validate a completed Agentic Commerce Search (ACS) discovery questionnaire, the intake form a partner or customer fills in before onboarding. Run it as /b2c-acs-intake. It reads the filled-in form, finds missing, placeholder, or contradictory answers and asks for them with guidance on where to find each value and why it matters, double-checks the critical answers that block onboarding, and writes a completed version of the form plus a validation report. Use this skill whenever the user wants to review, validate, check, or complete an Agentic Commerce Search discovery questionnaire, intake form, or onboarding document, asks "is this discovery doc complete" or "what is missing from the intake form", or runs /b2c-acs-intake.
+name: b2c-acs-intake-validation
+description: Validate a completed Agentic Commerce Search (ACS) discovery questionnaire, the intake form a partner or customer fills in before onboarding. Run it as /b2c-acs-intake-validation. It reads the filled-in form, finds missing, placeholder, or contradictory answers and asks for them with guidance on where to find each value and why it matters, double-checks the critical answers that block onboarding, and writes a completed version of the form plus a validation report. Use this skill whenever the user wants to review, validate, check, or complete an Agentic Commerce Search discovery questionnaire, intake form, or onboarding document, asks "is this discovery doc complete" or "what is missing from the intake form", or runs /b2c-acs-intake-validation.
 ---
 
 # Validate the Agentic Commerce Search Discovery Questionnaire

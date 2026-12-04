@@ -1,5 +1,5 @@
 <!--
-Output template for the b2c-acs-intake skill.
+Output template for the b2c-acs-intake-validation skill.
 The skill writes two files from this template: intake-final.md (the "Final form" part)
 and intake-validation-report.md (the "Validation report" part). Replace every <placeholder>.
 Status markers: Confirmed, Corrected, Provided during review, Not applicable, Open.

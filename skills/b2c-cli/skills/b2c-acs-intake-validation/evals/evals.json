@@ -1,5 +1,5 @@
 {
-  "skill_name": "b2c-acs-intake",
+  "skill_name": "b2c-acs-intake-validation",
   "evals": [
     {
       "id": 1,
@@ -29,7 +29,7 @@
     {
       "id": 2,
       "name": "mostly-blank-form",
-      "prompt": "/b2c-acs-intake evals/files/questionnaire-mostly-blank.md",
+      "prompt": "/b2c-acs-intake-validation evals/files/questionnaire-mostly-blank.md",
       "files": ["evals/files/questionnaire-mostly-blank.md"],
       "expected_output": "Treats unchanged template text as missing, asks for each missing field with where to find it and why it matters, and lists the blockers: test realm, browse in scope, 60 days of activity data, Adobe Analytics source, Professional Services, and sandbox expiry.",
       "expectations": [
