@@ -41,17 +41,17 @@ The Logs API searches an instance's application logs on the server, up to 15 day
 
 **Logs API filters.** `logs get`, `logs tail`, and `logs search` accept these server-side filters. Each one switches to the Logs API; with them, the default `--filter` is ignored and every category is searched.
 
-| Flag                 | Description                                                                                                                  |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `--category`         | Logger category to include (repeatable). Categories match hierarchically: `custom` also matches `custom.payments`            |
-| `--exclude-category` | Logger category to exclude (repeatable)                                                                                      |
-| `--thread`           | Thread name (repeatable)                                                                                                     |
-| `--request-id`       | Request ID (repeatable)                                                                                                      |
-| `--session-id`       | Session ID (repeatable)                                                                                                      |
-| `--activity-id`      | Activity ID (repeatable)                                                                                                     |
-| `--external-id`      | External ID (repeatable)                                                                                                     |
+| Flag                 | Description                                                                                                                                                                            |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--category`         | Logger category to include (repeatable). Categories match hierarchically: `custom` also matches `custom.payments`                                                                      |
+| `--exclude-category` | Logger category to exclude (repeatable)                                                                                                                                                |
+| `--thread`           | Thread name (repeatable)                                                                                                                                                               |
+| `--request-id`       | Request ID (repeatable)                                                                                                                                                                |
+| `--session-id`       | Session ID (repeatable)                                                                                                                                                                |
+| `--activity-id`      | Activity ID (repeatable)                                                                                                                                                               |
+| `--external-id`      | External ID (repeatable)                                                                                                                                                               |
 | `--query`            | LogCenter query (LCQL), for example `'text:"timeout" AND NOT category:custom*'` (`logs get` and `logs tail`; `logs search` uses `--lcql`). See [LogCenter queries](#logcenter-queries) |
-| `--source`           | `auto`, `api`, or `webdav` (`logs get` and `logs tail` only)                                                                 |
+| `--source`           | `auto`, `api`, or `webdav` (`logs get` and `logs tail` only)                                                                                                                           |
 
 #### LogCenter queries
 
@@ -301,26 +301,27 @@ Search log entries with the Logs API by keyword, severity, category, request, se
 ### Usage
 
 ```bash
-b2c logs search [QUERY...] [--lcql] [--level <level>...] [--from <time>] [--to <time>] [--window <duration>]
+b2c logs search [QUERY...] [--lcql] [--level <level>...] [--from <time>] [--to <time>] [--window <duration>] [--cursor <cursor>]
 ```
 
 ### Arguments
 
-| Argument | Description                                                                                                 |
-| -------- | ----------------------------------------------------------------------------------------------------------- |
+| Argument | Description                                                                                                                       |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `QUERY`  | Words to find in the message or stack trace; all must match, in any order. With `--lcql`, a [LogCenter query](#logcenter-queries) |
 
 ### Flags
 
-| Flag             | Description                                                                                                | Default                |
-| ---------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `--lcql`         | Read `QUERY` as a [LogCenter query](#logcenter-queries) instead of words                                  | `false`                |
-| `--level`        | Severity to include (repeatable): TRACE, DEBUG, INFO, WARN, ERROR, FATAL                                   | -                      |
-| `--from`         | Start of the range: relative (`2h`, `3d`) or ISO 8601                                                      | 1 hour before `--to`   |
-| `--to`           | End of the range: relative or ISO 8601                                                                     | now                    |
-| `--window`       | Range duration (`30m`, `2d`). With `--from` or `--to`, derives the other bound; alone, the last `<window>` | -                      |
-| `--count`, `-n`  | Maximum entries to return                                                                                  | `50`                   |
-| `--details`      | Show category, thread, request, session, activity, and stack trace IDs for each entry                      | `false`                |
+| Flag            | Description                                                                                                             | Default              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `--lcql`        | Read `QUERY` as a [LogCenter query](#logcenter-queries) instead of words                                                | `false`              |
+| `--level`       | Severity to include (repeatable): TRACE, DEBUG, INFO, WARN, ERROR, FATAL                                                | -                    |
+| `--from`        | Start of the range: relative (`2h`, `3d`) or ISO 8601                                                                   | 1 hour before `--to` |
+| `--to`          | End of the range: relative or ISO 8601                                                                                  | now                  |
+| `--window`      | Range duration (`30m`, `2d`). With `--from` or `--to`, derives the other bound; alone, the last `<window>`              | -                    |
+| `--count`, `-n` | Maximum entries to return (the page size with `--cursor`)                                                               | `50`                 |
+| `--cursor`      | Continue from the `nextCursor` of a previous run to get the next, older page. Replaces `--from`, `--to`, and `--window` | -                    |
+| `--details`     | Show category, thread, request, session, activity, and stack trace IDs for each entry                                   | `false`              |
 
 Also accepts the [Logs API filters](#logs-api) except `--query`, `--cartridge-path`, `--no-normalize`, `--no-color`, and `--json`.
 
@@ -347,11 +348,29 @@ b2c logs search --lcql 'stackTrace:NullPointerException OR text:("payment failed
 
 # A fixed range as JSON
 b2c logs search --from "2026-01-25T10:00:00" --to "2026-01-25T11:00:00" --json
+
+# The next, older page of a search: same query, plus the cursor it printed
+b2c logs search --level error --from 1d --cursor <nextCursor>
+```
+
+### Paging
+
+Results are newest first. When more entries match than `--count`, the command prints a `--cursor` value for the next page; repeat the same query with it to read the next, older entries, until no cursor is printed. The cursor keeps the original time range, so leave out `--from`, `--to`, and `--window`. A cursor only works with the query it came from.
+
+```bash
+# Read every error of the last day, 500 at a time
+cursor=""
+while :; do
+  page=$(b2c logs search --level error --from 1d --count 500 --json ${cursor:+--cursor "$cursor"})
+  echo "$page" | jq -c '.entries[]'
+  cursor=$(echo "$page" | jq -r '.nextCursor // empty')
+  [ -n "$cursor" ] || break
+done
 ```
 
 ### Output
 
-JSON output includes `entries`, `count`, `total` (all matching entries; a lower bound when `totalIsApproximate` is true), `truncated` (more entries matched than were returned), and `cappedWindows`. Up to 10,000 entries can be read from each day of the range; `cappedWindows` lists the days that matched more, so narrow the range or query to see them all.
+JSON output includes `entries`, `count`, `total` (all matching entries; a lower bound when `totalIsApproximate` is true), `truncated` (more entries matched than were returned), `nextCursor` (pass to `--cursor` for the next page; absent on the last page), and `cappedWindows`. With `--cursor`, `total` counts only the days that page started, so the totals of all pages add up. Paging reads through any number of matches; `cappedWindows` lists periods with more than 10,000 matches within one second, which cannot be read completely.
 
 Entries from the Logs API have the same fields as log file entries (`timestamp`, `level`, `file`, `message`, `raw`) plus `category`, `thread`, `requestId`, `sessionId`, `activityId`, `externalId`, `stackTrace`, `stackTraceId`, `logEntryId`, and `source: "api"`. For Logs API entries, `file` is the logger category.
 
@@ -382,13 +401,18 @@ Requires `SFCC_LOGS_API=1`. See [Logs API](#logs-api).
 List every log entry that reported the same stack trace, to see how often and where an error occurs. Takes the `stackTraceId` of an entry.
 
 ```bash
-b2c logs stack-trace <stackTraceId> [--from <time>] [--to <time>] [--window <duration>] [--count <n>] [--details] [--json]
+b2c logs stack-trace <stackTraceId> [--from <time>] [--to <time>] [--window <duration>] [--count <n>] [--cursor <cursor>] [--details] [--json]
 ```
 
 ```bash
 # Occurrences over the last 7 days
 b2c logs stack-trace fd34c40039060b4b889f182138043a48 --from 7d --count 200
+
+# The next page
+b2c logs stack-trace fd34c40039060b4b889f182138043a48 --count 200 --cursor <nextCursor>
 ```
+
+Pages like [`logs search`](#paging): when more entries match, `--cursor` with the printed `nextCursor` reads the next, older page.
 
 ---
 

@@ -222,6 +222,43 @@ describe('tools/diagnostics Logs API', () => {
       expect(options.to.getTime() - options.from.getTime()).to.equal(2 * 3_600_000);
     });
 
+    it('logs_search pages with a cursor', async () => {
+      const search = sinon.stub();
+      search.onFirstCall().resolves({
+        entries: [apiEntry()],
+        from: new Date(0),
+        to: new Date(3_600_000),
+        total: 2,
+        totalIsApproximate: false,
+        truncated: true,
+        cappedWindows: [],
+        nextCursor: 'c1',
+      });
+      search.onSecondCall().resolves({
+        entries: [apiEntry({message: 'older'})],
+        from: new Date(0),
+        to: new Date(3_600_000),
+        total: 0,
+        totalIsApproximate: false,
+        truncated: false,
+        cappedWindows: [],
+      });
+      const tool = findTool(tools({searchLogEntriesRange: search}), 'logs_search');
+      expect(Object.keys(tool.inputSchema)).to.include('cursor');
+      const first = getResultJson<{hint: string; nextCursor: string}>(await tool.handler({level: ['error'], count: 1}));
+      expect(first.nextCursor).to.equal('c1');
+      expect(first.hint).to.contain('cursor');
+      const second = getResultJson<{from: string; nextCursor?: string}>(
+        await tool.handler({level: ['error'], count: 1, cursor: 'c1'}),
+      );
+      expect(search.secondCall.args[2]).to.include({cursor: 'c1', from: undefined, to: undefined});
+      expect(second.nextCursor).to.equal(undefined);
+      expect(second.from).to.equal(new Date(0).toISOString());
+
+      const both = await tool.handler({cursor: 'c1', from: '2h'});
+      expect(both.isError).to.equal(true);
+    });
+
     it('logs_search errors without a short code', async () => {
       const services = createServices(createInstance(true), {tenantId: 'zzxy_prd'});
       const tool = findTool(

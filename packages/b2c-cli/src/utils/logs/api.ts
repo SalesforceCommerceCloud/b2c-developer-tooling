@@ -256,6 +256,17 @@ export abstract class LogsApiCommand<T extends typeof Command> extends OAuthComm
 }
 
 /** Time-range flags for Logs API commands. */
+/** Continues a previous search from its `nextCursor`. */
+export const logsCursorFlag = {
+  cursor: Flags.string({
+    description: t(
+      'flags.logs.cursor.description',
+      'Continue from the nextCursor of a previous run (same query) to get the next, older page. Replaces --from, --to, and --window',
+    ),
+    exclusive: ['from', 'to', 'window'],
+  }),
+};
+
 export const logsWindowFlags = {
   from: Flags.string({
     description: t(

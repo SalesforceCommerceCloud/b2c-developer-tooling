@@ -12,6 +12,7 @@ import {postToHost, savedForm, saveForm, useHostMessages} from './bridge.js';
 import {EntryDetail} from './EntryDetail.js';
 import {FilterBar} from './FilterBar.js';
 import {Histogram} from './Histogram.js';
+import {appendPage} from './pages.js';
 import {knownValues} from './lcql.js';
 import {LogList} from './LogList.js';
 import {SearchBox} from './SearchBox.js';
@@ -28,6 +29,8 @@ const COUNTS = [100, 200, 500, 1000, 2000];
 const DEFAULT_FORM: ExplorerSearchForm = {levels: ['ERROR', 'FATAL'], window: '1h', count: 200, filters: []};
 
 type Status = {kind: 'error'; message: string} | {kind: 'idle'} | {kind: 'loading'};
+/** Loading the next page of the current results. */
+type MoreStatus = {kind: 'error'; message: string} | {kind: 'idle'} | {kind: 'loading'};
 
 export function LogsExplorer() {
   const [form, setForm] = useState<ExplorerSearchForm>(() => ({...DEFAULT_FORM, ...savedForm()}));
@@ -35,6 +38,7 @@ export function LogsExplorer() {
   const [suggestions, setSuggestions] = useState<LcqlSuggestion[]>([]);
   const [results, setResults] = useState<ExplorerResults>();
   const [status, setStatus] = useState<Status>({kind: 'idle'});
+  const [more, setMore] = useState<MoreStatus>({kind: 'idle'});
   const [selectedKey, setSelectedKey] = useState<string>();
   const [wrap, setWrap] = useState(false);
   const [chart, setChart] = useState(true);
@@ -64,6 +68,17 @@ export function LogsExplorer() {
         break;
       case 'loading':
         setStatus({kind: 'loading'});
+        setMore({kind: 'idle'});
+        break;
+      case 'loadingMore':
+        setMore({kind: 'loading'});
+        break;
+      case 'moreError':
+        setMore({kind: 'error', message: message.message});
+        break;
+      case 'more':
+        setResults((current) => (current ? appendPage(current, message.results) : message.results));
+        setMore({kind: 'idle'});
         break;
       case 'error':
         setStatus({kind: 'error', message: message.message});
@@ -92,6 +107,7 @@ export function LogsExplorer() {
   }, []);
 
   const rows = results?.rows ?? [];
+  const loadMore = useCallback(() => postToHost({type: 'loadMore'}), []);
   const selected = rows.find((r) => r.key === selectedKey);
 
   const values = useMemo(() => {
@@ -152,7 +168,7 @@ export function LogsExplorer() {
             rows={rows}
             from={fromMs}
             to={toMs}
-            truncated={results.truncated}
+            truncated={results.hasMore}
             onSelectRange={(from, to) =>
               update({from: new Date(from).toISOString(), to: new Date(Math.min(to, Date.now())).toISOString()}, true)
             }
@@ -166,7 +182,7 @@ export function LogsExplorer() {
               {instance}
             </span>
           ) : null}
-          <label className="lx-option" title="Entries to load">
+          <label className="lx-option" title="Entries to load per page">
             Show
             <select
               className="select"
@@ -209,6 +225,8 @@ export function LogsExplorer() {
             selectedKey={selectedKey}
             onSelect={(row) => setSelectedKey(row.key)}
             onOpen={(row) => postToHost({type: 'openEntry', row})}
+            footer={results?.hasMore ? <LoadMore status={more} onLoad={loadMore} /> : undefined}
+            onEndReached={results?.hasMore && more.kind === 'idle' ? loadMore : undefined}
           />
         ) : (
           <div className="lx-empty">
@@ -234,6 +252,27 @@ export function LogsExplorer() {
           />
         ) : null}
       </main>
+    </div>
+  );
+}
+
+function LoadMore({onLoad, status}: {onLoad: () => void; status: MoreStatus}) {
+  if (status.kind === 'loading')
+    return (
+      <div className="lx-more">
+        <Spinner size="sm" /> Loading older entries…
+      </div>
+    );
+  return (
+    <div className="lx-more">
+      {status.kind === 'error' ? (
+        <span className="lx-status__error" role="alert">
+          {status.message}
+        </span>
+      ) : null}
+      <button type="button" className="btn lx-more__button" onClick={onLoad}>
+        {status.kind === 'error' ? 'Retry' : 'Load older entries'}
+      </button>
     </div>
   );
 }
@@ -274,8 +313,10 @@ function StatusLine({
           <strong>{results.rows.length.toLocaleString()}</strong> of <strong>{total}</strong> entries, newest first
         </>
       )}
-      {results.truncated ? <span className="muted"> · show more or narrow the search to see the rest</span> : null}
-      {results.cappedWindows > 0 ? <span className="muted"> · some days matched over 10,000 entries</span> : null}
+      {results.hasMore ? <span className="muted"> · scroll to load older entries</span> : null}
+      {results.cappedWindows > 0 ? (
+        <span className="muted"> · some periods matched over 10,000 entries in one second and were skipped</span>
+      ) : null}
     </span>
   );
 }

@@ -34,6 +34,14 @@ describe('logs Logs API commands', () => {
     expect(error?.message).to.include('--activity-id');
   });
 
+  it('logs search takes --cursor instead of a range', async () => {
+    process.env.SFCC_LOGS_API = '1';
+    const {stdout} = await runCommand('logs search --help');
+    expect(stdout).to.include('--cursor');
+    const {error} = await runCommand('logs search --cursor abc --from 1d --short-code abc --tenant-id zzxy_prd');
+    expect(error?.message).to.match(/cannot also be provided/);
+  });
+
   it('logs get rejects Logs API filters without SFCC_LOGS_API', async () => {
     delete process.env.SFCC_LOGS_API;
     const {error} = await runCommand('logs get --server example.com --category custom');

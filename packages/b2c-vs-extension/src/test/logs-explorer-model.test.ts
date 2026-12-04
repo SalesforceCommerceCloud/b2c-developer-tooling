@@ -8,6 +8,7 @@ import type {LogsApiEntry} from '@salesforce/b2c-tooling-sdk/clients';
 import {renderLogsExplorerHtml} from '../logs/logs-explorer-html.js';
 import {bucketRows, loadedFrom} from '../webview-ui/logs-explorer/Histogram.js';
 import {lcqlCompletions, lcqlValue} from '../webview-ui/logs-explorer/lcql.js';
+import {appendPage} from '../webview-ui/logs-explorer/pages.js';
 import {RETENTION_MS, validateRange} from '../webview-ui/logs-explorer/time.js';
 import {
   buildExplorerQuery,
@@ -179,5 +180,21 @@ suite('logs explorer model', () => {
     assert.strictEqual(loadedFrom(rows, from, true), from + 600_000);
     assert.strictEqual(loadedFrom(rows, from, false), undefined);
     assert.strictEqual(loadedFrom([], from, true), undefined);
+  });
+
+  test('appendPage adds the next page after the rows shown, without repeats', () => {
+    const a = toExplorerRow(entry({timestamp: 3000, message: 'a'}));
+    const b = toExplorerRow(entry({timestamp: 2000, message: 'b'}));
+    const c = toExplorerRow(entry({timestamp: 1000, message: 'c'}));
+    const base = {cappedWindows: 0, from: 'f', to: 't', totalIsApproximate: false, truncated: true};
+    const merged = appendPage(
+      {...base, rows: [a, b], total: 3, hasMore: true},
+      {...base, rows: [b, c], total: 3, hasMore: false, truncated: false},
+    );
+    assert.deepStrictEqual(
+      merged.rows.map((r) => r.message),
+      ['a', 'b', 'c'],
+    );
+    assert.strictEqual(merged.hasMore, false);
   });
 });

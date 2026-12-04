@@ -12,7 +12,11 @@ import {formatRowTime, relativeTime} from './time.js';
 import type {ExplorerRow} from './protocol.js';
 
 interface Props {
+  /** Shown after the last row, e.g. a "Load older entries" button. */
+  footer?: React.ReactNode;
   now: number;
+  /** Called when the last rows scroll into view. */
+  onEndReached?: () => void;
   onOpen: (row: ExplorerRow) => void;
   onSelect: (row: ExplorerRow) => void;
   rows: ExplorerRow[];
@@ -20,7 +24,11 @@ interface Props {
   wrap: boolean;
 }
 
-export function LogList({now, onOpen, onSelect, rows, selectedKey, wrap}: Props) {
+const FOOTER_HEIGHT = 44;
+/** Load the next page this many rows before the end. */
+const END_THRESHOLD = 20;
+
+export function LogList({footer, now, onEndReached, onOpen, onSelect, rows, selectedKey, wrap}: Props) {
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -31,6 +39,12 @@ export function LogList({now, onOpen, onSelect, rows, selectedKey, wrap}: Props)
   });
 
   useEffect(() => virtualizer.measure(), [wrap]);
+
+  const items = virtualizer.getVirtualItems();
+  const lastIndex = items.at(-1)?.index ?? -1;
+  useEffect(() => {
+    if (onEndReached && rows.length > 0 && lastIndex >= rows.length - END_THRESHOLD) onEndReached();
+  }, [lastIndex, rows.length, onEndReached]);
 
   const selectedIndex = rows.findIndex((r) => r.key === selectedKey);
 
@@ -66,8 +80,8 @@ export function LogList({now, onOpen, onSelect, rows, selectedKey, wrap}: Props)
       aria-activedescendant={selectedKey ? `lx-row-${selectedIndex}` : undefined}
       onKeyDown={onKeyDown}
     >
-      <div style={{height: virtualizer.getTotalSize(), position: 'relative'}}>
-        {virtualizer.getVirtualItems().map((item) => {
+      <div style={{height: virtualizer.getTotalSize() + (footer ? FOOTER_HEIGHT : 0), position: 'relative'}}>
+        {items.map((item) => {
           const row = rows[item.index];
           return (
             <div
@@ -102,6 +116,11 @@ export function LogList({now, onOpen, onSelect, rows, selectedKey, wrap}: Props)
             </div>
           );
         })}
+        {footer ? (
+          <div className="lx-list__footer" style={{transform: `translateY(${virtualizer.getTotalSize()}px)`}}>
+            {footer}
+          </div>
+        ) : null}
       </div>
     </div>
   );

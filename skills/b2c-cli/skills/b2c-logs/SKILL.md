@@ -261,7 +261,12 @@ b2c logs entry <logEntryId> --json
 
 # Every occurrence of the same stack trace
 b2c logs stack-trace <stackTraceId> --from 7d --json
+
+# Next, older page: repeat the query with the nextCursor it returned (keeps the range)
+b2c logs search OutOfMemoryError --level error --cursor <nextCursor> --json
 ```
+
+- Paging: when more entries match than `--count`, `search` and `stack-trace` return `nextCursor` (and print a `--cursor` hint). Repeat the same query with `--cursor` until it is absent; leave out `--from`/`--to`/`--window`.
 
 - `--source auto|api|webdav` on `logs get`/`logs tail` picks the backend; `auto` falls back to log files when the API is not usable.
 - `--category`, `--exclude-category`, `--thread`, `--request-id`, `--session-id`, `--activity-id`, `--external-id`, and `--query` (`--lcql` on `logs search`) filter on the server.

@@ -27,6 +27,7 @@ import {
   tailLogEntries,
   watchLogs,
   type LogsApiContext,
+  type LogsApiQuery,
 } from '../../../src/operations/logs/index.js';
 import {MockAuthStrategy} from '../../helpers/mock-auth.js';
 
@@ -339,6 +340,109 @@ describe('operations/logs Logs API', () => {
     });
   });
 
+  describe('searchLogEntriesRange cursor', () => {
+    // A fake API over a fixed set of entries: newest first, second-granular
+    // bounds (to inclusive), and the 10,000 offset + limit cap.
+    function fakeApi(all: LogsApiEntry[]) {
+      const sorted = [...all].sort((a, b) => b.timestamp - a.timestamp);
+      const requests: Array<{from: number; limit: number; offset: number; to: number}> = [];
+      server.use(
+        http.post(`${BASE}/log-entries/search`, async ({request}) => {
+          const url = new URL(request.url);
+          const body = (await request.json()) as LogsApiSearchRequest;
+          const offset = Number(url.searchParams.get('offset'));
+          const limit = Number(url.searchParams.get('limit'));
+          requests.push({from: body.from, to: body.to, offset, limit});
+          if (offset + limit > 10_000 || body.to - body.from > 86_400) {
+            return HttpResponse.json({title: 'Bad Request'}, {status: 400});
+          }
+          const matches = sorted.filter((e) => e.timestamp >= body.from * 1000 && e.timestamp < (body.to + 1) * 1000);
+          return HttpResponse.json(
+            page(matches.slice(offset, offset + limit), Math.min(matches.length, 10_000), {
+              totalIsCapped: matches.length > 10_000,
+            }),
+          );
+        }),
+      );
+      return requests;
+    }
+
+    function entriesAt(count: number, startMs: number, stepMs: number): LogsApiEntry[] {
+      return Array.from({length: count}, (_, i) => entry({timestamp: startMs + i * stepMs, message: `m${i}`}));
+    }
+
+    async function readAll(query: LogsApiQuery, options: {from: number; maxEntries: number; to: number}) {
+      const pages = [];
+      let result = await searchLogEntriesRange(ctx, query, options);
+      pages.push(result);
+      while (result.nextCursor) {
+        result = await searchLogEntriesRange(ctx, query, {cursor: result.nextCursor, maxEntries: options.maxEntries});
+        pages.push(result);
+        if (pages.length > 200) throw new Error('runaway paging');
+      }
+      return pages;
+    }
+
+    it('pages through a range exactly once, newest first', async () => {
+      const to = 10 * DAY;
+      fakeApi(entriesAt(250, to - 2 * DAY + 500, 690_001));
+      const pages = await readAll({}, {from: to - 2 * DAY, to, maxEntries: 40});
+      const messages = pages.flatMap((p) => p.entries.map((e) => e.message));
+      expect(messages).to.have.length(250);
+      expect(new Set(messages).size).to.equal(250);
+      const times = pages.flatMap((p) => p.entries.map((e) => e.timestamp));
+      expect(times).to.deep.equal([...times].sort((a, b) => b - a));
+      expect(pages.reduce((sum, p) => sum + p.total, 0)).to.equal(250);
+      expect(pages.at(-1)!.truncated).to.equal(false);
+      expect(pages[0].truncated).to.equal(true);
+    });
+
+    it('reads past the 10,000-entry cap of a window', async () => {
+      // 12,000 entries in one hour, several per second.
+      const to = 10 * DAY;
+      const requests = fakeApi(entriesAt(12_000, to - HOUR, 300));
+      const pages = await readAll({}, {from: to - HOUR, to, maxEntries: 5000});
+      const messages = pages.flatMap((p) => p.entries.map((e) => e.message));
+      expect(messages).to.have.length(12_000);
+      expect(new Set(messages).size).to.equal(12_000);
+      expect(pages.every((p) => p.cappedWindows.length === 0)).to.equal(true);
+      expect(requests.every((r) => r.offset + r.limit <= 10_000)).to.equal(true);
+    });
+
+    it('rejects a cursor for another query', async () => {
+      const to = 10 * DAY;
+      fakeApi(entriesAt(20, to - HOUR, 1000));
+      const first = await searchLogEntriesRange(ctx, {keywords: 'a'}, {from: to - HOUR, to, maxEntries: 5});
+      expect(first.nextCursor).to.be.a('string');
+      const error = await searchLogEntriesRange(ctx, {keywords: 'b'}, {cursor: first.nextCursor, maxEntries: 5}).catch(
+        (error_: unknown) => error_,
+      );
+      expect(error).to.be.instanceOf(TypeError);
+      const bad = await searchLogEntriesRange(ctx, {}, {cursor: 'nope', maxEntries: 5}).catch(
+        (error_: unknown) => error_,
+      );
+      expect((bad as Error).message).to.contain('Invalid cursor');
+    });
+
+    it('pages stack trace entries with a cursor', async () => {
+      const to = 10 * DAY;
+      server.use(
+        http.get(`${BASE}/stack-traces/st1/log-entries`, ({request}) => {
+          const url = new URL(request.url);
+          const offset = Number(url.searchParams.get('offset'));
+          const limit = Number(url.searchParams.get('limit'));
+          const all = entriesAt(30, to - HOUR, 1000).reverse();
+          return HttpResponse.json(page(all.slice(offset, offset + limit), 30));
+        }),
+      );
+      const first = await getStackTraceLogEntriesRange(ctx, 'st1', {from: to - HOUR, to, maxEntries: 20});
+      const second = await getStackTraceLogEntriesRange(ctx, 'st1', {cursor: first.nextCursor, maxEntries: 20});
+      expect(first.entries).to.have.length(20);
+      expect(second.entries).to.have.length(10);
+      expect(second.nextCursor).to.equal(undefined);
+    });
+  });
+
   describe('getLogEntry and stack traces', () => {
     it('gets one entry', async () => {
       server.use(http.get(`${BASE}/log-entries/log_abc`, () => HttpResponse.json(entry({message: 'one'}))));
@@ -364,7 +468,8 @@ describe('operations/logs Logs API', () => {
           calls++;
           const url = new URL(request.url);
           expect(Number(url.searchParams.get('to')) - Number(url.searchParams.get('from'))).to.be.at.most(86_400);
-          return HttpResponse.json(page([entry({stackTraceId: 'st1'})]));
+          const timestamp = Number(url.searchParams.get('to')) * 1000 - 1;
+          return HttpResponse.json(page([entry({stackTraceId: 'st1', timestamp})]));
         }),
       );
       const result = await getStackTraceLogEntriesRange(ctx, 'st1', {from: 0, to: 2 * DAY});

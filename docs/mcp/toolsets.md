@@ -188,6 +188,8 @@ The `b2c-mcp-logs` skill (`skill://mcp/b2c-mcp-logs/SKILL.md`) shows assistants 
 | `logs_get_entry`   | Get one entry with all fields by its `logEntryId`.                                |
 | `logs_stack_trace` | List entries that reported the same stack trace.                                  |
 
+`logs_search` and `logs_stack_trace` return a `nextCursor` when more entries match; passing it back as `cursor` reads the next, older page.
+
 <ExamplePrompt>
 
 > Find every log entry for request ID abc123 from yesterday and explain what failed.

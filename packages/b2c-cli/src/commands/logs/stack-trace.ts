@@ -13,7 +13,7 @@ import {
   type ResolvedLogsWindow,
 } from '@salesforce/b2c-tooling-sdk/operations/logs';
 import {t, withDocs} from '../../i18n/index.js';
-import {formatEntryDetails, LogsApiCommand, logsWindowFlags} from '../../utils/logs/api.js';
+import {formatEntryDetails, LogsApiCommand, logsCursorFlag, logsWindowFlags} from '../../utils/logs/api.js';
 import {formatEntry, setupPathNormalizer} from '../../utils/logs/index.js';
 
 interface LogsStackTraceResult {
@@ -25,6 +25,8 @@ interface LogsStackTraceResult {
   total: number;
   totalIsApproximate: boolean;
   truncated: boolean;
+  /** Pass to --cursor for the next, older page. Absent on the last page. */
+  nextCursor?: string;
 }
 
 export default class LogsStackTrace extends LogsApiCommand<typeof LogsStackTrace> {
@@ -49,11 +51,13 @@ export default class LogsStackTrace extends LogsApiCommand<typeof LogsStackTrace
     '<%= config.bin %> <%= command.id %> 0f8a5c1e-3c4b-4d7e-9a7c-2b1f0e6d5a43',
     '<%= config.bin %> <%= command.id %> 0f8a5c1e-3c4b-4d7e-9a7c-2b1f0e6d5a43 --from 7d --count 200',
     '<%= config.bin %> <%= command.id %> 0f8a5c1e-3c4b-4d7e-9a7c-2b1f0e6d5a43 --json',
+    '<%= config.bin %> <%= command.id %> 0f8a5c1e-3c4b-4d7e-9a7c-2b1f0e6d5a43 --cursor <nextCursor>',
   ];
 
   static flags = {
     ...LogsApiCommand.baseFlags,
     ...logsWindowFlags,
+    ...logsCursorFlag,
     count: Flags.integer({
       char: 'n',
       description: t('flags.logs.search.count', 'Maximum entries to return'),
@@ -87,28 +91,37 @@ export default class LogsStackTrace extends LogsApiCommand<typeof LogsStackTrace
     const useColor = !this.flags['no-color'] && process.stdout.isTTY && !this.jsonEnabled();
     const pathNormalizer = setupPathNormalizer(this.flags['cartridge-path'], this.flags['no-normalize']);
 
-    let window: ResolvedLogsWindow;
+    const {cursor} = this.flags;
+    let window: ResolvedLogsWindow | undefined;
     try {
-      window = resolveLogsWindow({from: this.flags.from, to: this.flags.to, window: this.flags.window});
+      if (!cursor) window = resolveLogsWindow({from: this.flags.from, to: this.flags.to, window: this.flags.window});
     } catch (error) {
       this.error(error instanceof Error ? error.message : String(error), {code: ERROR_CODE.VALIDATION});
     }
 
-    const result = await getStackTraceLogEntriesRange(context, stackTraceId, {
-      from: window.from,
-      to: window.to,
-      maxEntries: this.flags.count,
-    });
+    let result;
+    try {
+      result = await getStackTraceLogEntriesRange(context, stackTraceId, {
+        from: window?.from,
+        to: window?.to,
+        cursor,
+        maxEntries: this.flags.count,
+      });
+    } catch (error) {
+      if (error instanceof TypeError) this.error(error.message, {code: ERROR_CODE.VALIDATION});
+      throw error;
+    }
     const entries = result.entries.map((entry) => apiEntryToLogEntry(entry, pathNormalizer));
     const output: LogsStackTraceResult = {
       count: entries.length,
       entries,
-      from: window.from.toISOString(),
+      from: result.from.toISOString(),
       stackTraceId,
-      to: window.to.toISOString(),
+      to: result.to.toISOString(),
       total: result.total,
       totalIsApproximate: result.totalIsApproximate,
       truncated: result.truncated,
+      ...(result.nextCursor ? {nextCursor: result.nextCursor} : {}),
     };
     if (this.jsonEnabled()) return output;
 
@@ -127,11 +140,23 @@ export default class LogsStackTrace extends LogsApiCommand<typeof LogsStackTrace
     }
     const total = `${result.total}${result.totalIsApproximate ? '+' : ''}`;
     this.log(
-      t('commands.logs.stackTrace.summary', '\n{{count}} of {{total}} entries with this stack trace, newest first.', {
-        count: entries.length,
-        total,
-      }),
+      cursor
+        ? t('commands.logs.search.summaryPage', '\nShowing {{count}} more entries, newest first.', {
+            count: entries.length,
+          })
+        : t(
+            'commands.logs.stackTrace.summary',
+            '\n{{count}} of {{total}} entries with this stack trace, newest first.',
+            {count: entries.length, total},
+          ),
     );
+    if (result.nextCursor) {
+      this.log(
+        t('commands.logs.search.nextPage', 'Next page: repeat the command with --cursor {{cursor}}', {
+          cursor: result.nextCursor,
+        }),
+      );
+    }
     return output;
   }
 }

@@ -18,6 +18,7 @@ import {
   formatEntryDetails,
   logsApiFilterFlags,
   LogsApiCommand,
+  logsCursorFlag,
   logsWindowFlags,
   searchText,
 } from '../../utils/logs/api.js';
@@ -33,8 +34,10 @@ interface LogsSearchResult {
   totalIsApproximate: boolean;
   /** More entries matched than were returned. */
   truncated: boolean;
-  /** 24-hour windows with more than 10,000 matches; narrow the range or query to see them all. */
+  /** 24-hour windows that could not be read past the 10,000-entry cap. */
   cappedWindows: Array<{from: string; to: string}>;
+  /** Pass to --cursor for the next, older page. Absent on the last page. */
+  nextCursor?: string;
 }
 
 // The search argument replaces --query here; --lcql reads it as LCQL.
@@ -70,6 +73,7 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
     '<%= config.bin %> <%= command.id %> --lcql \'text:"timeout" AND NOT category:custom*\'',
     '<%= config.bin %> <%= command.id %> --lcql \'stackTrace:NullPointerException OR text:("payment failed")\' --from 3d',
     '<%= config.bin %> <%= command.id %> --from "2026-01-25T10:00:00" --to "2026-01-25T11:00:00" --json',
+    '<%= config.bin %> <%= command.id %> --level error --from 1d --cursor <nextCursor>',
   ];
 
   static flags = {
@@ -90,6 +94,7 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
     }),
     ...searchFilterFlags,
     ...logsWindowFlags,
+    ...logsCursorFlag,
     count: Flags.integer({
       char: 'n',
       description: t('flags.logs.search.count', 'Maximum entries to return'),
@@ -121,14 +126,15 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
 
   async run(): Promise<LogsSearchResult> {
     const context = this.getLogsApiContext();
-    const window = this.resolveWindow();
+    const {cursor} = this.flags;
+    const window = cursor ? undefined : this.resolveWindow();
     const useColor = !this.flags['no-color'] && process.stdout.isTTY && !this.jsonEnabled();
     const pathNormalizer = setupPathNormalizer(this.flags['cartridge-path'], this.flags['no-normalize']);
     const {argv} = await this.parse(LogsSearch);
     const {advanced, keywords} = searchText(argv as string[], this.flags.lcql);
     const query = buildApiQuery({...this.flags, query: advanced}, {keywords, levels: this.flags.level});
 
-    if (!this.jsonEnabled()) {
+    if (window && !this.jsonEnabled()) {
       this.log(
         t('commands.logs.search.searching', 'Searching logs from {{from}} to {{to}}...', {
           from: window.from.toISOString(),
@@ -140,8 +146,9 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
     let result;
     try {
       result = await searchLogEntriesRange(context, query, {
-        from: window.from,
-        to: window.to,
+        from: window?.from,
+        to: window?.to,
+        cursor,
         maxEntries: this.flags.count,
       });
     } catch (error) {
@@ -153,12 +160,13 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
     const output: LogsSearchResult = {
       count: entries.length,
       entries,
-      from: window.from.toISOString(),
-      to: window.to.toISOString(),
+      from: result.from.toISOString(),
+      to: result.to.toISOString(),
       total: result.total,
       totalIsApproximate: result.totalIsApproximate,
       truncated: result.truncated,
       cappedWindows: result.cappedWindows.map((w) => ({from: w.from.toISOString(), to: w.to.toISOString()})),
+      ...(result.nextCursor ? {nextCursor: result.nextCursor} : {}),
     };
     if (this.jsonEnabled()) return output;
 
@@ -171,20 +179,31 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
     }
 
     const total = `${result.total}${result.totalIsApproximate ? '+' : ''}`;
-    this.log(
-      result.truncated
-        ? t(
-            'commands.logs.search.summaryTruncated',
-            '\nShowing {{count}} of {{total}} matching entries, newest first. Use --count, a narrower range, or more filters to see others.',
-            {count: entries.length, total},
-          )
-        : t('commands.logs.search.summary', '\nFound {{count}} log entries.', {count: entries.length}),
-    );
+    if (result.nextCursor) {
+      this.log(
+        cursor
+          ? t('commands.logs.search.summaryPage', '\nShowing {{count}} more entries, newest first.', {
+              count: entries.length,
+            })
+          : t(
+              'commands.logs.search.summaryTruncated',
+              '\nShowing {{count}} of {{total}} matching entries, newest first.',
+              {count: entries.length, total},
+            ),
+      );
+      this.log(
+        t('commands.logs.search.nextPage', 'Next page: repeat the command with --cursor {{cursor}}', {
+          cursor: result.nextCursor,
+        }),
+      );
+    } else {
+      this.log(t('commands.logs.search.summary', '\nFound {{count}} log entries.', {count: entries.length}));
+    }
     if (result.cappedWindows.length > 0) {
       this.warn(
         t(
           'commands.logs.search.capped',
-          'Some 24-hour windows have more than 10,000 matches; only the newest 10,000 of each can be read. Narrow the range or query.',
+          'Some periods have more than 10,000 matches in one second and could not be read completely. Narrow the query.',
         ),
       );
     }

@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-03T19:36:06.335Z",
+  "generatedAt": "2026-12-04T00:55:27.855Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -143,7 +143,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/logs.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/logs.md",
-      "headings": "Authentication • Logs API • LogCenter queries • b2c logs get • Usage • Flags • Examples • Output • Path Normalization • b2c logs list • Usage • Flags • Examples • Output • b2c logs tail • Usage • Flags • Examples • Notes • b2c logs search • Usage • Arguments • Flags • Examples • Output • b2c logs entry • b2c logs stack-trace • Log File Types • Custom Logs (Script-Generated) • Custom Logger Files • System Logs • Downloading Full Log Files • See Also",
+      "headings": "Authentication • Logs API • LogCenter queries • b2c logs get • Usage • Flags • Examples • Output • Path Normalization • b2c logs list • Usage • Flags • Examples • Output • b2c logs tail • Usage • Flags • Examples • Notes • b2c logs search • Usage • Arguments • Flags • Examples • Paging • Output • b2c logs entry • b2c logs stack-trace • Log File Types • Custom Logs (Script-Generated) • Custom Logger Files • System Logs • Downloading Full Log Files • See Also",
       "preview": "Commands for retrieving and monitoring log files on B2C Commerce instances."
     },
     {

@@ -41,6 +41,9 @@ export class LogsExplorer implements vscode.Disposable {
   private pathNormalizer: ((message: string) => string) | undefined;
   private normalizerLoaded = false;
   private requestSeq = 0;
+  /** Reads the next page of the current results, while there is one. */
+  private nextPage: (() => Promise<void>) | undefined;
+  private loadingMore = false;
 
   constructor(
     private readonly configProvider: B2CExtensionConfig,
@@ -115,6 +118,9 @@ export class LogsExplorer implements vscode.Disposable {
       case 'stackTrace':
         await this.stackTrace(message.stackTraceId, message.form);
         break;
+      case 'loadMore':
+        await this.loadMore();
+        break;
       case 'openEntry': {
         const time = message.row.timestamp.replace(/[^0-9]/g, '').slice(0, 17);
         const uri = vscode.Uri.from({scheme: ENTRY_SCHEME, path: `${time}-${message.row.level || 'log'}.log`});
@@ -158,15 +164,26 @@ export class LogsExplorer implements vscode.Disposable {
   }
 
   private async search(form: ExplorerSearchForm): Promise<void> {
-    await this.run(form, undefined, (ctx, window, maxEntries) =>
-      searchLogEntriesRange(ctx, buildExplorerQuery(form), {from: window.from, to: window.to, maxEntries}),
+    const query = buildExplorerQuery(form);
+    await this.run(form, undefined, (ctx, range, maxEntries) =>
+      searchLogEntriesRange(ctx, query, {...range, maxEntries}),
     );
   }
 
   private async stackTrace(stackTraceId: string, form: ExplorerSearchForm): Promise<void> {
-    await this.run(form, stackTraceId, (ctx, window, maxEntries) =>
-      getStackTraceLogEntriesRange(ctx, stackTraceId, {from: window.from, to: window.to, maxEntries}),
+    await this.run(form, stackTraceId, (ctx, range, maxEntries) =>
+      getStackTraceLogEntriesRange(ctx, stackTraceId, {...range, maxEntries}),
     );
+  }
+
+  private async loadMore(): Promise<void> {
+    if (!this.nextPage || this.loadingMore) return;
+    this.loadingMore = true;
+    try {
+      await this.nextPage();
+    } finally {
+      this.loadingMore = false;
+    }
   }
 
   private async run(
@@ -174,7 +191,7 @@ export class LogsExplorer implements vscode.Disposable {
     stackTraceId: string | undefined,
     fetch: (
       ctx: LogsApiContext,
-      window: {from: Date; to: Date},
+      range: {cursor: string} | {from: Date; to: Date},
       maxEntries: number,
     ) => Promise<SearchLogEntriesRangeResult>,
   ): Promise<void> {
@@ -184,25 +201,51 @@ export class LogsExplorer implements vscode.Disposable {
       return;
     }
     const seq = ++this.requestSeq;
+    this.nextPage = undefined;
     this.post({type: 'loading'});
+    const pageSize = explorerCount(form);
+    let range: {from: Date; to: Date};
+    // Cumulative over the pages loaded, so the status line reads like one result.
+    let total = 0;
+    let cappedWindows = 0;
+    let approximate = false;
+
+    const toResults = (result: SearchLogEntriesRangeResult, normalizer?: (message: string) => string) => {
+      total += result.total;
+      cappedWindows += result.cappedWindows.length;
+      approximate ||= result.totalIsApproximate;
+      this.nextPage = result.nextCursor ? () => more(result.nextCursor!) : undefined;
+      return {
+        rows: result.entries.map((entry) => toExplorerRow(entry, normalizer)),
+        from: range.from.toISOString(),
+        to: range.to.toISOString(),
+        total,
+        totalIsApproximate: approximate,
+        truncated: result.truncated,
+        hasMore: Boolean(result.nextCursor),
+        cappedWindows,
+        stackTraceId,
+      };
+    };
+
+    const more = async (cursor: string) => {
+      this.post({type: 'loadingMore'});
+      try {
+        const [result, normalizer] = await Promise.all([fetch(ctx, {cursor}, pageSize), this.normalizer()]);
+        if (seq !== this.requestSeq) return;
+        this.post({type: 'more', results: toResults(result, normalizer)});
+      } catch (error) {
+        if (seq !== this.requestSeq) return;
+        this.post({type: 'moreError', message: error instanceof Error ? error.message : String(error)});
+      }
+    };
+
     try {
-      const window = resolveLogsWindow(explorerWindow(form));
-      const [result, normalizer] = await Promise.all([fetch(ctx, window, explorerCount(form)), this.normalizer()]);
+      range = resolveLogsWindow(explorerWindow(form));
+      const [result, normalizer] = await Promise.all([fetch(ctx, range, pageSize), this.normalizer()]);
       // A newer search replaced this one.
       if (seq !== this.requestSeq) return;
-      this.post({
-        type: 'results',
-        results: {
-          rows: result.entries.map((entry) => toExplorerRow(entry, normalizer)),
-          from: window.from.toISOString(),
-          to: window.to.toISOString(),
-          total: result.total,
-          totalIsApproximate: result.totalIsApproximate,
-          truncated: result.truncated,
-          cappedWindows: result.cappedWindows.length,
-          stackTraceId,
-        },
-      });
+      this.post({type: 'results', results: toResults(result, normalizer)});
     } catch (error) {
       if (seq !== this.requestSeq) return;
       this.post({type: 'error', message: error instanceof Error ? error.message : String(error)});

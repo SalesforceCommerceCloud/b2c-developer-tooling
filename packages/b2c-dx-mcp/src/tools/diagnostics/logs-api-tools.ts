@@ -14,6 +14,7 @@ import {
   type LogEntry,
   type LogsApiContext,
   type LogsApiQuery,
+  type ResolvedLogsWindow,
   type SearchLogEntriesRangeOptions,
   type SearchLogEntriesRangeResult,
 } from '@salesforce/b2c-tooling-sdk/operations/logs';
@@ -94,10 +95,25 @@ const maxMessageLengthSchema = z
     `Truncate each message to this many characters; truncatedChars reports the remainder. Default: ${DEFAULT_MAX_MESSAGE_LENGTH}; 0 disables.`,
   );
 
+const cursorSchema = z
+  .string()
+  .optional()
+  .describe('nextCursor from the previous result, to get the next older page. Repeat the same query; omit from/to.');
+
 interface WindowInput {
+  cursor?: string;
   from?: string;
   to?: string;
   window?: string;
+}
+
+/** Resolves the window, or none when a cursor carries it. */
+function rangeWindow(args: WindowInput): ResolvedLogsWindow | undefined {
+  if (!args.cursor) return resolveLogsWindow({from: args.from, to: args.to, window: args.window});
+  if (args.from || args.to || args.window) {
+    throw new Error('Pass either cursor or from/to/window: the cursor already carries the range.');
+  }
+  return undefined;
 }
 
 interface RangeOutput {
@@ -106,6 +122,7 @@ interface RangeOutput {
   entries: ApiLogEntry[];
   from: string;
   hint?: string;
+  nextCursor?: string;
   to: string;
   total: number;
   totalIsApproximate: boolean;
@@ -114,23 +131,27 @@ interface RangeOutput {
 
 function toRangeOutput(
   result: SearchLogEntriesRangeResult,
-  window: {clampedFrom: boolean; from: Date; to: Date},
+  window: ResolvedLogsWindow | undefined,
   maxMessageLength: number,
 ): RangeOutput {
   const output: RangeOutput = {
     count: result.entries.length,
     entries: result.entries.map((entry) => toApiEntry(entry, maxMessageLength)),
-    from: window.from.toISOString(),
-    to: window.to.toISOString(),
+    from: (window?.from ?? result.from).toISOString(),
+    to: (window?.to ?? result.to).toISOString(),
     total: result.total,
     totalIsApproximate: result.totalIsApproximate,
     truncated: result.truncated,
   };
   const hints: string[] = [];
-  if (window.clampedFrom) hints.push('from was moved forward to the 15-day retention limit.');
+  if (window?.clampedFrom) hints.push('from was moved forward to the 15-day retention limit.');
   if (result.cappedWindows.length > 0) {
     output.cappedWindows = result.cappedWindows.map((w) => ({from: w.from.toISOString(), to: w.to.toISOString()}));
-    hints.push('Some 24-hour windows matched more than 10,000 entries; narrow the range or query to see the rest.');
+    hints.push('Some periods matched more than 10,000 entries in one second and were skipped; narrow the query.');
+  }
+  if (result.nextCursor) {
+    output.nextCursor = result.nextCursor;
+    hints.push('More entries match: repeat the call with cursor: nextCursor for the next older page.');
   }
   if (hints.length > 0) output.hint = hints.join(' ');
   return output;
@@ -174,15 +195,17 @@ function createLogsSearchTool(
           .describe('Severities to include: TRACE, DEBUG, INFO, WARN, ERROR, FATAL. Case-insensitive.'),
         ...logsApiFilterSchema,
         ...windowSchema,
+        cursor: cursorSchema,
         count: countSchema,
         maxMessageLength: maxMessageLengthSchema,
       },
       async execute(args, {services}) {
         const ctx = services.getLogsApiContext();
-        const window = resolveLogsWindow({from: args.from, to: args.to, window: args.window});
+        const window = rangeWindow(args);
         const result = await searchFn(ctx, buildApiQuery(args, {keywords: args.keywords, levels: args.level}), {
-          from: window.from,
-          to: window.to,
+          from: window?.from,
+          to: window?.to,
+          cursor: args.cursor,
           maxEntries: args.count ?? DEFAULT_COUNT,
         });
         return toRangeOutput(result, window, args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH);
@@ -264,15 +287,17 @@ function createLogsStackTraceTool(
       inputSchema: {
         stackTraceId: z.string().min(1).describe('stackTraceId from a Logs API entry.'),
         ...windowSchema,
+        cursor: cursorSchema,
         count: countSchema,
         maxMessageLength: maxMessageLengthSchema,
       },
       async execute(args, {services}) {
         const ctx = services.getLogsApiContext();
-        const window = resolveLogsWindow({from: args.from, to: args.to, window: args.window});
+        const window = rangeWindow(args);
         const result = await stackFn(ctx, args.stackTraceId, {
-          from: window.from,
-          to: window.to,
+          from: window?.from,
+          to: window?.to,
+          cursor: args.cursor,
           maxEntries: args.count ?? DEFAULT_COUNT,
         });
         return toRangeOutput(result, window, args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH);
@@ -284,7 +309,7 @@ function createLogsStackTraceTool(
   );
 }
 
-/** Logs API-only tools; registered only when the Logs API is enabled. */
+/** Logs API-only tools. */
 export function createLogsApiTools(
   loadServices: () => Promise<Services> | Services,
   serverContext?: ServerContext,

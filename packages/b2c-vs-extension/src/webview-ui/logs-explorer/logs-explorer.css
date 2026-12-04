@@ -814,3 +814,20 @@ g:hover > .lx-bar-hit {
   font-weight: 600;
   color: var(--vscode-foreground);
 }
+
+/* Next page, after the last row. */
+.lx-list__footer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+.lx-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 44px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}

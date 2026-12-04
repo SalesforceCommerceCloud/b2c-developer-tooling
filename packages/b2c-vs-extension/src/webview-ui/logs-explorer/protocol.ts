@@ -66,6 +66,8 @@ export interface ExplorerRow {
 /** Results posted back to the webview. */
 export interface ExplorerResults {
   cappedWindows: number;
+  /** More entries match; send `loadMore` for the next, older page. */
+  hasMore: boolean;
   from: string;
   rows: ExplorerRow[];
   /** Set for a stack trace lookup instead of a search. */
@@ -90,10 +92,15 @@ export type ToHostMessage =
   | {form: ExplorerSearchForm; type: 'search'}
   | {row: ExplorerRow; type: 'openEntry'}
   | {text: string; type: 'copy'}
+  | {type: 'loadMore'}
   | {type: 'ready'};
 
 export type FromHostMessage =
   | {instance?: string; lcql: LcqlSuggestion[]; type: 'context'}
   | {message: string; type: 'error'}
+  | {message: string; type: 'moreError'}
   | {results: ExplorerResults; type: 'results'}
-  | {type: 'loading'};
+  /** The next page of the current results: `rows` to append; totals are cumulative. */
+  | {results: ExplorerResults; type: 'more'}
+  | {type: 'loading'}
+  | {type: 'loadingMore'};

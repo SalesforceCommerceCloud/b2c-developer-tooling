@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
+import {createHash} from 'node:crypto';
 import {toOrganizationId} from '../../../clients/custom-apis.js';
 import {createLogsClient} from '../../../clients/logs.js';
 import type {
@@ -416,10 +417,15 @@ export function resolveLogsWindow(
  * Options for {@link searchLogEntriesRange}.
  */
 export interface SearchLogEntriesRangeOptions {
-  /** Range start (any width; split into 24-hour windows). */
-  from: Date | number;
-  /** Range end. */
-  to: Date | number;
+  /** Range start (any width; split into 24-hour windows). Not needed with `cursor`. */
+  from?: Date | number;
+  /** Range end. Not needed with `cursor`. */
+  to?: Date | number;
+  /**
+   * `nextCursor` from a previous result: continue where it stopped, with the
+   * same range. Pass the same query; a different one is rejected.
+   */
+  cursor?: string;
   /** Stop after this many entries. Default 100. */
   maxEntries?: number;
   /** Page size. Default: min(maxEntries, 500). */
@@ -435,72 +441,223 @@ export interface SearchLogEntriesRangeOptions {
 export interface SearchLogEntriesRangeResult {
   /** Entries, newest first. */
   entries: LogsApiEntry[];
-  /** Sum of the per-window totals the API reported for the windows read. */
+  /** The range searched (from the cursor when one was passed). */
+  from: Date;
+  to: Date;
+  /**
+   * Sum of the per-window totals the API reported for the windows this call
+   * started. Windows a cursor resumes are not counted again, so the totals of
+   * successive pages add up.
+   */
   total: number;
   /** A window total was approximate or capped, so `total` is a lower bound. */
   totalIsApproximate: boolean;
   /** Stopped at `maxEntries` or the per-window result cap before reading everything. */
   truncated: boolean;
-  /** Windows that hit the 10,000-entry cap; narrow the range or query to see the rest. */
+  /**
+   * Windows that could not be read past the 10,000-entry cap (more than 10,000
+   * matches in one second). Rare; narrow the query to see them.
+   */
   cappedWindows: Array<{from: Date; to: Date}>;
+  /** Pass as `cursor` to get the next, older page. Absent when the range is exhausted. */
+  nextCursor?: string;
+}
+
+interface RangeCursor {
+  /** Range start and end, ms. */
+  f: number;
+  t: number;
+  /** End of the 24-hour window being read, ms (for totals). */
+  w: number;
+  /** End of the request window, ms: `w`, or earlier after the 10,000-entry cap. */
+  e: number;
+  /** Offset within the request window. */
+  o: number;
+  /** Query fingerprint. */
+  q: string;
+  /** Oldest second read before this request window, and entries of it still to skip. */
+  bs?: number;
+  bk?: number;
+  /** Oldest second read so far, and entries of it read. */
+  rs?: number;
+  rc?: number;
+}
+
+/** Short fingerprint of a query, so a cursor is not reused with another one. */
+function fingerprint(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 10);
+}
+
+function encodeCursor(cursor: RangeCursor): string {
+  return Buffer.from(JSON.stringify(cursor)).toString('base64url');
+}
+
+function decodeCursor(value: string, query: string): RangeCursor {
+  let cursor: RangeCursor | undefined;
+  try {
+    cursor = JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as RangeCursor;
+  } catch {
+    cursor = undefined;
+  }
+  const isCount = (n: unknown) => n === undefined || (Number.isSafeInteger(n) && (n as number) >= 0);
+  const valid =
+    cursor !== null &&
+    typeof cursor === 'object' &&
+    [cursor.f, cursor.t, cursor.w, cursor.e, cursor.o].every((n) => Number.isSafeInteger(n) && n >= 0) &&
+    [cursor.bs, cursor.bk, cursor.rs, cursor.rc].every(isCount) &&
+    cursor.f < cursor.e &&
+    cursor.e <= cursor.w &&
+    cursor.w <= cursor.t;
+  if (!valid) throw new TypeError('Invalid cursor. Use the nextCursor value from the previous result.');
+  if (cursor!.q !== query) {
+    throw new TypeError(
+      'This cursor belongs to a different query. Repeat the same query with the cursor, or start over without it.',
+    );
+  }
+  return cursor!;
 }
 
 type PageFetcher = (window: {from: number; offset: number; limit: number; to: number}) => Promise<LogsApiEntryResult>;
 
+/** A second and a count of entries in it. */
+interface SecondCount {
+  count: number;
+  second: number;
+}
+
+/**
+ * Reads a range newest first: 24-hour windows from the end backwards, offset
+ * paging inside each.
+ *
+ * Request bounds are whole seconds, so a request can return entries of a
+ * second already read. Each request window therefore drops entries newer than
+ * the oldest second read before it, and skips as many entries of that second
+ * as were already read. That also lets a window that reaches the API's
+ * 10,000-entry cap continue: the request window is narrowed to end after the
+ * oldest second read, and paging restarts there.
+ */
 async function walkRange(
   options: SearchLogEntriesRangeOptions,
+  queryKey: string,
   fetchPage: PageFetcher,
 ): Promise<SearchLogEntriesRangeResult> {
   const maxEntries = Math.max(1, options.maxEntries ?? 100);
   const pageSize = Math.min(LOGS_API_MAX_LIMIT, options.pageSize ?? maxEntries);
-  const startMs = toMs(options.from);
+  let startMs: number;
+  let endMs: number;
+  let pos: {end: number; offset: number; window: number};
+  /** Oldest second read before the current request window, and how many of its entries are left to skip. */
+  let boundary: SecondCount | undefined;
+  /** Oldest second read so far, and how many of its entries were read. */
+  let oldest: SecondCount | undefined;
+  if (options.cursor) {
+    const cursor = decodeCursor(options.cursor, queryKey);
+    startMs = cursor.f;
+    endMs = cursor.t;
+    pos = {window: cursor.w, end: cursor.e, offset: cursor.o};
+    if (cursor.bs !== undefined) boundary = {second: cursor.bs, count: cursor.bk ?? 0};
+    if (cursor.rs !== undefined) oldest = {second: cursor.rs, count: cursor.rc ?? 0};
+  } else {
+    if (options.from === undefined || options.to === undefined) {
+      throw new TypeError('Pass from and to, or a cursor.');
+    }
+    startMs = toMs(options.from);
+    endMs = toMs(options.to);
+    pos = {window: endMs, end: endMs, offset: 0};
+  }
+
   const entries: LogsApiEntry[] = [];
   const cappedWindows: Array<{from: Date; to: Date}> = [];
   let total = 0;
   let approximate = false;
-  let truncated = false;
+  /** Starts a new request window ending at `end`, after what has been read. */
+  const restart = (window: number, end: number) => {
+    pos = {window, end, offset: 0};
+    boundary = oldest ? {...oldest} : undefined;
+  };
 
-  for (let windowEnd = toMs(options.to); windowEnd > startMs && !truncated; windowEnd -= LOGS_API_MAX_WINDOW_MS) {
-    const windowStart = Math.max(startMs, windowEnd - LOGS_API_MAX_WINDOW_MS);
-    const window = {from: new Date(windowStart), to: new Date(windowEnd)};
-    for (let offset = 0; ; ) {
-      const limit = Math.min(pageSize, maxEntries - entries.length, LOGS_API_MAX_RESULT_WINDOW - offset);
-      const page = await fetchPage({from: windowStart, to: windowEnd, offset, limit});
-      if (offset === 0) {
-        total += page.total;
-        approximate ||= page.totalIsApproximate || page.totalIsCapped;
+  while (pos.end > startMs && entries.length < maxEntries) {
+    const windowStart = Math.max(startMs, pos.window - LOGS_API_MAX_WINDOW_MS);
+    const limit = Math.min(pageSize, maxEntries - entries.length, LOGS_API_MAX_RESULT_WINDOW - pos.offset);
+    const page = await fetchPage({from: windowStart, to: pos.end, offset: pos.offset, limit});
+    // Count each 24-hour window once, on its first request.
+    if (pos.offset === 0 && pos.end === pos.window) {
+      total += page.total;
+      approximate ||= page.totalIsApproximate || page.totalIsCapped;
+    }
+    for (const entry of page.data) {
+      const second = Math.floor(entry.timestamp / 1000) * 1000;
+      if (boundary && second > boundary.second) continue;
+      if (boundary && second === boundary.second && boundary.count > 0) {
+        boundary.count--;
+        continue;
       }
-      entries.push(...page.data);
-      offset += page.data.length;
-      options.onPage?.({entries: entries.length, window, windowTotal: page.total});
+      entries.push(entry);
+      oldest = oldest?.second === second ? {second, count: oldest.count + 1} : {second, count: 1};
+    }
+    options.onPage?.({
+      entries: entries.length,
+      window: {from: new Date(windowStart), to: new Date(pos.end)},
+      windowTotal: page.total,
+    });
 
-      const windowDone = page.data.length < limit || offset >= page.total;
-      if (entries.length >= maxEntries) {
-        truncated = !windowDone || windowStart > startMs;
-        break;
-      }
-      if (windowDone) break;
-      if (offset >= LOGS_API_MAX_RESULT_WINDOW) {
-        cappedWindows.push(window);
-        break;
-      }
+    const offset = pos.offset + page.data.length;
+    const exhausted =
+      page.data.length < limit || (offset >= page.total && !page.totalIsCapped && !page.totalIsApproximate);
+    if (exhausted) {
+      restart(windowStart, windowStart);
+    } else if (offset < LOGS_API_MAX_RESULT_WINDOW) {
+      pos = {...pos, offset};
+    } else if (oldest && oldest.second + 1000 < pos.end && oldest.second >= windowStart) {
+      // The 10,000-entry cap: continue from the oldest second read.
+      restart(pos.window, oldest.second + 1000);
+    } else {
+      // More than 10,000 entries in one second cannot be read: skip the rest of this window.
+      cappedWindows.push({from: new Date(windowStart), to: new Date(pos.end)});
+      restart(windowStart, windowStart);
     }
   }
 
-  return {entries, total, totalIsApproximate: approximate, truncated, cappedWindows};
+  const more = pos.end > startMs;
+  const cursor: RangeCursor = {f: startMs, t: endMs, w: pos.window, e: pos.end, o: pos.offset, q: queryKey};
+  if (boundary) Object.assign(cursor, {bs: boundary.second, bk: boundary.count});
+  if (oldest) Object.assign(cursor, {rs: oldest.second, rc: oldest.count});
+  return {
+    entries,
+    from: new Date(startMs),
+    to: new Date(endMs),
+    total,
+    totalIsApproximate: approximate,
+    truncated: more || cappedWindows.length > 0,
+    cappedWindows,
+    nextCursor: more ? encodeCursor(cursor) : undefined,
+  };
 }
 
 /**
  * Searches a time range of any width, newest first. The range is split into
  * 24-hour windows read from the most recent backwards, paging within each
  * window until `maxEntries` or the API's 10,000-entry window cap.
+ *
+ * When more entries match, the result has a `nextCursor`. Pass it back as
+ * `cursor`, with the same query, to read the next older page; the range and
+ * position come from the cursor.
+ *
+ * @example
+ * ```typescript
+ * let page = await searchLogEntriesRange(ctx, {severity: ['error']}, {from, to, maxEntries: 200});
+ * while (page.nextCursor) {
+ *   page = await searchLogEntriesRange(ctx, {severity: ['error']}, {cursor: page.nextCursor, maxEntries: 200});
+ * }
+ * ```
  */
 export async function searchLogEntriesRange(
   ctx: LogsApiContext,
   query: LogsApiQuery,
   options: SearchLogEntriesRangeOptions,
 ): Promise<SearchLogEntriesRangeResult> {
-  return walkRange(options, (page) => searchLogEntries(ctx, query, {...page, signal: options.signal}));
+  const queryKey = fingerprint(buildSearchRequest(query, 0, 0));
+  return walkRange(options, queryKey, (page) => searchLogEntries(ctx, query, {...page, signal: options.signal}));
 }
 
 /**
@@ -512,5 +669,7 @@ export async function getStackTraceLogEntriesRange(
   stackTraceId: string,
   options: SearchLogEntriesRangeOptions,
 ): Promise<SearchLogEntriesRangeResult> {
-  return walkRange(options, (page) => getStackTraceLogEntries(ctx, stackTraceId, {...page, signal: options.signal}));
+  return walkRange(options, fingerprint(stackTraceId), (page) =>
+    getStackTraceLogEntries(ctx, stackTraceId, {...page, signal: options.signal}),
+  );
 }

@@ -102,12 +102,16 @@ request ID shown on the entry instead.
 - Retention is 15 days. An older `from` is moved forward and `hint` says so.
 - Time: `from` and `to` take relative (`"2h"`, `"3d"`) or ISO 8601 times;
   `window` alone means the last `<window>`. The default is the last hour.
-- Ranges are searched in 24-hour windows of at most 10,000 entries each.
-  `cappedWindows` lists windows that hit the cap; narrow the query or range to
-  see the rest. `total` is the match count; `totalIsApproximate` means it is a
-  lower bound.
 - `count` defaults to 50 (max 1000), newest first. `truncated: true` means more
-  entries matched; narrow the query rather than raising `count` by default.
+  entries matched. `total` is the match count; `totalIsApproximate` means it is
+  a lower bound.
+- Pages: when more entries match, `logs_search` and `logs_stack_trace` return
+  `nextCursor`. Repeat the same call with `cursor: nextCursor` (and without
+  `from`, `to`, `window`) for the next, older page; the cursor keeps the range.
+  A cursor's `total` counts only what that page started, so page totals add up.
+  Narrowing the query is usually better than reading many pages.
+- `cappedWindows` lists periods with more than 10,000 matches in one second,
+  which cannot be read completely; narrow the query.
 - Messages are cut at `maxMessageLength` (default 2000); `truncatedChars` is
   the remainder. `logs_get_entry` returns the full message.
 
