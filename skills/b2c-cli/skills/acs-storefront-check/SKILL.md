@@ -1,6 +1,6 @@
 ---
 name: acs-storefront-check
-description: One-command storefront check for Agentic Commerce Search on a B2C Commerce site. Run it as /acs-storefront-check. It collects every input up front (storefront URL and login, tenant, short code, site, SLAS client, and the list of search queries to test), writes them to storefront-test.json and dw.json, and runs the storefront test, ACS on and then ACS off, with a single command that waits while the user switches ACS in Business Manager, captures the storefront search page and the Shopper Search API and builds the HTML report (results, sorting, totals, facets, variants, and prices). Use this skill whenever the user runs /acs-storefront-check, or wants to start the storefront ACS on/off check, set up the storefront search test with all inputs at once, or asks "how do I run the storefront check".
+description: One-command storefront check for Agentic Commerce Search on a B2C Commerce site. Run it as /acs-storefront-check. It collects every input up front (storefront URL and login, tenant, short code, site, SLAS client, and the list of search queries to test), writes them to storefront-test.json and dw.json, and runs the storefront test, ACS on and then ACS off, with a single command that waits while the user switches ACS in Business Manager, captures the storefront search page and the Shopper Search API and builds the HTML report (results with totals for every query; sorting, facets, variants, and prices for a few sample queries). Use this skill whenever the user runs /acs-storefront-check, or wants to start the storefront ACS on/off check, set up the storefront search test with all inputs at once, or asks "how do I run the storefront check".
 ---
 
 # ACS Storefront Check
@@ -36,7 +36,7 @@ Ask for what is missing, in one grouped question where the tool allows it:
 4. **SLAS client.** Client ID, and private or public. It needs the `sfcc.shopper-product-search` scope and the site in its channels; see `b2c-cli:b2c-slas` to find or create one. A private client's secret is asked for by the command, hidden. A public client needs the redirect URI registered on it if it is not `http://localhost:3000/callback`.
 5. **Locale and currency**, if they differ from the site defaults.
 6. **Search queries (the test cases).** Always ask the user for the list of searches to run on the storefront, and wait for it, even when a `queries.txt` exists (show it and ask whether to use it as is, change it, or replace it). Ask for the searches that matter to them: top searches, zero-result searches, complaints, new products, seasonal terms. They can paste the list into the chat, give a file, or type it into the command, which asks for the queries when there is no file. Offer to complete the list so it covers the cases in `b2c-cli:b2c-search` step 2 (single words, multi-word and attribute queries, descriptive or intent queries, synonyms, misspellings, brand and product names, a zero-result control), aiming for 15 to 30, with at least two multi-word queries for the status check. Draft queries only when the user asks you to, and get their yes on the final list.
-7. **Sort sample.** Which 3 to 5 of the queries the storefront relevance and price sorts run on; results, totals, filters, variants, and prices still cover every query, and the API sorts run for every query. Suggest queries that cover large result sets with variation groups, another category, sets or bundles, and a multi-word query. Without a sample the sorts run for every query, which takes about four times as long on a slow instance.
+7. **Sample searches.** Which 3 to 5 of the queries the detailed checks run on: the relevance and price sorts (storefront and API) run for these only, and the report compares filters, variants, and prices for these only. Results and totals still cover every query. Suggest queries that cover large result sets with variation groups, another category, sets or bundles, and a multi-word query. Without a sample every check runs for every query, and the storefront sorts take about four times as long on a slow instance.
 8. **Instance.** Confirm that this is a sandbox or development instance where Agentic Commerce Search may be switched off for a while, since that changes what every shopper on the site gets, and that ACS is on now.
 
 Write the non-secret values. `storefront-test.json` uses the command's long option names:
@@ -52,7 +52,7 @@ Write the non-secret values. `storefront-test.json` uses the command's long opti
   "site-id": "<site-id>",
   "slas-client-id": "<slas-client-id>",
   "slas-client-type": "private",
-  "sort-queries": ["<query>", "<query>", "<query>"]
+  "sample-queries": ["<query>", "<query>", "<query>"]
 }
 ```
 
@@ -70,7 +70,7 @@ npm init -y >/dev/null && npm install playwright && npx playwright install chrom
 
 ## Step 4: Run both phases with one command
 
-**Start the run yourself**; the user does not type a command. The inputs were confirmed in step 2, so pass `--yes`. Add `--headed` if they want to watch the browser search. Each query is loaded once as a full page (default order, screenshot, filters); the relevance and price sorts run for the sort sample only, read from the HTML only, several queries at a time (`--concurrency`, default 4), and skipped for queries with no results. In the report, the sorted orders list only the sample queries, for all four columns. With 20 or so queries a phase takes a few minutes.
+**Start the run yourself**; the user does not type a command. The inputs were confirmed in step 2, so pass `--yes`. Add `--headed` if they want to watch the browser search. Each query is loaded once as a full page (default order, screenshot, filters); the relevance and price sorts run for the sample searches only, read from the HTML only, several queries at a time (`--concurrency`, default 4), and skipped for queries with no results. In the report, the sorted orders and the filters, variants, and prices tables list only the sample searches, for all four columns. With 20 or so queries a phase takes a few minutes.
 
 - **Logins already set** in this session's environment (step 2 printed "set" for each one the site needs): run it in the background and write the output to `run.log`:
 

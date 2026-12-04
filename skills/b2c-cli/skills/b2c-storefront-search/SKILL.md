@@ -56,11 +56,11 @@ With the inputs collected, one command runs both phases. Write them once to `sto
   "site-id": "<site-id>",
   "slas-client-id": "<slas-client-id>",
   "slas-client-type": "private",
-  "sort-queries": ["<query>", "<query>", "<query>"]
+  "sample-queries": ["<query>", "<query>", "<query>"]
 }
 ```
 
-`sort-queries` is the sort sample: the storefront relevance and price sorts run for those queries only (3 to 5 that cover variation groups, another category, sets, and a multi-word query are enough to see whether the sorts are applied), while results, totals, filters, variants, and prices cover every query, and the API sorts run for every query. In the report, the sorted orders list only the sample queries, for all four columns. Leave it out to sort every query.
+`sample-queries` are the sample searches for the detailed checks: the relevance and price sorts, on the storefront and the API, run for those queries only, and the report compares filters, variants, and prices for them only (3 to 5 that cover variation groups, another category, sets, and a multi-word query are enough). Results and totals cover every query. Leave it out to run every check on every query. `sort-queries` (`--sort-query`) is the older name and still works.
 
 The status check and the API captures run `b2c search status` and `b2c search capture` from `b2c-cli:b2c-search`, so the command also needs the tenant, short code, site, and SLAS client. It takes them from the file, `SFCC_*` variables, or `dw.json` (in that order), asks for what is missing, writes `dw.json` when the folder has none, and passes them as flags. A private client's `SFCC_SLAS_CLIENT_SECRET` is asked for, hidden, when it is not set; secrets in the file are rejected. Add `locale`, `currency`, or `redirect-uri` (public clients) when needed. `/acs-storefront-check` (`b2c-cli:acs-storefront-check`) collects all of this and gives the user the command.
 
@@ -140,21 +140,21 @@ If an ID comes back empty, show the user the IDs and labels the capture lists (`
 
 ### 4. Phase 1: capture with ACS on
 
-Use the same `queries.txt` and the same limit (default 24) everywhere, and take the captures in one session:
+Use the same `queries.txt` and the same limit (default 24) everywhere, and take the captures in one session. Write the 3 to 5 sample searches to `sample-queries.txt`; the sorts run for those only (use `queries.txt` instead to sort every query):
 
 ```bash
 SF=https://www.example.com
 REL=$(sort_id probe-acs-on.json relevance); ASC=$(sort_id probe-acs-on.json asc); DESC=$(sort_id probe-acs-on.json desc)
 node "$S/capture-storefront.mjs" --base-url $SF --queries-file queries.txt --label "Storefront · ACS on" --output storefront-acs-on.json
-node "$S/capture-storefront.mjs" --base-url $SF --queries-file queries.txt --label "Storefront · ACS on" --sort "$REL"  --output storefront-acs-on-relevance.json
-node "$S/capture-storefront.mjs" --base-url $SF --queries-file queries.txt --label "Storefront · ACS on" --sort "$ASC"  --output storefront-acs-on-price-asc.json
-node "$S/capture-storefront.mjs" --base-url $SF --queries-file queries.txt --label "Storefront · ACS on" --sort "$DESC" --output storefront-acs-on-price-desc.json
+node "$S/capture-storefront.mjs" --base-url $SF --queries-file sample-queries.txt --label "Storefront · ACS on" --sort "$REL"  --output storefront-acs-on-relevance.json
+node "$S/capture-storefront.mjs" --base-url $SF --queries-file sample-queries.txt --label "Storefront · ACS on" --sort "$ASC"  --output storefront-acs-on-price-asc.json
+node "$S/capture-storefront.mjs" --base-url $SF --queries-file sample-queries.txt --label "Storefront · ACS on" --sort "$DESC" --output storefront-acs-on-price-desc.json
 
 b2c search capture --queries-file queries.txt --limit 24 --search-mode semantic --output scapi-semantic-24.json
 b2c search capture --queries-file queries.txt --limit 24 --search-mode lexical  --output scapi-lexical-24.json
-for d in relevance asc desc; do
-  b2c search capture --queries-file queries.txt --limit 24 --search-mode semantic --sort "$(sort_id scapi-semantic-24.json $d)" --output scapi-semantic-24-$d.json
-  b2c search capture --queries-file queries.txt --limit 24 --search-mode lexical  --sort "$(sort_id scapi-lexical-24.json $d)"  --output scapi-lexical-24-$d.json
+for d in relevance price-asc price-desc; do
+  b2c search capture --queries-file sample-queries.txt --limit 24 --search-mode semantic --sort "$(sort_id scapi-semantic-24.json ${d#price-})" --output scapi-semantic-24-$d.json
+  b2c search capture --queries-file sample-queries.txt --limit 24 --search-mode lexical  --sort "$(sort_id scapi-lexical-24.json ${d#price-})"  --output scapi-lexical-24-$d.json
 done
 ```
 
@@ -177,9 +177,9 @@ node "$S/capture-storefront.mjs" --base-url $SF --queries-file probe.txt --outpu
 jq -c '.results[0] | {total, sortingOptions, sortingOptionLabels}' probe-acs-off.json
 REL=$(sort_id probe-acs-off.json relevance); ASC=$(sort_id probe-acs-off.json asc); DESC=$(sort_id probe-acs-off.json desc)
 node "$S/capture-storefront.mjs" --base-url $SF --queries-file queries.txt --label "Storefront · ACS off" --output storefront-acs-off.json
-node "$S/capture-storefront.mjs" --base-url $SF --queries-file queries.txt --label "Storefront · ACS off" --sort "$REL"  --output storefront-acs-off-relevance.json
-node "$S/capture-storefront.mjs" --base-url $SF --queries-file queries.txt --label "Storefront · ACS off" --sort "$ASC"  --output storefront-acs-off-price-asc.json
-node "$S/capture-storefront.mjs" --base-url $SF --queries-file queries.txt --label "Storefront · ACS off" --sort "$DESC" --output storefront-acs-off-price-desc.json
+node "$S/capture-storefront.mjs" --base-url $SF --queries-file sample-queries.txt --label "Storefront · ACS off" --sort "$REL"  --output storefront-acs-off-relevance.json
+node "$S/capture-storefront.mjs" --base-url $SF --queries-file sample-queries.txt --label "Storefront · ACS off" --sort "$ASC"  --output storefront-acs-off-price-asc.json
+node "$S/capture-storefront.mjs" --base-url $SF --queries-file sample-queries.txt --label "Storefront · ACS off" --sort "$DESC" --output storefront-acs-off-price-desc.json
 ```
 
 Optionally capture `scapi-lexical-24-acs-off.json` the same way and `b2c search diff scapi-lexical-24.json scapi-lexical-24-acs-off.json`: native search should not change when ACS is switched off, so any difference points at catalog, price, or inventory changes between the phases.
@@ -201,14 +201,13 @@ A capture that does not exist yet is shown as "Not captured yet", so the same co
 
 ## Reading the report
 
-The page has six tables, each with one column per source (Storefront · ACS on, Storefront · ACS off, API · ACS, API · Native) and a **Comparison** column of short pointers:
+The page has five tables, each with one column per source (Storefront · ACS on, Storefront · ACS off, API · ACS, API · Native) and a **Comparison** column of short pointers:
 
-1. **Search results**: one row per query, with buttons for the default order, relevance, and the two price sorts. Each column shows the result count and the first 5 products (the rest of the top 10 behind "Show more"). Green marks a product that is also in the top 10 of the column it is compared with: ACS on with ACS off, API · ACS with the storefront with ACS on, and API · Native with the storefront with ACS off. Yellow marks the same name under another product ID. The comparison says how many of the top 10 are the same for each pair, and flags zero results, search redirects, large count gaps, and lists not in price order.
+1. **Search results**: one row per query, with buttons for the default order, relevance, and the two price sorts. Each column shows the total products found (on the storefront, the "of 137" number on the page) and the first 5 products (the rest of the top 10 behind "Show more"). Green marks a product that is also in the top 10 of the column it is compared with: ACS on with ACS off, API · ACS with the storefront with ACS on, and API · Native with the storefront with ACS off. Yellow marks the same name under another product ID. The comparison says how many of the top 10 are the same for each pair, and flags zero results, search redirects, large count gaps, and lists not in price order.
 2. **Sorting and sort options**: one row per order with the sort ID each source used, whether the price order is correct (and the queries where it is not), zero results, and the average number of the same products per pair; then the sort options each source offers.
-3. **Total products found**: the count each source reports per query (the storefront's is the "of 137" number on the page), how far apart each pair is, and an **All searches** row with the median and how often each side finds more.
-4. **Filters (facets)**: the filters each source offers per query with the number of values, the filters only one side of a pair has, and value count gaps. Filters match by attribute ID or label, so `manufacturerSKU` labelled Product Type matches a storefront filter called Product Type.
-5. **Products and variants**: the product ID and hit type the API returns (`variation_group`, `bundle`, the represented variant) next to the tile ID, badges, swatches, and stock state the page shows. Storefront ACS on is compared with API · ACS and ACS off with API · Native: how many API products are on the page, how many variation groups show as their master tile, products where the API represents a variant the tile does not show (such as a case pack), and products matched by name only.
-6. **Prices**: the API price next to the tile price for the same product, with the same pairs. It lists the products whose prices differ, and the tiles that show a price range or a list price where the API returns one price.
+3. **Filters (facets)**, for the sample searches: the filters each source offers per query with the number of values, the filters only one side of a pair has, and value count gaps. Filters match by attribute ID or label, so `manufacturerSKU` labelled Product Type matches a storefront filter called Product Type.
+4. **Products and variants**, for the sample searches: the product ID and hit type the API returns (`variation_group`, `bundle`, the represented variant) next to the tile ID, badges, swatches, and stock state the page shows. Storefront ACS on is compared with API · ACS and ACS off with API · Native: how many API products are on the page, how many variation groups show as their master tile, products where the API represents a variant the tile does not show (such as a case pack), and products matched by name only.
+5. **Prices**, for the sample searches: the API price next to the tile price for the same product, with the same pairs. It lists the products whose prices differ, and the tiles that show a price range or a list price where the API returns one price.
 
 How to read the pairs:
 

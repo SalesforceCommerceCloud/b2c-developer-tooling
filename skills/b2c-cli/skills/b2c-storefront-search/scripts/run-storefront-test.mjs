@@ -39,6 +39,7 @@ const OPTIONS = {
   'base-url': {type: 'string'},
   'queries-file': {type: 'string'},
   query: {type: 'string', multiple: true},
+  'sample-query': {type: 'string', multiple: true},
   'sort-query': {type: 'string', multiple: true},
   'search-path': {type: 'string'},
   'query-param': {type: 'string'},
@@ -107,10 +108,11 @@ Search queries (the test cases), one of:
   --limit <n>              Products per search, storefront and API (default 24)
   --concurrency <n>        Storefront queries searched at the same time (default 4)
   --probe-query <text>     Query used to probe the page (default: the first query)
-  --sort-query <text>      Run the storefront relevance and price sorts only for these queries
-                           (repeatable; in --config: "sort-queries": ["...", "..."]); results,
-                           totals, filters, variants, and prices still cover every query, and
-                           the API sorts still run for every query (default: all queries)
+  --sample-query <text>    The sample searches: the sorts (storefront and API) run only for
+                           these queries, and the report compares filters, variants, and prices
+                           for them only (repeatable; in --config: "sample-queries": ["..."]);
+                           results and totals still cover every query (default: all queries).
+                           --sort-query and "sort-queries" are older names for the same thing
   --status-query <text>    Multi-word query for b2c search status (repeatable; default: the
                            first two multi-word queries)
   --report <file>          Report file (default storefront-acs-report.html)
@@ -135,11 +137,11 @@ const fromFile = cli.config ? JSON.parse(readFileSync(cli.config, 'utf8')) : {};
 for (const k of Object.keys(fromFile)) {
   if (/secret|password/i.test(k))
     fail(`${cli.config}: remove "${k}"; secrets go in the environment or are asked for`, 2);
-  if (k === 'queries' || k === 'sort-queries') {
+  if (k === 'queries' || k === 'sample-queries' || k === 'sort-queries') {
     if (!Array.isArray(fromFile[k])) fail(`${cli.config}: "${k}" is a list of strings`, 2);
     continue;
   }
-  if (!OPTIONS[k] || k === 'config' || k === 'query' || k === 'sort-query')
+  if (!OPTIONS[k] || k === 'config' || k === 'query' || k === 'sample-query' || k === 'sort-query')
     fail(`${cli.config}: unknown option "${k}"`, 2);
 }
 const inlineQueries = cli.query ?? fromFile.queries;
@@ -255,13 +257,14 @@ const phase = opt.phase;
 const both = phase === 'both';
 const limit = String(Number.parseInt(opt.limit, 10) || 24);
 const probeQuery = opt['probe-query'] ?? queries[0];
-// The sort sample: the storefront relevance and price sorts run for these queries only.
+// The sample searches: the sorts run for these queries only, and the report compares filters,
+// variants, and prices for them only.
 const sortQueries = (() => {
-  const given = cli['sort-query'] ?? fromFile['sort-queries'];
+  const given = cli['sample-query'] ?? cli['sort-query'] ?? fromFile['sample-queries'] ?? fromFile['sort-queries'];
   if (!given) return undefined;
   const list = cleanQueries(given);
   const unknown = list.filter((q) => !queries.some((x) => x.toLowerCase() === q.toLowerCase()));
-  if (unknown.length) fail(`Sort sample queries not in the query list: ${unknown.join(', ')}`, 2);
+  if (unknown.length) fail(`Sample queries not in the query list: ${unknown.join(', ')}`, 2);
   return list;
 })();
 const sortQueriesFile = 'storefront-sort-queries.txt';
@@ -450,13 +453,18 @@ const rows = [
   ['Products per search', limit],
   ['Probe query', probeQuery],
   [
-    'Storefront sorts',
+    'Sample searches',
     sortQueries
-      ? `relevance and price, ${sortQueries.length} sample queries: ${sortQueries.join(' | ')}`
-      : 'relevance and price, all queries',
+      ? `${sortQueries.length} (sorts, filters, variants, prices): ${sortQueries.join(' | ')}`
+      : 'all queries (sorts, filters, variants, prices)',
   ],
   ['Status queries', statusQueries.join(' | ') || '(none: status check skipped)'],
-  ['API captures', phase !== 'off' && !opt['skip-api'] ? 'ACS and native, 4 orders each (with ACS on)' : 'none'],
+  [
+    'API captures',
+    phase !== 'off' && !opt['skip-api']
+      ? `ACS and native, default order for all queries and 3 sorts for ${sortQueries ? 'the sample' : 'all queries'} (with ACS on)`
+      : 'none',
+  ],
   ['b2c CLI', b2c.join(' ')],
   ['Report', opt.report],
 ];
@@ -571,7 +579,8 @@ async function runPhase(phase) {
       'No product tiles were read. Open the screenshot: if it shows products, the tile markup differs from SFRA;\n' +
         'see the selector options of capture-storefront.mjs (--help). --force continues anyway.',
     );
-  if (!probe.refinements?.length) console.log('WARN: no filters read; table 4 stays empty for the storefront.');
+  if (!probe.refinements?.length)
+    console.log('WARN: no filters read; the filters table stays empty for the storefront.');
   if (phase === 'off') {
     const deadline = Date.now() + waitMs;
     let stale = staleSorts(probe);
@@ -636,17 +645,7 @@ async function runPhase(phase) {
     : Promise.all(
         ['semantic', 'lexical'].map(async (mode) => {
           const baseFile = `scapi-${mode}-${limit}.json`;
-          const args = [
-            'search',
-            'capture',
-            '--queries-file',
-            opt['queries-file'],
-            '--limit',
-            limit,
-            '--search-mode',
-            mode,
-            ...siteFlags,
-          ];
+          const args = ['search', 'capture', '--limit', limit, '--search-mode', mode, ...siteFlags];
           const one = async (extra, file) => {
             const r = await b2cAsync([...args, ...extra, '--output', file]);
             apiLog.push(
@@ -654,7 +653,10 @@ async function runPhase(phase) {
             );
             written.push(file);
           };
-          await one(['--label', mode === 'semantic' ? 'API · ACS' : 'API · Native'], baseFile);
+          await one(
+            ['--queries-file', opt['queries-file'], '--label', mode === 'semantic' ? 'API · ACS' : 'API · Native'],
+            baseFile,
+          );
           await Promise.all(
             SORTS.map((s) => {
               const id = sortId(baseFile, s.d);
@@ -662,7 +664,9 @@ async function runPhase(phase) {
                 apiLog.push(`  WARN: ${mode} search offers no ${s.name} sort; skipped.`);
                 return undefined;
               }
-              return one(['--sort', id], `scapi-${mode}-${limit}-${s.name}.json`);
+              // Sorts run on the sample searches only, like the storefront sorts.
+              const file = sortQueries ? sortQueriesFile : opt['queries-file'];
+              return one(['--queries-file', file, '--sort', id], `scapi-${mode}-${limit}-${s.name}.json`);
             }),
           );
         }),

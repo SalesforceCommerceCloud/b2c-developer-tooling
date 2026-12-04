@@ -174,6 +174,14 @@ for (const ch of checks) {
   });
 }
 const base = checks.find((c) => c.suffix === '') ?? checks[0];
+// A sort captured with a sample queries file (not --sort-queries-file) is a sample too.
+for (const ch of checks) if (ch !== base && ch.rows.length < base.rows.length) ch.sampled = true;
+// Filters, variants, and prices are compared for the sample searches only: the queries the
+// sorts ran on (--sort-queries-file), or every search when the sorts ran on all of them.
+const sampleQueries = new Set(
+  checks.filter((ch) => ch.sampled).flatMap((ch) => ch.rows.map((r) => r.query.toLowerCase())),
+);
+const sampleRows = sampleQueries.size ? base.rows.filter((r) => sampleQueries.has(r.query.toLowerCase())) : base.rows;
 
 // --- Text helpers ---------------------------------------------------------------
 
@@ -371,11 +379,10 @@ function optionsRow() {
   return `<tr><th scope="row" class="query">Sort options offered</th>${COLS.map((c) => `<td class="src">${cellOf(c.key)}</td>`).join('')}<td class="cmp">${points(out)}</td></tr>`;
 }
 
-// --- Table 3: total products found --------------------------------------------------
+// --- Shared by tables 3 to 5 ------------------------------------------------------
 
 const label = Object.fromEntries(COLS.map((c) => [c.key, c.short]));
 const fmt = (n) => Number(n).toLocaleString('en-US');
-const totalOf = (r) => (ok(r) && !(r.redirected && !r.hits?.length) ? (r.total ?? r.hits?.length ?? 0) : undefined);
 const COUNT_PAIRS = [
   {a: 'on', b: 'off', text: 'Storefront ACS on vs off'},
   {a: 'sem', b: 'lex', text: 'API · ACS vs API · Native'},
@@ -393,76 +400,7 @@ function unavailable(ch, row, key) {
   return undefined;
 }
 
-function totalCell(row, key) {
-  const not = unavailable(base, row, key);
-  if (not) return not;
-  const t = totalOf(row.res[key]);
-  return t === 0 ? '<span class="zero">0</span>' : `<span class="total">${fmt(t)}</span>`;
-}
-
-function totalCompare(row) {
-  const out = [];
-  for (const p of COUNT_PAIRS) {
-    if (pending(base, p.a) || pending(base, p.b)) {
-      if (p.a === 'on' && p.b === 'off') out.push(point('muted', 'ACS off is not captured yet.'));
-      continue;
-    }
-    const a = totalOf(row.res[p.a]);
-    const b = totalOf(row.res[p.b]);
-    if (a === undefined || b === undefined) continue;
-    if (a === b) {
-      out.push(point('ok', `${esc(p.text)}: the same count (${fmt(a)}).`));
-      continue;
-    }
-    const [hi, lo] = a > b ? [a, b] : [b, a];
-    const more = a > b ? label[p.a] : label[p.b];
-    const big = lo === 0 || hi >= 1.5 * lo;
-    out.push(
-      point(
-        lo === 0 ? 'warn' : big ? 'info' : 'ok',
-        `${esc(p.text)}: ${esc(more)} finds ${lo === 0 ? `<b>${fmt(hi)}</b>, the other none` : `<b>${fmt(hi - lo)} more</b> (${fmt(a)} vs ${fmt(b)})`}.`,
-      ),
-    );
-  }
-  return points(out);
-}
-
-function totalSummary() {
-  const cellOf = (key) => {
-    if (pending(base, key)) return '<span class="muted">Not captured yet</span>';
-    const ts = base.rows.map((r) => totalOf(r.res[key])).filter((t) => t !== undefined);
-    if (!ts.length) return '<span class="muted">No counts</span>';
-    const sorted = [...ts].sort((x, y) => x - y);
-    const median = sorted[Math.floor(sorted.length / 2)];
-    return `<div>Median <b>${fmt(median)}</b> per search</div><div class="small">Range ${fmt(sorted[0])} – ${fmt(sorted.at(-1))}</div><div>${plural(ts.filter((t) => t === 0).length, 'search')} with 0</div>`;
-  };
-  const out = [];
-  for (const p of COUNT_PAIRS) {
-    if (pending(base, p.a) || pending(base, p.b)) continue;
-    let more = 0;
-    let less = 0;
-    let same = 0;
-    for (const r of base.rows) {
-      const a = totalOf(r.res[p.a]);
-      const b = totalOf(r.res[p.b]);
-      if (a === undefined || b === undefined) continue;
-      if (a > b) more++;
-      else if (a < b) less++;
-      else same++;
-    }
-    if (more + less + same)
-      out.push(
-        point(
-          'info',
-          `${esc(p.text)}: ${esc(label[p.a])} finds more on <b>${more}</b>, ${esc(label[p.b])} on <b>${less}</b>, the same on <b>${same}</b>.`,
-        ),
-      );
-  }
-  if (!out.length) out.push(point('muted', 'Nothing to compare yet.'));
-  return `<tr class="sum"><th scope="row" class="query">All searches</th>${COLS.map((c) => `<td class="src">${cellOf(c.key)}</td>`).join('')}<td class="cmp">${points(out)}</td></tr>`;
-}
-
-// --- Table 4: filters (facets) --------------------------------------------------------
+// --- Table 3: filters (facets) --------------------------------------------------------
 
 // undefined: the capture has no filter data (an older storefront capture); [] : none shown.
 const facetsOf = (r) => (ok(r) ? r.refinements : undefined);
@@ -537,7 +475,7 @@ function facetCompare(row) {
 function facetSummary() {
   const all = (key) => {
     const m = new Map();
-    for (const r of base.rows)
+    for (const r of sampleRows)
       for (const f of facetsOf(r.res[key]) ?? []) {
         const k = facetKey(f);
         const e = m.get(k) ?? {f, n: 0};
@@ -547,7 +485,7 @@ function facetSummary() {
     return m;
   };
   const sets = Object.fromEntries(COLS.map((c) => [c.key, pending(base, c.key) ? undefined : all(c.key)]));
-  const hasData = (key) => base.rows.some((r) => facetsOf(r.res[key]) !== undefined);
+  const hasData = (key) => sampleRows.some((r) => facetsOf(r.res[key]) !== undefined);
   const cellOf = (key) =>
     !sets[key]
       ? '<span class="muted">Not captured yet</span>'
@@ -773,7 +711,7 @@ function hydSummary(mode) {
       if (h.sf === 'off') out.push(point('muted', 'ACS off is not captured yet.'));
       continue;
     }
-    const byRow = base.rows.map((r) => ({query: r.query, m: pairOf(r, h) ?? []}));
+    const byRow = sampleRows.map((r) => ({query: r.query, m: pairOf(r, h) ?? []}));
     const all = byRow.flatMap((x) => x.m);
     const found = all.filter((x) => x.sf);
     if (!all.length) continue;
@@ -800,7 +738,7 @@ function hydSummary(mode) {
   }
   const cellOf = (key) => {
     if (pending(base, key)) return '<span class="muted">Not captured yet</span>';
-    const hs = base.rows.flatMap((r) => r.hits[key] ?? []);
+    const hs = sampleRows.flatMap((r) => r.hits[key] ?? []);
     if (mode === 'variant') {
       if (key === 'on' || key === 'off') {
         const sw = hs.filter((x) => x.swatches).length;
@@ -823,7 +761,7 @@ function hydSummary(mode) {
 }
 
 const rowsOf = (cellFn, cmpFn) =>
-  base.rows
+  sampleRows
     .map(
       (row) =>
         `<tr><th scope="row" class="query">${esc(row.query)}</th>${COLS.map((c) => `<td class="src">${cellFn(row, c.key)}</td>`).join('')}<td class="cmp">${cmpFn(row)}</td></tr>`,
@@ -865,6 +803,10 @@ const head = (first) =>
   `<thead><tr><th>${first}</th>${COLS.map((c) => `<th class="src" style="border-top-color:${c.color}">${dot(c.key)}${esc(c.label)}</th>`).join('')}<th>Comparison</th></tr></thead>`;
 const colgroup =
   '<colgroup><col class="c1">' + COLS.map(() => '<col class="cs">').join('') + '<col class="cc"></colgroup>';
+
+const sampleNote = sampleQueries.size
+  ? ` Only the ${plural(sampleRows.length, 'sample search')} are compared here, the same ones the sorts ran on.`
+  : '';
 
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -912,10 +854,10 @@ footer{color:var(--muted);font-size:12px;margin-top:24px}
 ${appliedNotes.length ? `<p class="notice">Filters the storefront applies without a URL parameter, read from the page's own search links: ${appliedNotes.join('; ')}. The API columns are captured without them, so results and totals can differ for that reason alone.</p>` : ''}
 ${missing.length ? `<p class="notice">Not captured yet: ${missing.map((c) => `${dot(c.key)}<b>${esc(c.label)}</b>`).join(', ')}. Those cells are empty until the capture is added and the report is built again.</p>` : ''}
 
-<p class="meta">Tables: <a href="#results">1. Search results</a> · <a href="#sorting">2. Sorting</a> · <a href="#totals">3. Total products found</a> · <a href="#facets">4. Filters</a> · <a href="#variants">5. Products and variants</a> · <a href="#prices">6. Prices</a></p>
+<p class="meta">Tables: <a href="#results">1. Search results</a> · <a href="#sorting">2. Sorting</a> · <a href="#facets">3. Filters</a> · <a href="#variants">4. Products and variants</a> · <a href="#prices">5. Prices</a></p>
 
 <h2 id="results">1. Search results</h2>
-<p class="hint">Each column lists the first ${SHOW} products of that source (open “Show more” for the rest of the top ${TOP}). Pick the order to show:</p>
+<p class="hint">Each column starts with the total number of products that source reports for the search (on the storefront, the count the page shows), then lists the first ${SHOW} products (open “Show more” for the rest of the top ${TOP}). Pick the order to show:</p>
 <div class="tabs" role="group" aria-label="Order">${checks.map((ch, i) => `<button type="button" data-t="${i}" aria-pressed="${i === 0}">${esc(checkName(ch))}</button>`).join('')}</div>
 <div class="legend"><span><i style="background:var(--both)"></i>Also in the top ${TOP} it is compared with: ACS on ↔ ACS off, API · ACS ↔ Storefront ACS on, API · Native ↔ Storefront ACS off</span><span><i style="background:var(--twin)"></i>Same name there, under another product ID</span><span>Product IDs also match without a variation group prefix, so <code>100410</code> and <code>VG-100410</code> are the same product</span></div>
 ${checks.map((ch, i) => `<table class="t1" data-t="${i}"${i ? ' hidden' : ''}>${colgroup}${head('Search')}<tbody>${searchTable(ch)}</tbody></table>`).join('')}
@@ -929,23 +871,19 @@ ${checks.map((ch, i) => `<table class="t1" data-t="${i}"${i ? ' hidden' : ''}>${
   )
   .join('')}${optionsRow()}</tbody></table>
 
-<h2 id="totals">3. Total products found</h2>
-<p class="hint">The result count each source reports for the search, in the default order. The storefront count is the number the page shows (for example “Showing 24 of 137”).</p>
-<table>${colgroup}${head('Search')}<tbody>${rowsOf(totalCell, totalCompare)}${totalSummary()}</tbody></table>
-
-<h2 id="facets">4. Filters (facets)</h2>
-<p class="hint">The filters each source offers for the search, with the number of values and the first three (with the product count where the source shows one). Filters are matched by attribute ID, or by name.${sfFilters ? '' : ' The storefront captures in this folder were taken before filters were read; capture them again to fill the storefront columns.'}</p>
+<h2 id="facets">3. Filters (facets)</h2>
+<p class="hint">The filters each source offers for the search, with the number of values and the first three (with the product count where the source shows one). Filters are matched by attribute ID, or by name.${sampleNote}${sfFilters ? '' : ' The storefront captures in this folder were taken before filters were read; capture them again to fill the storefront columns.'}</p>
 <table>${colgroup}${head('Search')}<tbody>${rowsOf(facetCell, facetCompare)}${facetSummary()}</tbody></table>
 
-<h2 id="variants">5. Products and variants: API vs storefront</h2>
-<p class="hint">Which product the API returns and which tile the page shows for it. Each storefront phase is compared with the API on the same engine: ACS on with API · ACS, ACS off with API · Native. API products are matched to tiles by ID, by ID without the variation group prefix, by the represented product, and last by name, across all products on the page.</p>
+<h2 id="variants">4. Products and variants: API vs storefront</h2>
+<p class="hint">Which product the API returns and which tile the page shows for it. Each storefront phase is compared with the API on the same engine: ACS on with API · ACS, ACS off with API · Native. API products are matched to tiles by ID, by ID without the variation group prefix, by the represented product, and last by name, across all products on the page.${sampleNote}</p>
 <table>${colgroup}${head('Search')}<tbody>${rowsOf(
   (r, k) => detailCell(r, k, 'variant'),
   (r) => hydCompare(r, variantPoints),
 )}${hydSummary('variant')}</tbody></table>
 
-<h2 id="prices">6. Prices: API vs storefront</h2>
-<p class="hint">The price the API returns next to the price the tile shows for the same product, matched as in table 5. Storefront tiles can show a price range (lowest – highest variant) and a struck-through list price; the API returns one price.</p>
+<h2 id="prices">5. Prices: API vs storefront</h2>
+<p class="hint">The price the API returns next to the price the tile shows for the same product, matched as in table 4. Storefront tiles can show a price range (lowest – highest variant) and a struck-through list price; the API returns one price.${sampleNote}</p>
 <table>${colgroup}${head('Search')}<tbody>${rowsOf(
   (r, k) => detailCell(r, k, 'price'),
   (r) => hydCompare(r, pricePoints),
