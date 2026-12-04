@@ -142,7 +142,12 @@ const guidesSidebar: DefaultTheme.SidebarItem[] = [
     text: 'Development',
     collapsed: false,
     items: [
-      {text: 'Storefront Next', link: '/guide/storefront-next'},
+      {
+        text: 'Storefront Next',
+        link: '/guide/storefront-next',
+        collapsed: true,
+        items: [{text: 'Site Audit', link: '/guide/site-audit'}],
+      },
       {text: 'Scaffolding', link: '/guide/scaffolding'},
       {text: 'Script Debugger', link: '/guide/script-debugger'},
       {text: 'IDE Integration', link: '/guide/ide-integration'},
@@ -177,6 +182,7 @@ const guidesSidebar: DefaultTheme.SidebarItem[] = [
       {text: 'SLAS', link: '/guide/slas'},
       {text: 'Analytics Reports', link: '/guide/analytics-reports-cip-ccac'},
       {text: 'Metrics', link: '/guide/metrics'},
+      {text: 'Cyberduck', link: '/guide/cyberduck'},
     ],
   },
   {

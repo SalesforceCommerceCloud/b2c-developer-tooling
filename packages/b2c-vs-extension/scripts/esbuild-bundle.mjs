@@ -22,6 +22,7 @@
  */
 import esbuild from 'esbuild';
 import fs from 'node:fs';
+import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {syncXsd} from './sync-xsd.mjs';
@@ -225,6 +226,11 @@ function copyCipStyles() {
   fs.mkdirSync(destDir, {recursive: true});
   fs.copyFileSync(src, path.join(destDir, 'cip-styles.css'));
   console.log('[cip-styles] Copied cip-styles.css to dist/cip-analytics/');
+  // Logs Explorer styles sit beside its bundle.
+  const logsCss = path.join(pkgRoot, 'src', 'webview-ui', 'logs-explorer', 'logs-explorer.css');
+  const webviewOut = path.join(pkgRoot, 'dist', 'webview-ui');
+  fs.mkdirSync(webviewOut, {recursive: true});
+  fs.copyFileSync(logsCss, path.join(webviewOut, 'logs-explorer.css'));
 }
 
 /** Copy Swagger UI assets to dist/swagger-ui/ for the API Browser webview. */
@@ -287,14 +293,20 @@ const buildOptions = {
 };
 
 // Webview UI bundles. Each entry compiles a React app for one webview panel
-// (Query Builder, Tables Browser, Report Dashboard). Targets the browser since
+// (Query Builder, Tables Browser, Report Dashboard, Logs Explorer). Targets the browser since
 // these run inside a VS Code webview, not the extension host.
 const webviewUiSrc = path.join(pkgRoot, 'src', 'webview-ui');
+// The react that react-dom resolves; every other import of react must share it.
+const reactDir = path.dirname(
+  createRequire(createRequire(import.meta.url).resolve('react-dom/package.json')).resolve('react/package.json'),
+);
+
 const webviewBuildOptions = {
   entryPoints: {
     'query-builder': path.join(webviewUiSrc, 'query-builder', 'index.tsx'),
     'tables-browser': path.join(webviewUiSrc, 'tables-browser', 'index.tsx'),
     'report-dashboard': path.join(webviewUiSrc, 'report-dashboard', 'index.tsx'),
+    'logs-explorer': path.join(webviewUiSrc, 'logs-explorer', 'index.tsx'),
   },
   outdir: path.join(pkgRoot, 'dist', 'webview-ui'),
   bundle: true,
@@ -304,6 +316,10 @@ const webviewBuildOptions = {
   sourcemap: true,
   jsx: 'automatic',
   loader: {'.css': 'text'},
+  // With hoisted node_modules, react-dom and other React libraries can carry their
+  // own nested copy of react. Two copies in one bundle break hooks ("Cannot read
+  // properties of null (reading 'useState')"), so pin every import to ours.
+  alias: {react: reactDir},
   define: {
     'process.env.NODE_ENV': watchMode ? '"development"' : '"production"',
   },

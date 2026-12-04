@@ -17,6 +17,11 @@ export SFCC_LOG_LEVEL="${SFCC_LOG_LEVEL:-debug}"
 # Script directory for relative paths
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLI="$SCRIPT_DIR/../../bin/run.js"
+# On Git Bash, use a Windows path so the CLI still runs when MSYS2_ARG_CONV_EXCL
+# disables path conversion for remote arguments.
+if command -v cygpath >/dev/null 2>&1; then
+    CLI="$(cygpath -m "$CLI")"
+fi
 
 # Fixtures paths
 CARTRIDGE_PATH="$SCRIPT_DIR/fixtures/cartridges"
@@ -137,6 +142,23 @@ echo "  ID: $ODS_ID"
 echo "  Server: $SERVER"
 echo "  Instance: $INSTANCE_NUM"
 echo "  Tenant ID: $TENANT_ID"
+echo ""
+
+# A new sandbox reports started before its SCAPI tenant is provisioned; SCAPI returns
+# 404 for the organization until then, typically for 10-20 minutes.
+echo "Waiting for SCAPI on $TENANT_ID..."
+SCAPI_WAIT_START=$(date +%s)
+until $CLI code list --server "$SERVER" --api-backend scapi --short-code "$SFCC_SHORTCODE" \
+    --tenant-id "$TENANT_ID" --json > /dev/null 2>&1; do
+    SCAPI_WAITED=$(( $(date +%s) - SCAPI_WAIT_START ))
+    if [ "$SCAPI_WAITED" -ge 1500 ]; then
+        echo "FAILED: SCAPI not ready for $TENANT_ID after ${SCAPI_WAITED}s"
+        exit 1
+    fi
+    echo "  SCAPI not ready yet (${SCAPI_WAITED}s); retrying in 30s"
+    sleep 30
+done
+echo "SUCCESS: SCAPI ready after $(( $(date +%s) - SCAPI_WAIT_START ))s"
 echo ""
 
 ################################################################################

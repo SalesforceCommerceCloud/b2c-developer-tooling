@@ -135,6 +135,7 @@ describe('guidance over real stdio', function () {
     for (const id of [
       'mcp/b2c-mcp-server',
       'mcp/b2c-mcp-cip',
+      'mcp/b2c-mcp-logs',
       'mcp/b2c-mcp-debugger',
       'mcp/b2c-mcp-config',
       'mcp/b2c-mcp-scapi',
@@ -201,6 +202,7 @@ describe('guidance over real stdio', function () {
       'b2c-mcp-claude-artifacts',
       'b2c-mcp-config',
       'b2c-mcp-debugger',
+      'b2c-mcp-logs',
       'b2c-mcp-scapi',
       'b2c-mcp-server',
       'b2c-mcp-site-import',
@@ -217,7 +219,7 @@ describe('guidance over real stdio', function () {
       );
       expect(resource.description.length).to.be.within(1, 1024);
     }
-    expect(Buffer.byteLength(JSON.stringify(listed))).to.be.lessThan(3000);
+    expect(Buffer.byteLength(JSON.stringify(listed))).to.be.lessThan(3700);
     const index = (await client.call('resources/read', {uri: 'skill://index'})) as {contents: {text: string}[]};
     expect(Buffer.byteLength(index.contents[0].text)).to.be.lessThan(24 * 1024);
     const links = [...index.contents[0].text.matchAll(/\[([^\]]+)\]\((skill:\/\/[^)]+)\)/g)];
@@ -247,6 +249,7 @@ describe('guidance over real stdio', function () {
       'b2c-mcp-claude-artifacts',
       'b2c-mcp-config',
       'b2c-mcp-debugger',
+      'b2c-mcp-logs',
       'b2c-mcp-scapi',
       'b2c-mcp-server',
       'b2c-mcp-site-import',

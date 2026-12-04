@@ -42,7 +42,7 @@ with development patterns and operational workflows. No separate skills
 installation is needed. Skills are also served as MCP resources (`skill://` URIs),
 and assistants that support the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview)
 list the server's MCP workflow skills (`b2c-mcp-server`, `b2c-mcp-config`,
-`b2c-mcp-scapi`, `b2c-mcp-cip`, `b2c-mcp-debugger`) alongside their own skills.
+`b2c-mcp-scapi`, `b2c-mcp-cip`, `b2c-mcp-logs`, `b2c-mcp-debugger`) alongside their own skills.
 
 <ExamplePrompt>
 
@@ -78,11 +78,19 @@ product and assign it to a category, review a campaign's promotions, or investig
 failed jobs. Describe the outcome you want in your own words; you do not need to
 write code or choose API calls.
 
-| Tool                 | Capability                                                                |
-| -------------------- | ------------------------------------------------------------------------- |
-| `scapi_search`       | Find Admin and Shopper API operations by task, and their requirements.    |
-| `scapi_execute`      | Read and manage B2C Commerce data through standard and custom Admin APIs. |
-| `scapi_snippet_save` | Save a workflow for reuse across sessions.                                |
+| Tool                  | Capability                                                                |
+| --------------------- | ------------------------------------------------------------------------- |
+| `scapi_search`        | Find Admin and Shopper API operations by task, and their requirements.    |
+| `scapi_execute`       | Read and manage B2C Commerce data through standard and custom Admin APIs. |
+| `scapi_snippet_save`  | Save a workflow for reuse across sessions.                                |
+| `site_archive_import` | Import site archive XML for data SCAPI cannot write, such as promotions.  |
+
+`site_archive_import` imports site archive XML given as text,
+for data with no SCAPI write such as promotion discount rules. It validates every
+file against the bundled schemas, uploads nothing if one fails, then zips the files
+and runs the `sfcc-site-archive-import` job. Imports merge into existing data. It
+requires reading `skill://mcp/b2c-mcp-site-import/SKILL.md` first (`skillRead: true`)
+and the same job permissions as `b2c job import`.
 
 The standard API reference works offline without credentials. Ask your assistant to
 search your instance's live schemas to include your custom attributes, custom APIs,
@@ -164,6 +172,30 @@ Instance logs need only your instance hostname; you'll be asked to sign in the f
 
 </ExamplePrompt>
 
+### Logs API (closed beta) {#logs-api}
+
+**Toolsets:** `CARTRIDGES`, `DIAGNOSTICS`, `SCAPI`
+
+Search application logs on the server, up to 15 days back, with the [Logs API](/cli/logs#logs-api). The Logs API is in closed beta until 27.1. It needs a short code, tenant ID, and an API client with the OAuth scope `sfcc.logs`; browser sign-in is not supported.
+
+`logs_get_recent` and `logs_watch` read from the Logs API when the instance has an API client, short code, and tenant ID, and read log files otherwise. They accept a `source` input (`auto`, `api`, or `webdav`) and server-side filters (`category`, `excludeCategory`, `thread`, `requestId`, `sessionId`, `activityId`, `externalId`, `advanced`), and report the `source` they used.
+
+The `b2c-mcp-logs` skill (`skill://mcp/b2c-mcp-logs/SKILL.md`) shows assistants which tool to use, how to write keyword and LogCenter (LCQL) queries, and how to trace a failed request.
+
+| Tool               | Capability                                                                        |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `logs_search`      | Search log entries by keyword, severity, category, request, session, or activity. |
+| `logs_get_entry`   | Get one entry with all fields by its `logEntryId`.                                |
+| `logs_stack_trace` | List entries that reported the same stack trace.                                  |
+
+`logs_search` and `logs_stack_trace` return a `nextCursor` when more entries match; passing it back as `cursor` reads the next, older page.
+
+<ExamplePrompt>
+
+> Find every log entry for request ID abc123 from yesterday and explain what failed.
+
+</ExamplePrompt>
+
 ### Managed Runtime logs {#mrt}
 
 **Toolsets:** `DIAGNOSTICS`, `MRT`, `PWAV3`, `STOREFRONTNEXT`
@@ -239,13 +271,6 @@ from the machine running the MCP server.
 | `webdav_get`         | Read part of a text file, or its end (`tail`), without writing locally.  |
 | `webdav_get_to_file` | Download a whole file, including binary archives, to a new local file.   |
 | `webdav_put`         | Upload text or a local file; replace existing files only when requested. |
-
-`site_archive_import` (`SCAPI` toolset) imports site archive XML given as text,
-for data with no SCAPI write such as promotion discount rules. It validates every
-file against the bundled schemas, uploads nothing if one fails, then zips the files
-and runs the `sfcc-site-archive-import` job. Imports merge into existing data. It
-requires reading `skill://mcp/b2c-mcp-site-import/SKILL.md` first (`skillRead: true`)
-and the same job permissions as `b2c job import`.
 
 With only a hostname configured, the first call asks you to
 [sign in](../guide/authentication#webdav-access) with your Account Manager account,

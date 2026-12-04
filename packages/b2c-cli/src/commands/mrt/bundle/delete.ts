@@ -20,8 +20,10 @@ interface DeleteBundleResult {
 
 export default class MrtBundleDelete extends MrtCommand<typeof MrtBundleDelete> {
   static args = {
-    bundleId: Args.integer({
+    // String (not integer) so invalid IDs get the localized "Invalid bundle ID" error below.
+    bundleId: Args.string({
       description: 'Bundle ID to delete (additional IDs may follow)',
+      multiple: true,
       required: true,
     }),
   };
@@ -48,9 +50,6 @@ export default class MrtBundleDelete extends MrtCommand<typeof MrtBundleDelete> 
     }),
   };
 
-  // Allow multiple positional bundle IDs
-  static strict = false;
-
   protected operations = {
     deleteBundle,
     bulkDeleteBundles,
@@ -59,7 +58,7 @@ export default class MrtBundleDelete extends MrtCommand<typeof MrtBundleDelete> 
   async run(): Promise<DeleteBundleResult> {
     this.requireMrtCredentials();
 
-    const {argv, flags} = await this.parse(MrtBundleDelete);
+    const {args, flags} = await this.parse(MrtBundleDelete);
     const {mrtProject: project} = this.resolvedConfig.values;
 
     if (!project) {
@@ -69,10 +68,10 @@ export default class MrtBundleDelete extends MrtCommand<typeof MrtBundleDelete> 
     }
 
     const bundleIds: number[] = [];
-    for (const arg of argv as Array<number | string>) {
-      const n = typeof arg === 'number' ? arg : Number.parseInt(String(arg), 10);
+    for (const arg of args.bundleId) {
+      const n = /^\d+$/.test(arg) ? Number.parseInt(arg, 10) : Number.NaN;
       if (!Number.isInteger(n) || n <= 0) {
-        this.error(t('commands.mrt.bundle.delete.invalidId', 'Invalid bundle ID: {{arg}}', {arg: String(arg)}));
+        this.error(t('commands.mrt.bundle.delete.invalidId', 'Invalid bundle ID: {{arg}}', {arg}));
       }
       bundleIds.push(n);
     }

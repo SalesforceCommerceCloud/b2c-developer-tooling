@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {Flags} from '@oclif/core';
+import {Args, Flags} from '@oclif/core';
 import {BaseCommand} from '@salesforce/b2c-tooling-sdk/cli';
 import {createBaseline, scanSecurity, type SecurityBaseline} from '@salesforce/b2c-tooling-sdk/security';
 import {t, withDocs} from '../../i18n/index.js';
@@ -13,6 +13,13 @@ import {DEFAULT_BASELINE_FILE, ruleFilterFlags, securityConfigFromDwJson} from '
 import {projectRoot} from '../../utils/project/index.js';
 
 export default class SecurityBaselineCommand extends BaseCommand<typeof SecurityBaselineCommand> {
+  static args = {
+    paths: Args.string({
+      description: 'Files or directories to scan (defaults to the project directory)',
+      multiple: true,
+    }),
+  };
+
   static description = withDocs(
     t(
       'commands.security.baseline.description',
@@ -36,19 +43,17 @@ export default class SecurityBaselineCommand extends BaseCommand<typeof Security
     }),
   };
 
-  static strict = false;
-
   protected operations = {scanSecurity};
 
   async run(): Promise<{file: string; findings: number; baseline: SecurityBaseline}> {
-    const {argv, flags} = await this.parse(SecurityBaselineCommand);
+    const {flags} = this;
     const root = projectRoot(this.resolvedConfig);
     const output = flags.output ?? path.join(root, DEFAULT_BASELINE_FILE);
     let baseline: SecurityBaseline;
     try {
       const result = this.operations.scanSecurity({
         root,
-        paths: argv as string[],
+        paths: this.args.paths ?? [],
         rules: flags.rule,
         excludeRules: flags['exclude-rule'],
         ignore: flags.ignore,

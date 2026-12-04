@@ -541,6 +541,33 @@ describe('operations/mrt/push', () => {
       expect(result.rejected).to.have.lengthOf(1);
       expect(result.rejected[0]).to.deep.equal({bundleId: 2, reason: 'Bundle in use'});
     });
+
+    it('should read the detail field and expand batch rejections to one entry per bundle', async () => {
+      server.use(
+        http.post(`${DEFAULT_BASE_URL}/api/projects/:projectSlug/bundles/bulk-delete/`, () =>
+          HttpResponse.json(
+            {
+              bundles_queued_for_cleanup: [1],
+              rejected_bundles: [
+                {bundle_ids: [9998, 9999], detail: 'Bundles not found in project my-project.'},
+                {bundle_id: 2, detail: "We can't delete this bundle because it's in use by 1 target(s)."},
+              ],
+            },
+            {status: 202},
+          ),
+        ),
+      );
+
+      const auth = new MockAuthStrategy();
+      const result = await bulkDeleteBundles({projectSlug: 'my-project', bundleIds: [1, 2, 9998, 9999]}, auth);
+
+      expect(result.queued).to.deep.equal([1]);
+      expect(result.rejected).to.deep.equal([
+        {bundleId: 9998, reason: 'Bundles not found in project my-project.'},
+        {bundleId: 9999, reason: 'Bundles not found in project my-project.'},
+        {bundleId: 2, reason: "We can't delete this bundle because it's in use by 1 target(s)."},
+      ]);
+    });
   });
 
   describe('listBundlesScapi', () => {

@@ -24,7 +24,9 @@ const WEBDAV_COMMAND_FOLDERS: Record<string, string> = {
   'code:deploy': '/cartridges',
   'code:download': '/cartridges',
   'code:watch': '/cartridges',
-  logs: '/logs',
+  'logs:get': '/logs',
+  'logs:list': '/logs',
+  'logs:tail': '/logs',
   webdav: 'the root being accessed',
 };
 

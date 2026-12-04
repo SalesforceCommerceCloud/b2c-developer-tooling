@@ -720,10 +720,15 @@ export async function bulkDeleteBundles(
     throw new Error(`Failed to bulk-delete bundles: ${errorMessage}`);
   }
 
-  const rejected: BulkDeleteRejectedBundle[] = (data?.rejected_bundles ?? []).map((entry) => ({
-    bundleId: entry.bundle_id,
-    reason: entry.errors,
-  }));
+  // The API reports a rejection as {bundle_id, detail}, or as {bundle_ids, detail} for a
+  // batch error such as "Bundles not found". The schema documents {bundle_id, errors}, so
+  // accept every shape and emit one entry per bundle ID.
+  const rejected: BulkDeleteRejectedBundle[] = (data?.rejected_bundles ?? []).flatMap((entry) => {
+    const raw = entry as {bundle_id?: number; bundle_ids?: number[]; detail?: string; errors?: string};
+    const reason = raw.detail ?? raw.errors ?? 'Rejected';
+    const ids = raw.bundle_ids?.length ? raw.bundle_ids : [raw.bundle_id];
+    return ids.map((bundleId) => ({bundleId, reason}));
+  });
 
   return {
     queued: data?.bundles_queued_for_cleanup ?? [],

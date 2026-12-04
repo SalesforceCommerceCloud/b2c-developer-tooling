@@ -41,6 +41,10 @@ export default class JobImport extends JobCommand<typeof JobImport> {
       description: 'Directory, zip file, or remote filename to import',
       required: true,
     }),
+    paths: Args.string({
+      description: 'Paths or globs within a directory import to include (directory imports only)',
+      multiple: true,
+    }),
   };
 
   static description = withDocs(
@@ -114,10 +118,6 @@ export default class JobImport extends JobCommand<typeof JobImport> {
     }),
   };
 
-  // Allow additional positionals after `target` to specify a subset of
-  // paths/globs to include from a directory import.
-  static strict = false;
-
   protected operations = {
     createJobsCompatibilityBackend,
     getJobLog,
@@ -133,12 +133,8 @@ export default class JobImport extends JobCommand<typeof JobImport> {
     this.requireOAuthCredentials();
     this.requireWebDavCredentials();
 
-    const {argv} = await this.parse(JobImport);
     const {target} = this.args;
-    // Additional positionals after `target` are paths/globs to include from
-    // a directory import. Variadic args from oclif arrive in `argv` after the
-    // declared positionals, so drop the first element (which is `target`).
-    const extraPaths = (argv as string[]).slice(1);
+    const extraPaths = this.args.paths ?? [];
     const {
       wait,
       'keep-archive': keepArchive,

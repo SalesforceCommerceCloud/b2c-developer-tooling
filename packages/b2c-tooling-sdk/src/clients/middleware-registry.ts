@@ -56,6 +56,7 @@ export type HttpClientType =
   | 'custom-apis'
   | 'scapi-schemas'
   | 'metrics'
+  | 'logs'
   | 'cdn-zones'
   | 'granular-replications'
   | 'preferences'
