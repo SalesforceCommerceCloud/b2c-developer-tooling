@@ -220,7 +220,7 @@ b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true
 # Same values as a JSON body (any subset of ui/scapi/legacy-mrt-api; cannot be combined with the flags above)
 b2c mrt project manage-access set -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}'
 
-# Non-interactive (CI, scripts, agents): --yes skips the prompt; the plan and warnings still print
+# Non-interactive (CI, scripts, agents): --yes skips the prompt; the plan and warnings still print (omitted with --json)
 b2c mrt project manage-access set -p my-storefront --scapi true --yes
 b2c mrt project manage-access set -p my-storefront --scapi true --yes --json
 ```

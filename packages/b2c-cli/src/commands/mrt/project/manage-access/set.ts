@@ -123,17 +123,19 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
     };
 
     // The plan and its warnings always print, even with --yes. Under --json they
-    // go to stderr so stdout stays a single JSON document.
-    const envLines = formatEnvironments(access.environments);
-    this.writeHuman(
-      [
-        formatResolvedSummary(access.slug, access.environments, access.instanceIds),
-        ...(envLines.length > 0 ? ['', ...envLines] : []),
-        '',
-        ...formatManageAccessPlan(plan),
-        '',
-      ].join('\n'),
-    );
+    // are omitted; the result's `changes` carries the same before/after values.
+    if (!this.jsonEnabled()) {
+      const envLines = formatEnvironments(access.environments);
+      ux.stdout(
+        [
+          formatResolvedSummary(access.slug, access.environments, access.instanceIds),
+          ...(envLines.length > 0 ? ['', ...envLines] : []),
+          '',
+          ...formatManageAccessPlan(plan),
+          '',
+        ].join('\n'),
+      );
+    }
 
     if (changedEntries.length === 0) {
       return buildResult(false);
@@ -222,14 +224,5 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
     }
 
     return requested;
-  }
-
-  /** Writes human-readable output: stdout normally, stderr under --json. */
-  private writeHuman(text: string): void {
-    if (this.jsonEnabled()) {
-      ux.stderr(text);
-    } else {
-      ux.stdout(text);
-    }
   }
 }

@@ -469,7 +469,7 @@ At least one of `--ui`, `--scapi`, or `--legacy-mrt-api` is required, or a `--bo
 
 Without `--yes`, the command asks for confirmation. When it cannot prompt (no interactive terminal on stdin or stdout, such as when output is piped, or when run by an AI agent), it prints the plan and then fails with an error asking you to re-run with `--yes`, instead of waiting for input.
 
-With `--json`, the plan and warnings are written to stderr and stdout contains a single JSON object: `project`, `applied` (whether a change was sent), the resulting `ui`, `scapi`, and `legacy-mrt-api` values, `changes` (each key with `from`, `to`, and `changed`), `environments`, and `instances`.
+With `--json`, the plan, warnings, and next steps are not printed. The output is a single JSON object: `project`, `applied` (whether a change was sent), the resulting `ui`, `scapi`, and `legacy-mrt-api` values, `changes` (each key with `from`, `to`, and `changed`), `environments`, and `instances`.
 
 Only trusted callers can change any of these flags. For any other caller, the MRT API rejects the update after you confirm (`Only project admins may set …`), and nothing is changed. The MRT API also rejects:
 

@@ -198,7 +198,7 @@ describe('mrt project manage-access set', () => {
   });
 
   describe('--json', () => {
-    it('returns the result and keeps the plan off stdout', async () => {
+    it('returns the result without printing the plan or next steps', async () => {
       const {command, log, stderr, confirm, set} = await createCommand({scapi: 'true', yes: true}, {json: true});
 
       const result = await command.run();
@@ -206,7 +206,7 @@ describe('mrt project manage-access set', () => {
       expect(confirm.called).to.equal(false);
       expect(set.calledOnce).to.equal(true);
       expect(log.called).to.equal(false);
-      expect(stderr.firstCall.args[0]).to.include('  scapi: false -> true');
+      expect(stderr.called).to.equal(false);
       expect(result).to.deep.equal({
         project: 'sf',
         applied: true,
