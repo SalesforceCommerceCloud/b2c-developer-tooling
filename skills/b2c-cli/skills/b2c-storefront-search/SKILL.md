@@ -1,6 +1,6 @@
 ---
 name: b2c-storefront-search
-description: Compare what a B2C Commerce storefront search results page shows with Agentic Commerce Search on and with it off, next to the Shopper Search API with Agentic Commerce Search (semantic) and native (lexical) search. Captures the storefront page for a query list with a bundled Playwright script, stops for the user to turn Agentic Commerce Search off in Business Manager, captures again, and builds a user-friendly HTML report with the four columns side by side per query, including the price sorts. Use this skill whenever the user wants to see what shoppers get on the site before and after switching Agentic Commerce Search off or on, check the storefront search page against the Shopper Search API, check that price sorting works on the storefront, or wants an HTML or shareable storefront search comparison report, even if they just say "check the storefront search with ACS on and off".
+description: Compare what a B2C Commerce storefront search results page shows with Agentic Commerce Search on and with it off, next to the Shopper Search API with Agentic Commerce Search (semantic) and native (lexical) search. Captures the storefront page for a query list with a bundled Playwright script, stops for the user to turn Agentic Commerce Search off in Business Manager, captures again, and builds a user-friendly HTML report with the four columns side by side per query: the results, the price sorts, the total products found, the filters (facets), and the product, variant, and price the API returns next to what the storefront tile shows.  Use this skill whenever the user wants to see what shoppers get on the site before and after switching Agentic Commerce Search off or on, check the storefront search page against the Shopper Search API, check that price sorting works on the storefront, compare facets, totals, variants, or prices between the storefront and the API, or wants an HTML or shareable storefront search comparison report, even if they just say "check the storefront search with ACS on and off".
 ---
 
 # B2C Storefront Search Skill
@@ -14,7 +14,7 @@ Compare four views of the same queries in one HTML report:
 | **API · ACS**            | Shopper Search API, `--search-mode semantic` (`b2c search capture`)                         | Phase 1, ACS on  |
 | **API · Native**         | Shopper Search API, `--search-mode lexical`                                                 | Phase 1          |
 
-The report is built by `scripts/build-storefront-report.mjs` in this skill. Like `b2c search diff`, it reports differences only and gives no pass or fail verdict.
+`scripts/run-storefront-test.mjs` runs the whole test, both phases, in one command (see [Quick run](#quick-run)); the steps below are what it does, for when a step needs attention. The report is built by `scripts/build-storefront-report.mjs` in this skill. Like `b2c search diff`, it reports differences only and gives no pass or fail verdict.
 
 ## Rules
 
@@ -25,15 +25,60 @@ The report is built by `scripts/build-storefront-report.mjs` in this skill. Like
 
 ## Procedure
 
-### 0. Inputs
+### 0. Inputs and storefront login
 
-Reuse what `b2c-cli:b2c-acs-test` or `b2c-cli:b2c-search` already collected (`dw.json`, `queries.txt`, and any `scapi-*.json` captures; read their settings with `jq -c .request scapi-semantic.json`). Ask for what is missing:
+**Ask about the storefront login first, before anything else and before any request.** Ask whether the storefront is password protected (the browser shows a login prompt before the site). If it is, tell the user to have the storefront username and password ready, and how they will be given, without ever typing them into the chat:
+
+- Run the command in their own terminal: [Quick run](#quick-run) asks for the username and the password (hidden) when `SFCC_STOREFRONT_USER` and `SFCC_STOREFRONT_PASSWORD` are not set, or
+- Set them in the shell that starts this session, or on the same line as the command: `! SFCC_STOREFRONT_USER=<user> SFCC_STOREFRONT_PASSWORD='<password>' node "$S/run-storefront-test.mjs" ...`.
+
+Check without printing: `[ -n "$SFCC_STOREFRONT_USER" ] && [ -n "$SFCC_STOREFRONT_PASSWORD" ] && echo set || echo missing`. Do not start the captures of a protected storefront until the user has said how the login is provided.
+
+Then reuse what `b2c-cli:b2c-acs-test` or `b2c-cli:b2c-search` already collected (`dw.json`, `queries.txt`, and any `scapi-*.json` captures; read their settings with `jq -c .request scapi-semantic.json`). Ask for what is missing:
 
 - The storefront origin, for example `https://www.example.com`, and the search page path if it is not `/search` (SFRA sites with a site path use `/s/<SiteID>/search`). Ask for one search results URL from the browser when unsure; it shows the path and the query parameter.
-- Whether the storefront is password protected. If so, check without printing: `[ -n "$SFCC_STOREFRONT_USER" ] && [ -n "$SFCC_STOREFRONT_PASSWORD" ] && echo set || echo missing`.
+- **The search queries to test (the test cases).** Ask the user for the list and wait, even when a `queries.txt` exists: show it and ask whether to keep, change, or replace it. They can paste it, give a file, or type it into `run-storefront-test.mjs`, which asks for the queries when there is no file and also takes `--query` (repeatable) or `"queries"` in the config file. Offer to complete it so it covers the cases in `b2c-cli:b2c-search` step 2, with at least two multi-word queries for the status check; draft queries only when asked, and get a yes on the final list.
 - That this is a sandbox or development instance where the user may switch Agentic Commerce Search off for a while. Switching it off changes what every shopper on that site gets.
 
-Repeat the values back and get a yes before the first request.
+Repeat the values back (the login as "set" or "asked for when the command runs", never the password) and get a yes before the first request.
+
+### Quick run
+
+With the inputs collected, one command runs both phases. Write them once to `storefront-test.json` in the working folder (no secrets; keys are the long option names) and give the user the command:
+
+```json
+{
+  "base-url": "https://www.example.com",
+  "search-path": "/search",
+  "queries-file": "queries.txt",
+  "tenant-id": "<tenant-id>",
+  "short-code": "<short-code>",
+  "site-id": "<site-id>",
+  "slas-client-id": "<slas-client-id>",
+  "slas-client-type": "private",
+  "sort-queries": ["<query>", "<query>", "<query>"]
+}
+```
+
+`sort-queries` is the sort sample: the storefront relevance and price sorts run for those queries only (3 to 5 that cover variation groups, another category, sets, and a multi-word query are enough to see whether the sorts are applied), while results, totals, filters, variants, and prices cover every query, and the API sorts run for every query. In the report, the sorted orders list only the sample queries, for all four columns. Leave it out to sort every query.
+
+The status check and the API captures run `b2c search status` and `b2c search capture` from `b2c-cli:b2c-search`, so the command also needs the tenant, short code, site, and SLAS client. It takes them from the file, `SFCC_*` variables, or `dw.json` (in that order), asks for what is missing, writes `dw.json` when the folder has none, and passes them as flags. A private client's `SFCC_SLAS_CLIENT_SECRET` is asked for, hidden, when it is not set; secrets in the file are rejected. Add `locale`, `currency`, or `redirect-uri` (public clients) when needed. `/acs-storefront-check` (`b2c-cli:acs-storefront-check`) collects all of this and gives the user the command.
+
+```bash
+node "$S/run-storefront-test.mjs" --config storefront-test.json
+```
+
+It asks for the storefront login and the SLAS client secret when they are not set, shows the inputs and asks to continue (`--yes` skips that), then runs phase on, waits while the user switches ACS off, runs phase off, and builds one report. Each phase:
+
+1. checks with `b2c search status` that ACS is `serving` (phase on) or `not serving` (phase off), and stops otherwise;
+2. probes the page with the first query, and stops on HTTP 401, when no tiles are read, or (phase off) when the sort menu still lists the ACS sort IDs because the page is cached (with both phases it probes again every 30 seconds while the user clears the cache);
+3. captures the storefront in one browser session, several queries at a time (`--concurrency`, default 4): each query once as a full page in the default order, with a screenshot in `shots-acs-<phase>/`, and the relevance and price sorts it offers as the HTML only (no images, scripts, or trackers; skipped for queries with no results);
+4. phase on only: captures the Shopper Search API with ACS and native search, each with its own sort IDs (`--skip-api` skips this);
+5. lists failed searches per file and builds `storefront-acs-report.html`.
+
+Between the phases it prints where to switch Agentic Commerce Search off in Business Manager and checks `b2c search status` every 30 seconds until ACS reports `not serving`; after phase off it asks the user to switch ACS back on and waits until it reports `serving`. It never changes Business Manager. Each wait lasts up to 30 minutes (`--wait-minutes`); when it runs out, the captures so far are kept, and `--phase off` runs the second phase alone. `--phase on` or `--phase off` runs a single phase. When an agent starts the run and a login is not set, `scripts/open-terminal-run.sh <working folder> --config storefront-test.json --yes` (macOS) opens a Terminal window where the command asks for the logins with hidden input, and writes the output to `run.log`, ending with `== exit <status>`.
+
+`--force` continues past a check that does not match, `--headed` shows the browser, and `--help` lists the other options (`--search-path`, `--probe-query`, `--status-query`, `--limit`, `--report`). Run it in the user's terminal when it should ask for the login; from this session, the login must already be in the environment or on the command line with `!`. The steps below are the same run by hand.
 
 ### 1. Install Playwright in the working folder
 
@@ -51,12 +96,12 @@ S=<this skill's base directory>/scripts
 b2c search status --query "<multi-word query>" --query "<another>"
 ```
 
-Continue only when `Agentic Commerce Search:` reads `serving` (see `b2c-cli:b2c-search` step 1 for the other results). Then capture one query with a screenshot and check that tiles, totals, and the sort dropdown are read:
+Continue only when `Agentic Commerce Search:` reads `serving` (see `b2c-cli:b2c-search` step 1 for the other results). Then capture one query with a screenshot and check that tiles, totals, filters, and the sort dropdown are read:
 
 ```bash
 printf 'jam\n' > probe.txt
 node "$S/capture-storefront.mjs" --base-url https://www.example.com --queries-file probe.txt --screenshots . --output probe-acs-on.json
-jq '.results[0] | {status, total, hits: (.hits | length), first: .hits[0], sortingOptions, sortingOptionLabels, finalUrl}' probe-acs-on.json
+jq '.results[0] | {status, total, hits: (.hits | length), first: .hits[0], filters: [.refinements[] | {attributeId, label, values: (.values | length)}], sortingOptions, sortingOptionLabels, finalUrl}' probe-acs-on.json
 ```
 
 | Result                                     | Action                                                                                                                               |
@@ -66,9 +111,12 @@ jq '.results[0] | {status, total, hits: (.hits | length), first: .hits[0], sorti
 | `total` missing or wrong                   | Pass `--total-selector` for the element that shows the result count                                                                  |
 | More tiles than results                    | Recommendation slots or other result tabs are counted; pass `--exclude-selector` for their containers                                |
 | `sortingOptions` empty                     | Pass `--sort-selector` for the sort dropdown options                                                                                 |
+| `filters` empty but the page has filters   | Pass `--refinement-selector` for the filter panel; values are read from its links (`prefn`/`prefv`, `pmin`/`pmax`, `cgid`)           |
 | `finalUrl` is a category or product page   | The query has a search redirect; the report flags it                                                                                 |
 
-The defaults fit SFRA (`.product[data-pid]` tiles, `select[name=sort-order]`, `srule` sort parameter, `sz` page size). Use `--search-path`, `--query-param`, `--sort-param`, and `--size-param` for other URL shapes. Add `--headed` to watch the searches in a visible Chromium window while the capture runs; it is a little slower and the window takes focus while each capture runs, so leave it off for long runs. `--network-log network.json` records the requests the browser makes (no headers, bodies, or parameter values) and flags Shopper API and Cimulate calls; an SFRA page searches on the server, so it shows no search calls either way.
+Each tile is saved with its product ID (`data-pid`), name, price, and link, plus what hydration adds: a price range (`priceMax`), a struck-through list price (`listPrice`), `available: false` for out-of-stock tiles, `badges`, and the swatch count. Each result also gets `refinements` in the Shopper Search shape (`attributeId`, `label`, `values` with `value`, `label`, and `hitCount` when the page shows a count), read from the filter panel even when it sits in a closed drawer; `filtersFound: false` means no panel was found. The defaults fit SFRA (`.product[data-pid]` tiles, `select[name=sort-order]`, `srule` sort parameter, `sz` page size). Use `--search-path`, `--query-param`, `--sort-param`, and `--size-param` for other URL shapes. Add `--headed` to watch the searches in a visible Chromium window while the capture runs; it is a little slower and the window takes focus while each capture runs, so leave it off for long runs. `--network-log network.json` records the requests the browser makes (no headers) and flags Shopper API and Cimulate calls; the storefront's own search calls (the search page and `Search-*` controllers such as `Search-UpdateGrid`) keep their parameter values, other requests the names only, and values that look like tokens are redacted. An SFRA page searches on the server through the Script API, so the browser makes no Shopper API search call: the network log shows what the browser asks the storefront for, not what the server sends to the search engine.
+
+Each result also gets `searchParams`: the parameters of the "more results" link, or of the sort menu when there is none, which SFRA builds from its search model on the server. They show what the server applied, including refinements the storefront code adds by default that the search URL does not carry, and the default sort rule. `added` lists the parameters not in the requested URL (paging left out), and `addedRefinements` lists the refinements among them as `attribute=value`. `run-storefront-test.mjs` records the network log as `storefront-acs-<phase>-network.json`, prints the applied parameters after each phase (step 7a), and the report lists the applied refinements under its heading. These links still miss what the server applies without echoing it (session price books, customer groups, search preferences such as orderable only); confirm them once in the cartridge code (`b2c-cli:b2c-code`) or with the script debugger (`b2c-cli:b2c-debug`).
 
 ### 3. Choose the sorts
 
@@ -153,10 +201,14 @@ A capture that does not exist yet is shown as "Not captured yet", so the same co
 
 ## Reading the report
 
-The page has two tables, each with one column per source (Storefront · ACS on, Storefront · ACS off, API · ACS, API · Native) and a **Comparison** column of short pointers:
+The page has six tables, each with one column per source (Storefront · ACS on, Storefront · ACS off, API · ACS, API · Native) and a **Comparison** column of short pointers:
 
 1. **Search results**: one row per query, with buttons for the default order, relevance, and the two price sorts. Each column shows the result count and the first 5 products (the rest of the top 10 behind "Show more"). Green marks a product that is also in the top 10 of the column it is compared with: ACS on with ACS off, API · ACS with the storefront with ACS on, and API · Native with the storefront with ACS off. Yellow marks the same name under another product ID. The comparison says how many of the top 10 are the same for each pair, and flags zero results, search redirects, large count gaps, and lists not in price order.
 2. **Sorting and sort options**: one row per order with the sort ID each source used, whether the price order is correct (and the queries where it is not), zero results, and the average number of the same products per pair; then the sort options each source offers.
+3. **Total products found**: the count each source reports per query (the storefront's is the "of 137" number on the page), how far apart each pair is, and an **All searches** row with the median and how often each side finds more.
+4. **Filters (facets)**: the filters each source offers per query with the number of values, the filters only one side of a pair has, and value count gaps. Filters match by attribute ID or label, so `manufacturerSKU` labelled Product Type matches a storefront filter called Product Type.
+5. **Products and variants**: the product ID and hit type the API returns (`variation_group`, `bundle`, the represented variant) next to the tile ID, badges, swatches, and stock state the page shows. Storefront ACS on is compared with API · ACS and ACS off with API · Native: how many API products are on the page, how many variation groups show as their master tile, products where the API represents a variant the tile does not show (such as a case pack), and products matched by name only.
+6. **Prices**: the API price next to the tile price for the same product, with the same pairs. It lists the products whose prices differ, and the tiles that show a price range or a list price where the API returns one price.
 
 How to read the pairs:
 
@@ -165,11 +217,16 @@ How to read the pairs:
 - Storefront tiles carry the master product ID where the API returns the variation group (`100410` and `VG-100410`); the report matches them. Product sets and case packs under other IDs still show as yellow.
 - **Price order**: master and set tiles show their lowest price, and storefront tiles may show a price range or a sale price, so a correct sort can look out of order.
 - **Sort options**: with ACS on, the storefront menu should list the ACS options; with ACS off, the site's native sorting rules. If the ACS-off menu still lists the ACS options, the page is probably cached.
+- **Applied filters** (the notice under the heading): refinements the storefront applies that the search URL does not carry, such as a default `isRecipe=false`. The API columns are captured without them, so add them to the API captures with `b2c search capture --refine <attribute>=<value>` (the API attribute ID can differ, for example with a `c_` prefix) to compare like for like.
+- **Totals**: the storefront count can differ from the API count with the same engine when the storefront adds refinements or filters products (for example orderable only) before searching. A large gap between ACS on and off is the change shoppers see in "Showing 24 of N".
+- **Filters**: the storefront usually shows the filters the search returns, so a filter only on the API side points at storefront configuration (hidden refinements, a category filter built by the page). An older storefront capture without filters asks for a recapture.
+- **Variants and prices**: the API prices a variation group or a represented variant; the tile may show the master's lowest price, a range, or the price of the default variant. A price that differs for the same product, or a tile that shows another variant than the API represents, is a hydration difference to check in the tile template and price books.
 - **Storefront shows nothing, API has results**: check the screenshot first; a selector miss looks the same as an empty page.
 
 Summarize the comparison numbers per order, the queries with zero results or redirects first, and likely causes as things to check. Do not declare a pass or fail.
 
 ## Related Skills
 
+- `b2c-cli:acs-storefront-check` - One-command start: collects every input up front and runs both phases with `run-storefront-test.mjs`
 - `b2c-cli:b2c-acs-test` - Guided start: collects the site, SLAS client, and queries
 - `b2c-cli:b2c-search` - Shopper Search captures, `status`, `diff`, `analyze`, and the API-only report
