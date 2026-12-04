@@ -24,6 +24,10 @@ export default class PreferencesGlobalUpdate extends PreferencesCommand<typeof P
       description: 'Preference group ID',
       required: true,
     }),
+    assignments: Args.string({
+      description: 'Attribute assignments (KEY=value, KEY:=json, KEY=@file, KEY:=@file, KEY=)',
+      multiple: true,
+    }),
   };
 
   static description = withDocs(
@@ -57,9 +61,6 @@ export default class PreferencesGlobalUpdate extends PreferencesCommand<typeof P
     'mask-passwords': maskPasswordsFlag,
   };
 
-  // Allow variadic KEY=value / KEY:=json assignments after <group-id>.
-  static strict = false;
-
   async run(): Promise<OrganizationPreferences> {
     this.requireOAuthCredentials();
 
@@ -67,9 +68,7 @@ export default class PreferencesGlobalUpdate extends PreferencesCommand<typeof P
     const {'instance-type': instanceType, file, body, 'mask-passwords': maskPasswords} = this.flags;
     const organizationId = this.getOrganizationId();
 
-    // Variadic assignments are everything in argv after the group-id positional.
-    const {argv} = await this.parse(PreferencesGlobalUpdate);
-    const assignments = (argv as string[]).slice(1);
+    const assignments = this.args.assignments ?? [];
     const haveAssignments = assignments.length > 0;
 
     if (haveAssignments && (file || body)) {

@@ -14,12 +14,12 @@
   "dependencies": {
     "@inquirer/prompts": "8.2.0",
     "@oclif/core": "catalog:",
-    "@oclif/plugin-autocomplete": "3.2.39",
-    "@oclif/plugin-help": "6.2.35",
-    "@oclif/plugin-not-found": "3.2.72",
-    "@oclif/plugin-plugins": "5.4.53",
-    "@oclif/plugin-version": "2.2.36",
-    "@oclif/plugin-warn-if-update-available": "3.1.52",
+    "@oclif/plugin-autocomplete": "4.0.6",
+    "@oclif/plugin-help": "7.0.10",
+    "@oclif/plugin-not-found": "4.0.7",
+    "@oclif/plugin-plugins": "7.0.18",
+    "@oclif/plugin-version": "3.0.11",
+    "@oclif/plugin-warn-if-update-available": "4.0.5",
     "@salesforce/b2c-tooling-sdk": "workspace:*",
     "cliui": "catalog:",
     "glob": "catalog:",
@@ -325,6 +325,9 @@
             "description": "Manage attribute groups and their assigned attributes"
           }
         }
+      },
+      "logs": {
+        "description": "Read, search, and tail instance logs\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/logs.html"
       },
       "metrics": {
         "description": "[CLOSED BETA] Retrieve observability metrics from SCAPI Metrics API\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/metrics.html"

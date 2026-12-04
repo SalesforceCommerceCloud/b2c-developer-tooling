@@ -51,12 +51,14 @@ import {describeInstanceAuth, type AuthStrategy, type InstanceAuthSummary} from 
 import {configSourceHint} from '@salesforce/b2c-tooling-sdk/cli';
 import {getB2CConfigDirectory, type ResolvedB2CConfig} from '@salesforce/b2c-tooling-sdk/config';
 import {ObjectTypesClient} from '@salesforce/b2c-tooling-sdk/operations/object-types';
+import type {LogsApiContext} from '@salesforce/b2c-tooling-sdk/operations/logs';
 import {SafetyGuard, resolveEffectiveSafetyConfig, loadGlobalSafetyConfig} from '@salesforce/b2c-tooling-sdk/safety';
 import {openBrowserForTool} from './utils/browser-login.js';
 import {isPathWithin} from './utils/paths.js';
 import type {ConfigurationResolutionSource, ProjectDirectoryInfo, ToolResolution} from './tools/project-context.js';
 import {
   createCustomApisClient,
+  createLogsClient,
   createMetricsClient,
   createScapiSchemasClient,
   toOrganizationId,
@@ -316,6 +318,29 @@ export class Services {
    */
   public getInstanceAuth(): InstanceAuthSummary {
     return describeInstanceAuth(this.resolvedConfig.values, {defaultWebDavClient: true});
+  }
+
+  /**
+   * Get a Logs API context (client bound to the tenant) for searching
+   * application logs. Requires shortCode, tenantId, and OAuth credentials.
+   *
+   * @throws Error if shortCode, tenantId, or OAuth credentials are missing
+   */
+  public getLogsApiContext(): LogsApiContext {
+    const {shortCode, tenantId} = this.resolvedConfig.values;
+    if (!shortCode) {
+      throw new Error(
+        'SCAPI short code required. Provide --short-code, set SFCC_SHORTCODE, or configure short-code in dw.json.' +
+          this.configHint(),
+      );
+    }
+    if (!tenantId) {
+      throw new Error(
+        'Tenant ID required. Provide --tenant-id, set SFCC_TENANT_ID, or configure tenant-id in dw.json.' +
+          this.configHint(),
+      );
+    }
+    return {client: createLogsClient({shortCode, tenantId}, this.getOAuthStrategy()), tenantId, shortCode};
   }
 
   /**

@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-02T16:09:51.278Z",
+  "generatedAt": "2026-12-04T16:16:04.470Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -143,7 +143,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/logs.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/logs.md",
-      "headings": "Authentication • b2c logs get • Usage • Flags • Examples • Output • Path Normalization • b2c logs list • Usage • Flags • Examples • Output • b2c logs tail • Usage • Flags • Examples • Notes • Log File Types • Custom Logs (Script-Generated) • Custom Logger Files • System Logs • Downloading Full Log Files • See Also",
+      "headings": "Authentication • Logs API • LogCenter queries • b2c logs get • Usage • Flags • Examples • Output • Path Normalization • b2c logs list • Usage • Flags • Examples • Output • b2c logs tail • Usage • Flags • Examples • Notes • b2c logs search • Usage • Arguments • Flags • Examples • Paging • Output • b2c logs entry • b2c logs stack-trace • Log File Types • Custom Logs (Script-Generated) • Custom Logger Files • System Logs • Downloading Full Log Files • See Also",
       "preview": "Commands for retrieving and monitoring log files on B2C Commerce instances."
     },
     {
@@ -561,6 +561,15 @@
       "preview": "Migrate from sfcc-ci to @salesforce/b2c-cli with command mappings, environment variable compatibility, and CI/CD pipeline updates."
     },
     {
+      "id": "guide-site-audit",
+      "title": "Site Audit",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/site-audit.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/site-audit.md",
+      "headings": "What the Audit Checks • Prerequisites • Give Your Assistant the Audit Skill • Prepare Your Project • Run the Audit • Review Earlier Audits • Troubleshooting • Privacy and Data • Next Steps",
+      "preview": "Check whether a Storefront Next storefront is ready to launch. Your AI assistant measures the deployed home, category, and product pages, checks performance, SEO, security, and best-practice rules against the measurements and your source code, and reports launch readiness in a local dashboard."
+    },
+    {
       "id": "guide-slas",
       "title": "SLAS Guide",
       "category": "tooling",
@@ -575,7 +584,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/storefront-next.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/storefront-next.md",
-      "headings": "Start with Storefront Setup • Set Up Storefronts from the CLI • Create a Storefront • API Client • Generate the Project Code • Get the Environment File • Add Another Instance • Prerequisites • Manage Environment Variables • Update Several Values Together • Apply an Environment File • Tail Application Logs • Work with Deployments • Work with Your AI Assistant • Next Steps",
+      "headings": "Start with Storefront Setup • Set Up Storefronts from the CLI • Create a Storefront • API Client • Generate the Project Code • Get the Environment File • Add Another Instance • Prerequisites • Manage Environment Variables • Update Several Values Together • Apply an Environment File • Tail Application Logs • Work with Deployments • Work with Your AI Assistant • Check Launch Readiness • Next Steps",
       "preview": "Support Storefront Next development and operations with the B2C CLI, MCP, and agent skills. Create storefronts and their API client, generate project code, get the environment file, add instances to an MRT project, manage environment variables, tail logs, and work with deployments."
     },
     {
@@ -629,7 +638,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/mcp/toolsets.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/mcp/toolsets.md",
-      "headings": "Documentation and skills {#documentation} • SCAPI Development {#scapi} • SCAPI Code Mode {#scapi-code-mode} • Logs {#logs} • Instance logs • Managed Runtime logs {#mrt} • Debugging {#diagnostics} • Deployment {#cartridges} • Cartridge deployment • Instance files {#webdav} • Project code and security {#project} • Object types {#object-types} • Analytics reports {#cip} • Observability metrics (closed beta) {#metrics} • Configuration inspection • Toolsets for customization",
+      "headings": "Documentation and skills {#documentation} • SCAPI Development {#scapi} • SCAPI Code Mode {#scapi-code-mode} • Logs {#logs} • Instance logs • Logs API (closed beta) {#logs-api} • Managed Runtime logs {#mrt} • Debugging {#diagnostics} • Deployment {#cartridges} • Cartridge deployment • Instance files {#webdav} • Project code and security {#project} • Object types {#object-types} • Analytics reports {#cip} • Observability metrics (closed beta) {#metrics} • Configuration inspection • Toolsets for customization",
       "preview": "B2C Commerce MCP tool names, capabilities, and required access."
     },
     {
@@ -647,7 +656,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/vscode-extension/index.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/vscode-extension/index.md",
-      "headings": "Highlights • ISML and Script API Editor Support • B2C Script Debugger • Scaffolding • Sandbox Realm Explorer • Library Explorer • Site Archive Export • Cartridge Management and Code Watch/Upload • Endpoints • SCAPI API Explorer • Object Types • WebDAV Browser • Log Tailing • Active Instance Status Bar • B2C CLI Plugin Support • Next Steps",
+      "headings": "Highlights • ISML and Script API Editor Support • B2C Script Debugger • Scaffolding • Sandbox Realm Explorer • Library Explorer • Site Archive Export • Cartridge Management and Code Watch/Upload • Endpoints • SCAPI API Explorer • Object Types • WebDAV Browser • Log Tailing • Logs Explorer (closed beta) • Active Instance Status Bar • B2C CLI Plugin Support • Next Steps",
       "preview": "The official Salesforce B2C Commerce IDE Extension for VS Code, Cursor, and other VS Code-compatible editors — code sync, sandbox management, API exploration, and debugging."
     },
     {

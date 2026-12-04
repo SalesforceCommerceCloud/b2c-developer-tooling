@@ -29,7 +29,7 @@
     "@salesforce/b2c-tooling-sdk": "workspace:*"
   },
   "peerDependencies": {
-    "@oclif/core": "^4"
+    "@oclif/core": "^4 || ^5"
   },
   "devDependencies": {
     "@eslint/compat": "catalog:",

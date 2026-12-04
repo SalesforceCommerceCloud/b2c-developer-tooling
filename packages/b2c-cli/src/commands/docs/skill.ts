@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
-import {Flags, ux} from '@oclif/core';
+import {Args, Flags, ux} from '@oclif/core';
 import {BaseCommand, TableRenderer, type ColumnDef} from '@salesforce/b2c-tooling-sdk/cli';
 import {
   GuidanceError,
@@ -36,7 +36,12 @@ const COLUMNS: Record<string, ColumnDef<GuidanceSummary>> = {
 const tableRenderer = new TableRenderer(COLUMNS);
 
 export default class DocsSkill extends BaseCommand<typeof DocsSkill> {
-  static args = {};
+  static args = {
+    query: Args.string({
+      description: 'Skill name, command or topic (e.g. "code deploy"), or search words',
+      multiple: true,
+    }),
+  };
 
   static description = t(
     'commands.docs.skill.description',
@@ -86,13 +91,10 @@ export default class DocsSkill extends BaseCommand<typeof DocsSkill> {
     }),
   };
 
-  static strict = false;
-
   protected catalogLoader: () => GuidanceCatalog | undefined = loadSkillCatalog;
 
   async run(): Promise<SkillResult> {
-    const {argv} = await this.parse(DocsSkill);
-    const query = (argv as string[]).join(' ').trim();
+    const query = (this.args.query ?? []).join(' ').trim();
     const {all, file, limit, search, section} = this.flags;
     const collection = all ? undefined : this.flags.collection;
 
