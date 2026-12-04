@@ -216,4 +216,13 @@ Changes `ui` (`mrt` or `b2c`), `scapi` (`true`/`false`), and/or `legacy-mrt-api`
 ```bash
 b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
 b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true
+
+# Same values as a JSON body (any subset of ui/scapi/legacy-mrt-api; cannot be combined with the flags above)
+b2c mrt project manage-access set -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}'
+
+# Non-interactive (CI, scripts, agents): --yes skips the prompt; the plan and warnings still print (omitted with --json)
+b2c mrt project manage-access set -p my-storefront --scapi true --yes
+b2c mrt project manage-access set -p my-storefront --scapi true --yes --json
 ```
+
+Without `--yes`, the command fails (after printing the plan) when it cannot prompt, for example when output is piped, and `--json` requires `--yes` whenever something would change. The `--json` result includes `applied`, the resulting `ui`/`scapi`/`legacy-mrt-api` values, and `changes` (`key`, `from`, `to`, `changed`).

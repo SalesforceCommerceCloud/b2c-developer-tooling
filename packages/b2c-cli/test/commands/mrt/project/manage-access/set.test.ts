@@ -42,20 +42,41 @@ describe('mrt project manage-access set', () => {
 
   async function createCommand(
     flags: Record<string, unknown>,
-    {confirmed = true, access = ACCESS}: {confirmed?: boolean; access?: StorefrontManageAccess} = {},
+    {
+      confirmed = true,
+      access = ACCESS,
+      interactive = true,
+      json = false,
+    }: {confirmed?: boolean; access?: StorefrontManageAccess; interactive?: boolean; json?: boolean} = {},
   ) {
     const command: any = new MrtProjectManageAccessSet([], config);
-    stubParse(command, flags, {});
+    stubParse(command, {yes: false, ...flags}, {});
     await command.init();
     sinon.stub(command, 'requireMrtCredentials').returns(void 0);
     sinon.stub(command, 'getMrtAuth').returns(AUTH);
     sinon.stub(command, 'resolvedConfig').get(() => ({values: {mrtProject: 'sf', mrtOrigin: 'https://mrt.test'}}));
+    sinon.stub(command, 'jsonEnabled').returns(json);
     const log = sinon.stub(ux, 'stdout');
+    const stderr = sinon.stub(ux, 'stderr');
     const confirm = sinon.stub().resolves(confirmed);
     const get = sinon.stub().resolves(access);
     const set = sinon.stub().resolves();
-    command.operations = {confirm, getStorefrontManageAccess: get, setStorefrontManageAccess: set};
-    return {command, log, confirm, get, set};
+    command.operations = {
+      confirm,
+      getStorefrontManageAccess: get,
+      setStorefrontManageAccess: set,
+      isInteractive: () => interactive,
+    };
+    return {command, log, stderr, confirm, get, set};
+  }
+
+  async function expectError(command: any, message: string): Promise<void> {
+    try {
+      await command.run();
+      expect.fail('should have thrown');
+    } catch (error) {
+      expect((error as Error).message).to.include(message);
+    }
   }
 
   it('shows environments and the before/after plan before confirming', async () => {
@@ -134,6 +155,145 @@ describe('mrt project manage-access set', () => {
     }
     expect(get.called).to.equal(false);
     expect(set.called).to.equal(false);
+  });
+
+  describe('--yes', () => {
+    it('skips the prompt but still prints the plan and warnings before applying', async () => {
+      const {command, log, confirm, set} = await createCommand(
+        {'legacy-mrt-api': 'false', yes: true},
+        {interactive: false},
+      );
+
+      await command.run();
+
+      expect(confirm.called).to.equal(false);
+      const plan = log.firstCall.args[0] as string;
+      expect(plan).to.include('  legacy-mrt-api: true -> false');
+      expect(plan).to.include('[!] Direct MRT API access will be BLOCKED immediately');
+      expect(log.firstCall.calledBefore(set.firstCall)).to.equal(true);
+      expect(set.firstCall.args[0]).to.include({mrtApiEnabled: false});
+      expect(log.lastCall.args[0]).to.match(/^Storefront "sf" permissions updated\./);
+    });
+  });
+
+  describe('non-interactive', () => {
+    it('fails after printing the plan instead of prompting when there is no TTY', async () => {
+      const {command, log, confirm, set} = await createCommand({ui: 'b2c'}, {interactive: false});
+
+      await expectError(command, 'no interactive terminal is available. Re-run with --yes');
+
+      expect(log.firstCall.args[0]).to.include('  ui: mrt -> b2c');
+      expect(confirm.called).to.equal(false);
+      expect(set.called).to.equal(false);
+    });
+
+    it('does not fail when nothing would change', async () => {
+      const {command, set} = await createCommand({ui: 'mrt'}, {interactive: false});
+
+      const result = await command.run();
+
+      expect(result.applied).to.equal(false);
+      expect(set.called).to.equal(false);
+    });
+  });
+
+  describe('--json', () => {
+    it('returns the result without printing the plan or next steps', async () => {
+      const {command, log, stderr, confirm, set} = await createCommand({scapi: 'true', yes: true}, {json: true});
+
+      const result = await command.run();
+
+      expect(confirm.called).to.equal(false);
+      expect(set.calledOnce).to.equal(true);
+      expect(log.called).to.equal(false);
+      expect(stderr.called).to.equal(false);
+      expect(result).to.deep.equal({
+        project: 'sf',
+        applied: true,
+        ui: 'mrt',
+        scapi: true,
+        'legacy-mrt-api': true,
+        changes: [
+          {key: 'ui', from: 'mrt', to: 'mrt', changed: false},
+          {key: 'scapi', from: false, to: true, changed: true},
+          {key: 'legacy-mrt-api', from: true, to: true, changed: false},
+        ],
+        environments: ACCESS.environments,
+        instances: ACCESS.instanceIds,
+      });
+    });
+
+    it('requires --yes when there are changes', async () => {
+      const {command, confirm, set} = await createCommand({scapi: 'true'}, {json: true});
+
+      await expectError(command, 'Re-run with --yes to apply them in --json');
+
+      expect(confirm.called).to.equal(false);
+      expect(set.called).to.equal(false);
+    });
+
+    it('reports the current state with applied: false when the user declines', async () => {
+      const {command, set} = await createCommand({ui: 'b2c'}, {confirmed: false});
+
+      const result = await command.run();
+
+      expect(set.called).to.equal(false);
+      expect(result).to.include({applied: false, ui: 'mrt', scapi: false, 'legacy-mrt-api': true});
+    });
+  });
+
+  describe('--body', () => {
+    it('behaves the same as the equivalent flags', async () => {
+      const viaFlags = await createCommand({ui: 'b2c', scapi: 'true', 'legacy-mrt-api': 'false'});
+      await viaFlags.command.run();
+      const flagsOutput = viaFlags.log.getCalls().map((c) => c.args[0]);
+      const flagsWrite = viaFlags.set.firstCall.args;
+      sinon.restore();
+
+      const viaBody = await createCommand({body: '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}'});
+      await viaBody.command.run();
+
+      expect(viaBody.set.firstCall.args).to.deep.equal(flagsWrite);
+      expect(viaBody.log.getCalls().map((c) => c.args[0])).to.deep.equal(flagsOutput);
+    });
+
+    it('accepts a subset of keys and only writes what changes', async () => {
+      const {command, set} = await createCommand({body: '{"scapi":true}', yes: true});
+
+      await command.run();
+
+      expect(set.firstCall.args[0]).to.deep.equal({
+        projectSlug: 'sf',
+        origin: 'https://mrt.test',
+        uiManagedAt: undefined,
+        scapiEnabled: true,
+        mrtApiEnabled: undefined,
+      });
+    });
+
+    it('rejects an invalid payload before calling the API', async () => {
+      const {command, get} = await createCommand({body: '{"scapi":"yes"}'});
+
+      await expectError(command, '"scapi" must be true or false');
+
+      expect(get.called).to.equal(false);
+    });
+
+    it('rejects an empty object', async () => {
+      const {command, get} = await createCommand({body: '{}'});
+
+      await expectError(command, 'provide at least one of ui, scapi, legacy-mrt-api');
+
+      expect(get.called).to.equal(false);
+    });
+
+    it('cannot be combined with value flags', async () => {
+      const {command, get} = await createCommand({body: '{"scapi":true}', ui: 'b2c'});
+
+      await expectError(command, '--body cannot be combined');
+
+      expect(get.called).to.equal(false);
+    });
   });
 
   it('propagates API errors without reporting success', async () => {
