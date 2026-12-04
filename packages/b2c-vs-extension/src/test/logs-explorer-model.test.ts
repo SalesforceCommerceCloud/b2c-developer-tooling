@@ -9,7 +9,7 @@ import {renderLogsExplorerHtml} from '../logs/logs-explorer-html.js';
 import {bucketRows, loadedFrom} from '../webview-ui/logs-explorer/Histogram.js';
 import {lcqlCompletions, lcqlValue} from '../webview-ui/logs-explorer/lcql.js';
 import {appendPage} from '../webview-ui/logs-explorer/pages.js';
-import {RETENTION_MS, validateRange} from '../webview-ui/logs-explorer/time.js';
+import {formatLoadedEdge, RETENTION_MS, validateRange} from '../webview-ui/logs-explorer/time.js';
 import {
   buildExplorerQuery,
   explorerCount,
@@ -180,6 +180,12 @@ suite('logs explorer model', () => {
     assert.strictEqual(loadedFrom(rows, from, true), from + 600_000);
     assert.strictEqual(loadedFrom(rows, from, false), undefined);
     assert.strictEqual(loadedFrom([], from, true), undefined);
+  });
+
+  test('formatLoadedEdge shows the time, with the date when the day differs', () => {
+    const ref = Date.parse('2026-12-04T09:00:00Z');
+    assert.strictEqual(formatLoadedEdge(Date.parse('2026-12-04T01:04:09.500Z'), ref), '01:04:09');
+    assert.strictEqual(formatLoadedEdge(Date.parse('2026-12-02T23:15:00Z'), ref), '12-02 23:15');
   });
 
   test('appendPage adds the next page after the rows shown, without repeats', () => {

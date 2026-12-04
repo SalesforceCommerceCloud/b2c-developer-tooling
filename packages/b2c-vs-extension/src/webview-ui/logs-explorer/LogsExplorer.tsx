@@ -16,11 +16,13 @@ import {appendPage} from './pages.js';
 import {knownValues} from './lcql.js';
 import {LogList} from './LogList.js';
 import {SearchBox} from './SearchBox.js';
+import {formatLoadedEdge} from './time.js';
 import {TimeRangePicker, type TimeRange} from './TimeRangePicker.js';
 import type {
   ExplorerFilter,
   ExplorerFilterField,
   ExplorerResults,
+  ExplorerRow,
   ExplorerSearchForm,
   LcqlSuggestion,
 } from './protocol.js';
@@ -39,6 +41,7 @@ export function LogsExplorer() {
   const [results, setResults] = useState<ExplorerResults>();
   const [status, setStatus] = useState<Status>({kind: 'idle'});
   const [more, setMore] = useState<MoreStatus>({kind: 'idle'});
+  const [topRow, setTopRow] = useState<ExplorerRow>();
   const [selectedKey, setSelectedKey] = useState<string>();
   const [wrap, setWrap] = useState(false);
   const [chart, setChart] = useState(true);
@@ -169,6 +172,7 @@ export function LogsExplorer() {
             from={fromMs}
             to={toMs}
             truncated={results.hasMore}
+            position={topRow && topRow.key !== rows[0]?.key ? topRow.timestampMs : undefined}
             onSelectRange={(from, to) =>
               update({from: new Date(from).toISOString(), to: new Date(Math.min(to, Date.now())).toISOString()}, true)
             }
@@ -227,6 +231,7 @@ export function LogsExplorer() {
             onOpen={(row) => postToHost({type: 'openEntry', row})}
             footer={results?.hasMore ? <LoadMore status={more} onLoad={loadMore} /> : undefined}
             onEndReached={results?.hasMore && more.kind === 'idle' ? loadMore : undefined}
+            onTopRowChange={setTopRow}
           />
         ) : (
           <div className="lx-empty">
@@ -313,7 +318,13 @@ function StatusLine({
           <strong>{results.rows.length.toLocaleString()}</strong> of <strong>{total}</strong> entries, newest first
         </>
       )}
-      {results.hasMore ? <span className="muted"> · scroll to load older entries</span> : null}
+      {results.hasMore && results.rows.length > 0 ? (
+        <span className="muted">
+          {' '}
+          · loaded back to {formatLoadedEdge(results.rows.at(-1)!.timestampMs, Date.parse(results.to))} UTC, scroll for
+          older
+        </span>
+      ) : null}
       {results.cappedWindows > 0 ? (
         <span className="muted"> · some periods matched over 10,000 entries in one second and were skipped</span>
       ) : null}

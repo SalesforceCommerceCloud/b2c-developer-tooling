@@ -86,3 +86,13 @@ export function rangeLabel(range: {from?: string; to?: string; window?: string})
   }
   return TIME_PRESETS.find((p) => p.value === range.window)?.label ?? 'Last hour';
 }
+
+/**
+ * The oldest loaded time for the status line: `HH:mm:ss` when it is on the
+ * same UTC day as `reference`, else `MM-DD HH:mm`.
+ */
+export function formatLoadedEdge(ms: number, reference: number): string {
+  const iso = new Date(ms).toISOString();
+  const sameDay = iso.slice(0, 10) === new Date(reference).toISOString().slice(0, 10);
+  return sameDay ? iso.slice(11, 19) : `${iso.slice(5, 10)} ${iso.slice(11, 16)}`;
+}

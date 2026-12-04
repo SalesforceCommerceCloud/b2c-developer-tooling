@@ -85,12 +85,14 @@ const TICKS = [0.25, 0.5, 0.75];
 interface Props {
   from: number;
   onSelectRange: (from: number, to: number) => void;
+  /** Time of the entry at the top of the list, marked on the chart while scrolled. */
+  position?: number;
   rows: ExplorerRow[];
   to: number;
   truncated?: boolean;
 }
 
-export function Histogram({from, onSelectRange, rows, to, truncated = false}: Props) {
+export function Histogram({from, onSelectRange, position, rows, to, truncated = false}: Props) {
   const {buckets, stepMs} = useMemo(() => bucketRows(rows, from, to), [rows, from, to]);
   const [hover, setHover] = useState<Bucket>();
   const max = Math.max(1, ...buckets.map((b) => b.total));
@@ -98,6 +100,8 @@ export function Histogram({from, onSelectRange, rows, to, truncated = false}: Pr
   const span = Math.max(1, to - from);
   const notLoadedUntil = loadedFrom(rows, from, truncated);
   const notLoadedPct = notLoadedUntil === undefined ? 0 : ((notLoadedUntil - from) / span) * 100;
+  const positionPct =
+    position === undefined || position < from || position > to ? undefined : ((position - from) / span) * 100;
 
   return (
     <div className="lx-histogram">
@@ -125,6 +129,13 @@ export function Histogram({from, onSelectRange, rows, to, truncated = false}: Pr
             {notLoadedPct > 12 ? <span>Not loaded</span> : null}
           </div>
         ) : null}
+        {positionPct === undefined ? null : (
+          <div
+            className="lx-histogram__position"
+            style={{left: `${positionPct}%`}}
+            title={`Viewing entries from ${formatUtc(position!)} UTC`}
+          />
+        )}
         <svg
           className="lx-histogram__chart"
           viewBox={`0 0 100 ${HEIGHT}`}
