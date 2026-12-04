@@ -1,5 +1,5 @@
 ---
-description: Commands for viewing configuration, managing instances, installing AI agent skills, and generating IDE integration scripts.
+description: Commands for viewing configuration, managing instances, installing AI agent skills, generating IDE integration scripts, and creating Cyberduck profiles.
 ---
 
 # Setup Commands
@@ -571,6 +571,49 @@ b2c code list -i production # Uses production
 ```
 
 With a [plugin config source](../guide/extending#instance-management-methods), each source keeps its own active instance, and the highest-priority source's active instance is the default. If another source's active instance still wins after `set-active`, the command warns and names it.
+
+## b2c setup cyberduck
+
+Create a [Cyberduck](https://cyberduck.io/) (or Mountain Duck) profile for browsing the instance's WebDAV files. You sign in with your Account Manager account, so you don't need to create or store a WebDAV access key or password. See the [Cyberduck guide](../guide/cyberduck).
+
+### Usage
+
+```bash
+b2c setup cyberduck [FLAGS]
+```
+
+### Flags
+
+| Flag             | Description                                                                                                                                    | Default                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `--open`         | Install the profile in Cyberduck                                                                                                               | `false`                 |
+| `--root`, `-r`   | Folder the bookmark opens in: `impex`, `temp`, `cartridges`, `realmdata`, `catalogs`, `libraries`, `static`, `dynamic`, `logs`, `securitylogs` | `impex`                 |
+| `--name`         | Bookmark name                                                                                                                                  | Instance name           |
+| `--output`, `-o` | File or folder to save the profile to                                                                                                          | Current directory       |
+| `--force`, `-f`  | Overwrite an existing profile file                                                                                                             | `false`                 |
+| `--client-id`    | Sign in with your organization's own public client instead of the built-in one                                                                 | Built-in client         |
+| `--redirect-uri` | Redirect URI of `--client-id`                                                                                                                  | `http://localhost:8080` |
+| `--json`         | Output the profile details as JSON                                                                                                             | `false`                 |
+
+Use `--instance` or `--server` to choose the instance. An API client in your configuration isn't used; Cyberduck can't sign in with a client secret.
+
+### Examples
+
+```bash
+# Create and install a profile for the active instance
+b2c setup cyberduck --open
+
+# Profile for another instance that opens in Cartridges
+b2c setup cyberduck --instance staging --root cartridges --open
+
+# Sign in with your own client
+b2c setup cyberduck --client-id my-public-client --redirect-uri http://localhost:9000
+```
+
+### See Also
+
+- [Cyberduck guide](../guide/cyberduck)
+- [WebDAV commands](./webdav)
 
 ## b2c setup openshell
 

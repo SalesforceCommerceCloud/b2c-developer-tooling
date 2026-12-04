@@ -100,6 +100,11 @@
       "types": "./dist/esm/schemas/index.d.ts",
       "default": "./dist/esm/schemas/index.js"
     },
+    "./cyberduck": {
+      "development": "./src/cyberduck/index.ts",
+      "types": "./dist/esm/cyberduck/index.d.ts",
+      "default": "./dist/esm/cyberduck/index.js"
+    },
     "./openshell": {
       "development": "./src/openshell/index.ts",
       "types": "./dist/esm/openshell/index.d.ts",
