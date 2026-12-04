@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
-import {Flags} from '@oclif/core';
+import {Flags, ux} from '@oclif/core';
 import {MrtCommand} from '@salesforce/b2c-tooling-sdk/cli';
 import {
   getStorefrontManageAccess,
@@ -104,7 +104,7 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
     const changedEntries = plan.filter((e) => e.changed);
 
     const envLines = formatEnvironments(access.environments);
-    this.log(
+    ux.stdout(
       [
         formatResolvedSummary(access.slug, access.environments, access.instanceIds),
         ...(envLines.length > 0 ? ['', ...envLines] : []),
@@ -122,7 +122,7 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       t('commands.mrt.project.manage-access.set.confirm', 'Apply these changes?'),
     );
     if (!confirmed) {
-      this.log(t('commands.mrt.project.manage-access.set.cancelled', 'No changes applied.'));
+      ux.stdout(t('commands.mrt.project.manage-access.set.cancelled', 'No changes applied.'));
       return;
     }
 
@@ -137,6 +137,6 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       auth,
     );
 
-    this.log(formatManageAccessApplied(access.slug, changedEntries, access.instanceIds));
+    ux.stdout(formatManageAccessApplied(access.slug, changedEntries, access.instanceIds));
   }
 }

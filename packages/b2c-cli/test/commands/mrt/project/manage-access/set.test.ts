@@ -6,7 +6,7 @@
 
 import {expect} from 'chai';
 import sinon from 'sinon';
-import {Config} from '@oclif/core';
+import {Config, ux} from '@oclif/core';
 import type {StorefrontManageAccess} from '@salesforce/b2c-tooling-sdk/operations/mrt';
 import MrtProjectManageAccessSet from '../../../../../src/commands/mrt/project/manage-access/set.js';
 import {isolateConfig, restoreConfig} from '@salesforce/b2c-tooling-sdk/test-utils';
@@ -50,7 +50,7 @@ describe('mrt project manage-access set', () => {
     sinon.stub(command, 'requireMrtCredentials').returns(void 0);
     sinon.stub(command, 'getMrtAuth').returns(AUTH);
     sinon.stub(command, 'resolvedConfig').get(() => ({values: {mrtProject: 'sf', mrtOrigin: 'https://mrt.test'}}));
-    const log = sinon.stub(command, 'log');
+    const log = sinon.stub(ux, 'stdout');
     const confirm = sinon.stub().resolves(confirmed);
     const get = sinon.stub().resolves(access);
     const set = sinon.stub().resolves();
@@ -68,7 +68,7 @@ describe('mrt project manage-access set', () => {
     await command.run();
 
     expect(get.firstCall.args).to.deep.equal([{projectSlug: 'sf', origin: 'https://mrt.test'}, AUTH]);
-    const output: string = log.firstCall.args[0];
+    const output = log.firstCall.args[0] as string;
     expect(output).to.include('Resolving instances for "sf"... found 3 environments across 2 instances.');
     expect(output).to.include(
       'Environments:\n  production  aaaa_prd\n  staging     aaaa_stg\n  sandbox     (no B2C instance connected)',
@@ -95,7 +95,7 @@ describe('mrt project manage-access set', () => {
       mrtApiEnabled: undefined,
     });
     expect(set.firstCall.args[1]).to.equal(AUTH);
-    const applied: string = log.lastCall.args[0];
+    const applied = log.lastCall.args[0] as string;
     expect(applied).to.match(/^Storefront "sf" permissions updated\./);
     expect(applied).to.include('     - aaaa_prd\n     - aaaa_stg\n');
     expect(applied).to.include('  3. Create a SCAPI API client for this storefront:');
