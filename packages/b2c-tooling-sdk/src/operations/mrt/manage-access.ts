@@ -14,10 +14,14 @@
  */
 import type {AuthStrategy} from '../../auth/types.js';
 import {createMrtB2CClient} from '../../clients/mrt-b2c.js';
+import {createMrtClient, DEFAULT_MRT_ORIGIN} from '../../clients/mrt.js';
+import type {components} from '../../clients/mrt.js';
 import {getLogger} from '../../logging/logger.js';
 import {toB2COrigin} from './b2c-config.js';
 import {listEnvs} from './env.js';
 import {getProject} from './project.js';
+
+type PatchedAPIProjectV2Update = components['schemas']['PatchedAPIProjectV2Update'];
 
 /**
  * Surface where a storefront's governance is managed.
@@ -140,4 +144,80 @@ export async function getStorefrontManageAccess(
     environments,
     instanceIds,
   };
+}
+
+/**
+ * Manage-access fields to change. Omitted fields are left unchanged.
+ */
+export interface StorefrontManageAccessChanges {
+  /** Surface managing the storefront. */
+  uiManagedAt?: UiManagedAt;
+  /** Whether the SCAPI MRT Admin API is enabled. */
+  scapiEnabled?: boolean;
+  /** Whether direct (legacy) MRT API access is enabled. */
+  mrtApiEnabled?: boolean;
+}
+
+/**
+ * Options for setting storefront manage-access state.
+ */
+export interface SetStorefrontManageAccessOptions extends StorefrontManageAccessChanges {
+  /**
+   * Project slug.
+   */
+  projectSlug: string;
+
+  /**
+   * MRT API origin URL.
+   * @default "https://cloud.mobify.com"
+   */
+  origin?: string;
+}
+
+/**
+ * Applies manage-access changes to a storefront in a single PATCH request.
+ * Only the supplied fields are sent.
+ *
+ * @param options - Operation options
+ * @param auth - Authentication strategy (ApiKeyStrategy)
+ * @throws Error if no changes are supplied or the API rejects the update
+ *
+ * @example
+ * ```typescript
+ * import { setStorefrontManageAccess } from '@salesforce/b2c-tooling-sdk/operations/mrt';
+ *
+ * await setStorefrontManageAccess({ projectSlug: 'my-storefront', uiManagedAt: 'b2c', scapiEnabled: true }, auth);
+ * ```
+ */
+export async function setStorefrontManageAccess(
+  options: SetStorefrontManageAccessOptions,
+  auth: AuthStrategy,
+): Promise<void> {
+  const logger = getLogger();
+  const {projectSlug, origin, uiManagedAt, scapiEnabled, mrtApiEnabled} = options;
+
+  const body: PatchedAPIProjectV2Update = {};
+  if (uiManagedAt !== undefined) body.ui_managed_at = uiManagedAt;
+  if (scapiEnabled !== undefined) body.is_scapi_enabled = scapiEnabled;
+  if (mrtApiEnabled !== undefined) body.is_mrt_api_enabled = mrtApiEnabled;
+
+  if (Object.keys(body).length === 0) {
+    throw new Error('No manage-access changes to apply.');
+  }
+
+  logger.debug({projectSlug, body}, '[MRT] Updating storefront manage-access');
+
+  const client = createMrtClient({origin: origin || DEFAULT_MRT_ORIGIN}, auth);
+  const {error} = await client.PATCH('/api/projects/{project_slug}/', {
+    params: {path: {project_slug: projectSlug}},
+    body,
+  });
+
+  if (error) {
+    const message =
+      typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as {message: unknown}).message)
+        : JSON.stringify(error);
+    throw new Error(`Failed to update manage-access for ${projectSlug}: ${message}`);
+  }
 }
