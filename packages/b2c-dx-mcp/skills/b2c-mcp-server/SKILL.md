@@ -17,6 +17,7 @@ Read only the skill that matches the task; each links its own references.
 | Write data SCAPI cannot, e.g. promotion discount rules (required before `site_archive_import`)                                   | `skill://mcp/b2c-mcp-site-import/SKILL.md`                                                          |
 | Configuration, credentials, access grants, wrong target                                                                          | `skill://mcp/b2c-mcp-config/SKILL.md`                                                               |
 | Server-side script debugging                                                                                                     | `skill://mcp/b2c-mcp-debugger/SKILL.md`                                                             |
+| Instance logs: search errors, trace a request, follow a stack trace (Logs API or log files)                                      | `skill://mcp/b2c-mcp-logs/SKILL.md`                                                                 |
 | Dashboard, Claude artifact or Cowork page showing B2C data                                                                       | `skill://mcp/b2c-mcp-claude-artifacts/SKILL.md`                                                     |
 | Instance files and selected cartridge uploads                                                                                    | [files](references/files.md)                                                                        |
 | Production incident or unknown operational signal                                                                                | `skill://b2c-ops/b2c-production-triage/SKILL.md`                                                    |
@@ -80,6 +81,7 @@ Use launch arguments/environment for server settings, not project `.env` or `dw.
   `content` or `sourcePath`. Prefer these over a terminal for supported transfers.
   [File choices and limits](references/files.md).
 - Debug: [MCP debugger](skill://mcp/b2c-mcp-debugger/SKILL.md). CLI/IDE only when requested.
+- Logs: [instance logs](skill://mcp/b2c-mcp-logs/SKILL.md) for tool choice, queries, and Logs API limits.
 - Prefer dedicated tools for their workflows. For other Commerce API tasks,
   use `scapi_search` / `scapi_execute`: products, campaigns, promotions, jobs,
   code versions, site cartridge paths, and more. Read [the SCAPI skill](skill://mcp/b2c-mcp-scapi/SKILL.md)

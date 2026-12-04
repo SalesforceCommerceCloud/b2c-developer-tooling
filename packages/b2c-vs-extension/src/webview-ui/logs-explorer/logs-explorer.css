@@ -1,0 +1,872 @@
+/*
+ * Copyright (c) 2025, Salesforce, Inc.
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Logs Explorer styles. Builds on the shared webview stylesheet (cip-styles.css)
+ * for buttons, inputs, icons, and theme tokens.
+ */
+
+html,
+body.logs-explorer,
+body.logs-explorer #root {
+  height: 100%;
+  overflow: hidden;
+}
+
+.lx-app {
+  --lx-error: var(--vscode-errorForeground, #f14c4c);
+  --lx-warn: var(--vscode-editorWarning-foreground, #cca700);
+  --lx-info: var(--vscode-editorInfo-foreground, #3794ff);
+  --lx-muted: var(--vscode-descriptionForeground);
+  --lx-border: var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  --lx-mono: var(--vscode-editor-font-family, monospace);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.lx-spacer {
+  flex: 1;
+}
+.muted {
+  color: var(--lx-muted);
+}
+
+/* === TOP BAR (fixed) === */
+.lx-top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 0;
+  border-bottom: 1px solid var(--lx-border);
+  background: var(--vscode-editor-background);
+}
+.lx-top__row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.lx-run {
+  padding: 0 14px;
+}
+
+/* Search box with the LCQL toggle attached on the left. */
+.lx-search {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  border: 1px solid var(--vscode-input-border, var(--lx-border));
+  border-radius: var(--cip-radius-sm);
+  background: var(--vscode-input-background);
+}
+.lx-search:focus-within {
+  border-color: var(--vscode-focusBorder);
+}
+.lx-search__mode {
+  flex: none;
+  border: none;
+  border-right: 1px solid var(--vscode-input-border, var(--lx-border));
+  border-radius: var(--cip-radius-sm) 0 0 var(--cip-radius-sm);
+  background: transparent;
+  color: var(--lx-muted);
+  font: 600 11px var(--vscode-font-family);
+  letter-spacing: 0.04em;
+  padding: 0 10px;
+  cursor: pointer;
+}
+.lx-search__mode:hover {
+  color: var(--vscode-foreground);
+  background: var(--vscode-list-hoverBackground);
+}
+.lx-search__mode.is-on {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+.lx-search__field {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.lx-search__icon {
+  position: absolute;
+  left: 9px;
+  color: var(--lx-muted);
+  pointer-events: none;
+}
+.lx-search__input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--vscode-input-foreground);
+  padding: 7px 28px 7px 30px;
+  font-size: 13px;
+  font-family: var(--vscode-font-family);
+}
+.lx-search--lcql .lx-search__input {
+  font-family: var(--lx-mono);
+  font-size: var(--vscode-editor-font-size, 13px);
+}
+.lx-search__clear {
+  position: absolute;
+  right: 4px;
+}
+
+/* LCQL suggestions, styled like the editor's suggest widget. */
+.lx-suggest {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  min-width: 340px;
+  max-height: 18em;
+  overflow: auto;
+  z-index: 30;
+  list-style: none;
+  padding: 2px 0;
+  background: var(--vscode-editorSuggestWidget-background, var(--vscode-editorWidget-background));
+  color: var(--vscode-editorSuggestWidget-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-editorSuggestWidget-border, var(--lx-border));
+  border-radius: var(--cip-radius-sm);
+  box-shadow: 0 4px 12px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+.lx-suggest li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+  cursor: pointer;
+  font-family: var(--lx-mono);
+  font-size: 12px;
+  line-height: 20px;
+}
+.lx-suggest li.is-active {
+  background: var(--vscode-editorSuggestWidget-selectedBackground, var(--vscode-list-activeSelectionBackground));
+  color: var(--vscode-editorSuggestWidget-selectedForeground, var(--vscode-list-activeSelectionForeground));
+}
+.lx-suggest__kind {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+  text-align: center;
+  border-radius: 3px;
+  font: 700 10px var(--vscode-font-family);
+  color: var(--vscode-editor-background);
+}
+.lx-suggest__kind--field {
+  background: var(--vscode-symbolIcon-fieldForeground, #75beff);
+}
+.lx-suggest__kind--operator {
+  background: var(--vscode-symbolIcon-operatorForeground, #c586c0);
+}
+.lx-suggest__kind--value {
+  background: var(--vscode-symbolIcon-constantForeground, #4ec9b0);
+}
+.lx-suggest__label {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lx-suggest__detail {
+  flex: none;
+  color: var(--lx-muted);
+  font-family: var(--vscode-font-family);
+  font-size: 11px;
+}
+
+/* Time range */
+.lx-time {
+  position: relative;
+  flex: none;
+}
+.lx-time__button {
+  height: 100%;
+}
+.lx-clock {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  position: relative;
+}
+.lx-clock::after {
+  content: '';
+  position: absolute;
+  left: 4.5px;
+  top: 1.5px;
+  width: 3px;
+  height: 3.5px;
+  border-left: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+}
+.lx-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-editorWidget-border, var(--lx-border));
+  border-radius: var(--cip-radius-md);
+  box-shadow: 0 6px 18px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+.lx-time__popover {
+  display: flex;
+  width: 470px;
+}
+.lx-time__presets {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-right: 1px solid var(--lx-border);
+  min-width: 140px;
+}
+.lx-time__preset {
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--vscode-foreground);
+  padding: 5px 10px;
+  border-radius: var(--cip-radius-sm);
+  font: 12px var(--vscode-font-family);
+  cursor: pointer;
+}
+.lx-time__preset:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+.lx-time__preset.is-active {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+.lx-time__custom {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.lx-time__title {
+  font-weight: 600;
+  font-size: 12px;
+}
+.lx-time__custom label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--lx-muted);
+}
+.lx-time__custom input {
+  color-scheme: light dark;
+}
+.lx-time__quick {
+  display: flex;
+  justify-content: flex-end;
+}
+.lx-time__error {
+  color: var(--lx-error);
+  font-size: 11px;
+}
+.lx-time__actions,
+.lx-add__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+/* === FILTERS === */
+.lx-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.lx-levels {
+  display: inline-flex;
+  border: 1px solid var(--lx-border);
+  border-radius: var(--cip-radius-sm);
+  overflow: hidden;
+}
+.lx-level {
+  border: none;
+  border-right: 1px solid var(--lx-border);
+  background: transparent;
+  color: var(--lx-muted);
+  font: 600 10.5px var(--vscode-font-family);
+  letter-spacing: 0.03em;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.lx-level:last-child {
+  border-right: none;
+}
+.lx-level:hover {
+  background: var(--vscode-list-hoverBackground);
+  color: var(--vscode-foreground);
+}
+.lx-level.is-on {
+  color: var(--vscode-foreground);
+  background: var(--cip-accent-soft);
+}
+.lx-level--FATAL.is-on,
+.lx-level--ERROR.is-on {
+  color: var(--lx-error);
+  background: var(--cip-error-soft);
+}
+.lx-level--WARN.is-on {
+  color: var(--lx-warn);
+  background: var(--cip-warning-soft);
+}
+.lx-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 340px;
+  padding: 1px 3px 1px 2px;
+  border-radius: 11px;
+  font-size: 11px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+}
+.lx-chip--not {
+  background: var(--cip-error-soft);
+  color: var(--vscode-foreground);
+  outline: 1px dashed var(--lx-error);
+  outline-offset: -1px;
+}
+.lx-chip--info {
+  margin-right: 8px;
+}
+.lx-chip__op {
+  border: none;
+  border-radius: 9px;
+  padding: 0 6px;
+  font: 700 9.5px var(--vscode-font-family);
+  background: rgba(0, 0, 0, 0.18);
+  color: inherit;
+  cursor: pointer;
+}
+.lx-chip--not .lx-chip__op {
+  background: var(--lx-error);
+  color: var(--vscode-editor-background);
+}
+.lx-chip__field {
+  opacity: 0.8;
+}
+.lx-chip__value {
+  font-family: var(--lx-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lx-chip__remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  --cip-icon-size: 9px;
+}
+.lx-chip__remove:hover {
+  background: rgba(0, 0, 0, 0.2);
+}
+.lx-add {
+  position: relative;
+}
+.lx-add .btn-ghost {
+  height: 22px;
+}
+.lx-add__popover {
+  left: 0;
+  right: auto;
+  width: 320px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lx-add__row {
+  display: flex;
+  gap: 6px;
+}
+.lx-add__op {
+  width: 90px;
+  flex: none;
+}
+
+.lx-link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--vscode-textLink-foreground);
+  font: 11px var(--vscode-font-family);
+  cursor: pointer;
+}
+.lx-link:hover {
+  text-decoration: underline;
+}
+.lx-icon-btn {
+  border: none;
+  background: transparent;
+  color: var(--lx-muted);
+  width: 20px;
+  height: 20px;
+  border-radius: var(--cip-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  --cip-icon-size: 11px;
+}
+.lx-icon-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+  color: var(--vscode-foreground);
+}
+.lx-minus::before {
+  content: '';
+  display: block;
+  width: 9px;
+  border-top: 1.5px solid currentColor;
+}
+.lx-copy {
+  width: 9px;
+  height: 10px;
+  border: 1.3px solid currentColor;
+  border-radius: 1.5px;
+  box-shadow:
+    2px -2px 0 -0.5px var(--vscode-editor-background),
+    2px -2px 0 0.8px currentColor;
+}
+
+/* === HISTOGRAM === */
+.lx-histogram {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lx-histogram__meta,
+.lx-histogram__axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--lx-muted);
+}
+.lx-histogram__legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lx-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-left: 6px;
+}
+.lx-histogram__plot {
+  position: relative;
+  height: 56px;
+  border-bottom: 1px solid var(--lx-border);
+}
+.lx-histogram__chart {
+  position: relative;
+  width: 100%;
+  height: 56px;
+  display: block;
+}
+.lx-histogram__grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--lx-border);
+  opacity: 0.6;
+  pointer-events: none;
+}
+.lx-histogram__max {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  font-size: 9.5px;
+  line-height: 1;
+  color: var(--lx-muted);
+  background: var(--vscode-editor-background);
+  padding-right: 3px;
+  pointer-events: none;
+}
+.lx-histogram__unloaded {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px dashed var(--lx-border);
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--lx-muted) 14%, transparent) 5px 6px
+  );
+  pointer-events: none;
+}
+.lx-histogram__unloaded span {
+  font-size: 10.5px;
+  color: var(--lx-muted);
+  background: var(--vscode-editor-background);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+.lx-histogram__axis {
+  position: relative;
+}
+.lx-histogram__tick {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.lx-bar-empty {
+  fill: var(--lx-muted);
+  opacity: 0.35;
+}
+.lx-bar-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+g:hover > .lx-bar-hit {
+  fill: var(--vscode-list-hoverBackground);
+}
+.lx-bar--error,
+.lx-swatch--error {
+  fill: var(--lx-error);
+  background: var(--lx-error);
+}
+.lx-bar--warn,
+.lx-swatch--warn {
+  fill: var(--lx-warn);
+  background: var(--lx-warn);
+}
+.lx-bar--other,
+.lx-swatch--other {
+  fill: var(--lx-info);
+  background: var(--lx-info);
+  opacity: 0.75;
+}
+
+/* === STATUS ROW === */
+.lx-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  font-size: 12px;
+}
+.lx-status__text {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.lx-status__error {
+  color: var(--lx-error);
+}
+.lx-instance {
+  color: var(--lx-muted);
+  font-size: 11px;
+}
+.lx-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--lx-muted);
+}
+.lx-option .select {
+  width: auto;
+  padding: 1px 4px;
+  font-size: 11px;
+}
+.lx-toggle {
+  border: 1px solid var(--lx-border);
+  background: transparent;
+  color: var(--lx-muted);
+  font: 11px var(--vscode-font-family);
+  padding: 1px 8px;
+  border-radius: var(--cip-radius-sm);
+  cursor: pointer;
+}
+.lx-toggle.is-on {
+  color: var(--vscode-foreground);
+  background: var(--cip-accent-soft);
+}
+
+/* === MAIN: list + details, each scrolls on its own === */
+.lx-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lx-main.has-detail {
+  grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+}
+.lx-list {
+  overflow: auto;
+  outline: none;
+  min-height: 0;
+}
+.lx-list:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+.lx-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding: 4px 14px 5px 11px;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--vscode-editorGroup-border, rgba(128, 128, 128, 0.12));
+  cursor: pointer;
+}
+.lx-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+.lx-row.is-selected {
+  background: var(--vscode-list-inactiveSelectionBackground);
+}
+.lx-list:focus .lx-row.is-selected {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+.lx-row--ERROR,
+.lx-row--FATAL {
+  border-left-color: var(--lx-error);
+}
+.lx-row--WARN {
+  border-left-color: var(--lx-warn);
+}
+.lx-row--INFO {
+  border-left-color: var(--lx-info);
+}
+.lx-row__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  min-width: 0;
+}
+.lx-row__time {
+  font-family: var(--lx-mono);
+  color: var(--lx-muted);
+  flex: none;
+}
+.lx-row.is-selected .lx-row__time {
+  color: inherit;
+}
+.lx-row__category {
+  font-family: var(--lx-mono);
+  color: var(--lx-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lx-row__tag {
+  flex: none;
+  font-size: 9.5px;
+  padding: 0 5px;
+  border: 1px solid var(--lx-border);
+  border-radius: 8px;
+  color: var(--lx-muted);
+}
+.lx-row__message {
+  font-family: var(--lx-mono);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+.lx-row.is-wrapped .lx-row__message {
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+.lx-badge {
+  flex: none;
+  font: 700 9.5px var(--vscode-font-family);
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: var(--lx-muted);
+  border: 1px solid currentColor;
+}
+.lx-badge--ERROR,
+.lx-badge--FATAL {
+  color: var(--lx-error);
+}
+.lx-badge--FATAL {
+  background: var(--cip-error-soft);
+}
+.lx-badge--WARN {
+  color: var(--lx-warn);
+}
+.lx-badge--INFO {
+  color: var(--lx-info);
+}
+
+.lx-detail {
+  border-left: 1px solid var(--lx-border);
+  overflow: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lx-detail__bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--vscode-editor-background);
+  border-bottom: 1px solid var(--lx-border);
+}
+.lx-detail__bar .btn-ghost {
+  height: 22px;
+}
+.lx-detail__time {
+  font-family: var(--lx-mono);
+  font-size: 11.5px;
+}
+.lx-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 1px 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+}
+.lx-fields dt {
+  color: var(--lx-muted);
+  line-height: 22px;
+}
+.lx-fields dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.lx-fields__value {
+  font-family: var(--lx-mono);
+  word-break: break-all;
+}
+.lx-fields__actions {
+  display: inline-flex;
+  gap: 1px;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.lx-fields dd:hover .lx-fields__actions,
+.lx-fields__actions:focus-within,
+.lx-fields__actions--visible {
+  opacity: 1;
+}
+.lx-message {
+  margin: 0 12px 12px;
+  padding: 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--lx-mono);
+  font-size: var(--vscode-editor-font-size, 12px);
+  line-height: 1.45;
+  background: var(--vscode-textCodeBlock-background);
+  border-radius: var(--cip-radius-sm);
+  user-select: text;
+}
+
+.lx-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--lx-muted);
+}
+.lx-empty__title {
+  font-weight: 600;
+  color: var(--vscode-foreground);
+}
+
+/* Next page, after the last row. */
+.lx-list__footer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+.lx-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 44px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+}
+
+/* The list with the floating "back to newest" button. */
+.lx-list-wrap {
+  position: relative;
+  display: grid;
+  min-height: 0;
+}
+.lx-back-to-newest {
+  position: absolute;
+  top: 10px;
+  right: 18px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* Where the top of the list is, on the chart. */
+.lx-histogram__position {
+  position: absolute;
+  top: -3px;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid var(--vscode-focusBorder);
+  pointer-events: none;
+  z-index: 1;
+}
+.lx-histogram__position::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -5px;
+  border: 4px solid transparent;
+  border-top-color: var(--vscode-focusBorder);
+}

@@ -32,6 +32,7 @@ grep -rn "TODO(screenshot)" docs/vscode-extension/
 | `content-libraries` | `features.md` |
 | `code-sync` | `features.md`, `index.md` |
 | `api-browser` | `features.md` |
+| `logs-explorer` | `index.md` |
 | `script-debugger` | `features.md`, `index.md` |
 | `page-designer-assistant` | `features.md`, `index.md` |
 | `scaffold-picker` | `features.md` |

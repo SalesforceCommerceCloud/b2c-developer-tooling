@@ -326,6 +326,9 @@
           }
         }
       },
+      "logs": {
+        "description": "Read, search, and tail instance logs\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/logs.html"
+      },
       "metrics": {
         "description": "[CLOSED BETA] Retrieve observability metrics from SCAPI Metrics API\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/metrics.html"
       },
