@@ -161,6 +161,9 @@ b2c mrt project manage-access get -p my-storefront
 
 # Change it (prompts to confirm; only the passed flags are changed; requires a trusted caller)
 b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
+
+# Same change as a JSON body, without prompting (required when not in an interactive terminal)
+b2c mrt project manage-access set -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}' --yes
 ```
 
 ### URL Redirects
