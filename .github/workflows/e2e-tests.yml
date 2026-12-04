@@ -45,7 +45,7 @@ jobs:
         node-version: [22.x]
     runs-on: ubuntu-latest
     environment: e2e-dev
-    timeout-minutes: 40
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -151,7 +151,7 @@ jobs:
         node-version: [22.x]
     runs-on: windows-latest
     environment: e2e-dev
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash

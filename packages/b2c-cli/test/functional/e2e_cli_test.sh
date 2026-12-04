@@ -144,6 +144,23 @@ echo "  Instance: $INSTANCE_NUM"
 echo "  Tenant ID: $TENANT_ID"
 echo ""
 
+# A new sandbox reports started before its SCAPI tenant is provisioned; SCAPI returns
+# 404 for the organization until then, typically for 10-20 minutes.
+echo "Waiting for SCAPI on $TENANT_ID..."
+SCAPI_WAIT_START=$(date +%s)
+until $CLI code list --server "$SERVER" --api-backend scapi --short-code "$SFCC_SHORTCODE" \
+    --tenant-id "$TENANT_ID" --json > /dev/null 2>&1; do
+    SCAPI_WAITED=$(( $(date +%s) - SCAPI_WAIT_START ))
+    if [ "$SCAPI_WAITED" -ge 1500 ]; then
+        echo "FAILED: SCAPI not ready for $TENANT_ID after ${SCAPI_WAITED}s"
+        exit 1
+    fi
+    echo "  SCAPI not ready yet (${SCAPI_WAITED}s); retrying in 30s"
+    sleep 30
+done
+echo "SUCCESS: SCAPI ready after $(( $(date +%s) - SCAPI_WAIT_START ))s"
+echo ""
+
 ################################################################################
 # 2. List and Verify Sandbox
 ################################################################################

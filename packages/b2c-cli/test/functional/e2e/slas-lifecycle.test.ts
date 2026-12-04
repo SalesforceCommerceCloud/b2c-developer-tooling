@@ -7,7 +7,15 @@
 import {expect} from 'chai';
 import crypto from 'node:crypto';
 import {getSharedContext, hasSharedSandbox} from './shared-context.js';
-import {parseJSONErrorOutput, parseJSONOutput, runCLIWithRetry, TIMEOUTS, toString} from './test-utils.js';
+import {
+  parseJSONErrorOutput,
+  parseJSONOutput,
+  runCLIWithRetry,
+  SANDBOX_READY_TIMEOUT,
+  TIMEOUTS,
+  toString,
+  waitForScapiReady,
+} from './test-utils.js';
 import type {Result as ExecaReturnValue} from 'execa';
 
 /**
@@ -60,7 +68,7 @@ describe('SLAS Lifecycle E2E Tests', function () {
     } else {
       // Create own sandbox
       console.log('No shared sandbox, creating dedicated sandbox for SLAS tests...');
-      this.timeout(TIMEOUTS.ODS_OPERATION);
+      this.timeout(SANDBOX_READY_TIMEOUT);
 
       const odsCreate = await runCLIWithRetry(['ods', 'create', '--realm', realm, '--ttl', '24', '--wait', '--json'], {
         timeout: TIMEOUTS.ODS_OPERATION,
@@ -78,6 +86,7 @@ describe('SLAS Lifecycle E2E Tests', function () {
       tenantId = `${realm}_${instanceNum}`;
 
       console.log(`  ✓ Created sandbox ${odsId} (Tenant: ${tenantId})`);
+      await waitForScapiReady({hostname: ods.hostName, shortCode, tenantId});
     }
   });
 
