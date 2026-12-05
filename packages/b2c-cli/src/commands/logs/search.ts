@@ -57,7 +57,7 @@ export default class LogsSearch extends LogsApiCommand<typeof LogsSearch> {
   static description = withDocs(
     t(
       'commands.logs.search.description',
-      '[CLOSED BETA] Search log entries with the Logs API: keywords, severity, category, request, session, and time range, up to 15 days back',
+      'Search log entries with the Logs API: keywords, severity, category, request, session, and time range, up to 15 days back',
     ),
     '/cli/logs.html#b2c-logs-search',
   );

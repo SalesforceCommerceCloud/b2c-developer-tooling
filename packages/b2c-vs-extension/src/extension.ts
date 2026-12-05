@@ -1087,7 +1087,7 @@ async function activateInner(
   }
   if (settings.get<boolean>('features.logTailing', true)) {
     runActivationStep(log, 'Logs registration', () => {
-      registerLogs(context, configProvider);
+      registerLogs(context, configProvider, cartridgeService);
     });
   }
   // jobsExplorer/exportExplorer/cipAnalytics default OFF (see package.json) —

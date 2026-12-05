@@ -168,7 +168,9 @@ export function createPathNormalizer(options: PathNormalizerOptions): ((message:
           return match[0];
         }
 
-        return buildReplacement(match, localPath);
+        // Logs write some line numbers as `File.js#93`; editors and terminals
+        // only link `File.js:93`.
+        return buildReplacement(match, localPath.replace(/#(\d+)(?=$|:)/, ':$1'));
       });
     }
 
