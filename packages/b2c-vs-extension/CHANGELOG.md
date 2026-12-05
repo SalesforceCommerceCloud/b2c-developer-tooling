@@ -1,5 +1,17 @@
 # Change Log
 
+## 1.12.0
+
+### Minor Changes
+
+- [#885](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/885) [`e7c28fd`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/e7c28fdbb1a6f510572de37311638969ed67b0a4) - Add a Logs Explorer for searching, filtering, and charting up to 15 days of application logs (scroll to load older entries), and tail logs through the Logs API when it's configured. Cartridge paths in tailed logs and Explorer entries open the file at that line, **Peek frames** steps through an entry's stack, **Search Logs for This Line** finds entries that cite your code, and searches can be saved (or shared in workspace settings) and run again over a new time range or another instance. The Logs API is releasing in B2C Commerce 27.1; enable the `b2c-dx.logs.useLogsApi` setting to try it. (Thanks [@clavery](https://github.com/clavery)!)
+
+### Patch Changes
+
+- Updated dependencies [[`ae5290b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ae5290b6fa45b6c19eea0413011b452dcf6549ee), [`f94fd5f`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f94fd5fd5db726c9eb66aed7dda147b47b7ef6af), [`f94fd5f`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f94fd5fd5db726c9eb66aed7dda147b47b7ef6af), [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922), [`e607ad2`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/e607ad22e801e63e85ecb3d91e337f58c393a66c), [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922), [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922), [`8994cc5`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/8994cc5b07ad240c7bc622c1bf5b7c15aa1eef3f), [`542d709`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/542d709cde2ed4b6b0429cc48c238336f0498432)]:
+  - @salesforce/b2c-tooling-sdk@2.18.0
+  - @salesforce/b2c-script-types@26.9.0
+
 ## 1.11.2
 
 ### Patch Changes
