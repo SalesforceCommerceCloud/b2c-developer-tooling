@@ -426,6 +426,55 @@ export class B2CExtensionConfig implements vscode.Disposable {
   }
 
   /**
+   * Resolves another configured instance by name without changing the
+   * workspace selection, for views that read from a different instance than
+   * the active one (the Logs Explorer). Uses the same files, env file, and
+   * environment as the active configuration.
+   *
+   * @param selection - The instance to resolve: its name, plus its dw.json
+   *   file or plugin source when there is one.
+   */
+  async resolveInstance(selection: WorkspaceInstanceSelection): Promise<ResolvedB2CConfig> {
+    const workingDirectory = this.detectedDirectory;
+    const envFile = this.readSelectedEnvFile(workingDirectory);
+    const fileValues = {...envFile.values};
+    delete fileValues.SFCC_DOTENV_FILE;
+    const fileOnlyValues = Object.fromEntries(
+      Object.entries(fileValues).filter(([key]) => this.ambientEnvironment[key] === undefined),
+    );
+    const {defaultConfigPath} = readB2CSettings({environment: this.ambientEnvironment});
+    const config = await resolveConfig(
+      {},
+      {
+        workingDirectory,
+        instance: selection.name,
+        configPath: selection.source ? '' : (selection.location ?? this.selectConfigPath(envFile)),
+        defaultConfigPath: selection.location || selection.source ? undefined : defaultConfigPath,
+        sourcesBefore: [
+          new EnvSource(this.ambientEnvironment),
+          new EnvSource(fileOnlyValues, {name: 'DotenvFile', location: envFile.path}),
+        ],
+      },
+    );
+    // As for the workspace selection: never quietly read a different instance,
+    // for example when SFCC_SERVER in the environment names another host.
+    const usedSource =
+      selection.source !== undefined &&
+      config.sources.some((source) => source.name === selection.source && source.fields.length > 0);
+    if (!usedSource && config.values.instanceName !== selection.name) {
+      const mismatch = config.warnings.find(
+        (warning) => warning.code === 'HOSTNAME_MISMATCH' && warning.details?.source === 'DwJsonSource',
+      );
+      throw new Error(
+        mismatch
+          ? `Instance "${selection.name}" was not used: ${mismatch.message}`
+          : `Instance "${selection.name}" is no longer available.`,
+      );
+    }
+    return config;
+  }
+
+  /**
    * Returns CreateOAuthOptions with VS Code-specific overrides for browser-based
    * user authentication (PKCE — and the legacy implicit flow):
    * - Uses `vscode.env.openExternal` to open the browser on the client (works in Codespaces/remote)

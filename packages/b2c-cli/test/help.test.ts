@@ -105,6 +105,12 @@ describe('B2CHelp', () => {
     expect(help.output.join('\n')).to.not.include('WEBDAV AUTHENTICATION');
   });
 
+  it('omits WebDAV authentication for Logs API-only logs commands', async () => {
+    const help = new TestHelp(config).setAgent({});
+    await help.showHelp(['logs', 'search']);
+    expect(help.output.join('\n')).to.not.include('WEBDAV AUTHENTICATION');
+  });
+
   it('omits the confirmation note for commands without --force/--yes', async () => {
     const help = new TestHelp(config).setAgent({SFCC_AGENT: 'test'});
     await help.showHelp(['code', 'list']);

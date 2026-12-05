@@ -52,8 +52,6 @@ export {
   createGlobFilter,
   getDefaultMessage,
   DEFAULT_SSR_PARAMETERS,
-  DEFAULT_SSR_ONLY,
-  DEFAULT_SSR_SHARED,
   DEFAULT_V2_ROOT_DIR,
   DEFAULT_V2_CONFIG_PATH,
   DEFAULT_V2_MATCH_MODE,
@@ -482,6 +480,17 @@ export type {
   PatchedB2CTargetInfo,
 } from './b2c-config.js';
 
+// Storefront manage-access operations
+export {getStorefrontManageAccess} from './manage-access.js';
+export type {
+  GetStorefrontManageAccessOptions,
+  StorefrontEnvironment,
+  StorefrontManageAccess,
+  UiManagedAt,
+} from './manage-access.js';
+
 // Log tailing operations
 export {createLoggingToken, parseMrtLogLine, getLogsWebSocketUrl, tailMrtLogs} from './tail-logs.js';
 export type {MrtLogEntry, CreateLoggingTokenOptions, TailMrtLogsOptions, TailMrtLogsResult} from './tail-logs.js';
+export {watchMrtLogs} from './watch-logs.js';
+export type {MrtLogWatch, MrtLogWatchInfo, MrtLogWatchPoll, WatchMrtLogsOptions} from './watch-logs.js';

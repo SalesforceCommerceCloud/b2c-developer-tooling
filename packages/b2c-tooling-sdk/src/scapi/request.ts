@@ -15,6 +15,7 @@ import {globalMiddlewareRegistry, type MiddlewareRegistry} from '../clients/midd
 import {SafetyGuard, extractJobIdFromPath, type SafetyConfig} from '../safety/index.js';
 import {getLogger} from '../logging/logger.js';
 import {findScapiOperation, resolveScapiReference, type ApiDocument, type ScapiSchemaDocument} from './catalog.js';
+import {toScapiCodeError} from './errors.js';
 import {createLiveScapiDocument} from './live.js';
 import {isFullScapiExpand} from './schema-source.js';
 import type {ScapiShopperAuth} from './shopper.js';
@@ -33,12 +34,35 @@ import {getScapiOrigin} from '../clients/scapi-origin.js';
 
 /** Exact, resolved request awaiting approval. Credentials are never included. */
 export interface ScapiConfirmation {
+  /** Schema operation ID, e.g. `updateProduct`. */
   operationId: string;
   method: string;
+  /** Full request URL without the query string. */
   url: string;
   query: Record<string, unknown>;
   body?: unknown;
+  /** Why safety asked for confirmation. */
   reason: string;
+  /** API ID, `<family>/<name>/<version>`, e.g. `product/products/v1`. */
+  api: string;
+  /** API family, e.g. `product`. */
+  apiFamily: string;
+  /** Schema path template including the API prefix, e.g. `/product/products/v1/organizations/{organizationId}/products/{id}`. */
+  pathTemplate: string;
+  /** Values of the template's path parameters, decoded. */
+  pathParams: Record<string, string>;
+  /** Zero-based position of this request among the requests made with this helper. */
+  requestIndex: number;
+  /**
+   * The program's own number for the call (see `ScapiCall.id`), when the helper is called from
+   * `runScapiCode`. Stable across replays of the same program, so hosts can key approvals by it.
+   */
+  callId?: number;
+}
+
+/** What `runScapiCode` passes along with each request; see `ScapiCall`. */
+export interface ScapiRequestContext {
+  id?: number;
 }
 
 export interface ScapiRequestOptions {
@@ -55,7 +79,7 @@ export interface ScapiRequestOptions {
   /** Resolve only after user approval; reject on decline/cancellation. Omit to block confirmations. */
   confirm?: (request: ScapiConfirmation, signal: AbortSignal) => Promise<void>;
   /** Called immediately before network dispatch, for tracking potentially applied writes. */
-  onDispatch?: () => void;
+  onDispatch?: (call?: ScapiRequestContext) => void;
   /** Called with each contract fetched from the Schemas API; `full` reports tenant custom properties and operation prose (expand=all). */
   onSchema?: (document: ScapiSchemaDocument, full: boolean) => void;
 }
@@ -63,13 +87,18 @@ export interface ScapiRequestOptions {
 /** Build one execution's SCAPI request helper. Auth, policy, and responses stay in the host. */
 export function createScapiRequest(
   options: ScapiRequestOptions,
-): (input: unknown, signal: AbortSignal) => Promise<unknown> {
+): (input: unknown, signal: AbortSignal, call?: ScapiRequestContext) => Promise<unknown> {
   if (!/^[a-z0-9-]+$/i.test(options.shortCode)) throw new Error('Invalid SCAPI shortCode.');
+  // Required by the type; checked here too so untyped callers fail at setup, not on their first request.
+  if (!options.safety || typeof options.safety !== 'object')
+    throw new Error("createScapiRequest requires a safety config; pass {level: 'NONE'} to allow every operation.");
   const origin = getScapiOrigin(options.shortCode);
   const organizationId = toOrganizationId(options.tenantId);
   const documents = [...options.documents];
   let totalBytes = 0;
-  return async (input, signal) => {
+  let requestCount = 0;
+  const request = async (input: unknown, signal: AbortSignal, call?: ScapiRequestContext): Promise<unknown> => {
+    const requestIndex = requestCount++;
     signal.throwIfAborted();
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Request must be an object.');
     // Detach the request from caller mutations while a confirmation is outstanding.
@@ -115,7 +144,7 @@ export function createScapiRequest(
     const transferLimit = unsupportedScapiTransfer(matched.document, operation);
     if (transferLimit)
       throw new Error(
-        `SCAPI_TRANSFER_UNSUPPORTED: ${operation.operationId}. ${transferLimit} Use a file-capable HTTP client.`,
+        `SCAPI_TRANSFER_UNSUPPORTED: ${operation.operationId}. ${transferLimit} No request sent. Run the JSON steps (submit, status, delete) here; transfer the file with an external HTTP client, using a token from b2c auth token${[...selected.scopes, buildTenantScope(options.tenantId)].map((scope) => ` --auth-scope ${scope}`).join('')} if needed.`,
       );
     const query = args.query === undefined ? {} : args.query;
     if (!query || typeof query !== 'object' || Array.isArray(query)) throw new Error('query must be an object.');
@@ -182,7 +211,15 @@ export function createScapiRequest(
     const pathname = new URL(url).pathname;
     // Each request owns its guard: an approval must not exempt concurrent requests.
     const guard = new SafetyGuard(options.safety);
-    const safetyOperation = {type: 'http' as const, method, url, path: pathname, jobId: extractJobIdFromPath(pathname)};
+    const safetyOperation = {
+      type: 'http' as const,
+      method,
+      url,
+      path: pathname,
+      jobId: extractJobIdFromPath(pathname),
+      operationId: operation.operationId as string | undefined,
+      api: matched.document.entry.id,
+    };
     const evaluation = guard.evaluate(safetyOperation);
     let approved = false;
     if (evaluation.action === 'confirm' && options.confirm) {
@@ -194,6 +231,12 @@ export function createScapiRequest(
           query: queryValues,
           body: args.body,
           reason: evaluation.reason,
+          api: matched.document.entry.id,
+          apiFamily: matched.document.entry.apiFamily,
+          pathTemplate: matched.template,
+          pathParams: {...matched.parameters},
+          requestIndex,
+          ...(call?.id === undefined ? {} : {callId: call.id}),
         }),
         signal,
       );
@@ -267,13 +310,13 @@ export function createScapiRequest(
           signal.throwIfAborted();
           await checkApprovedRequest(request);
           signal.throwIfAborted();
-          options.onDispatch?.();
+          options.onDispatch?.(call);
           const response = await apiFetch(request, {signal, redirect: 'error'});
           const mediaType = response.headers.get('content-type');
           if (response.ok && mediaType && !isScapiTextMediaType(mediaType)) {
             void response.body?.cancel().catch(() => {});
             throw new Error(
-              'SCAPI_TRANSFER_UNSUPPORTED: API returned a non-text response. Use a file-capable HTTP client; check any write before retrying.',
+              `SCAPI_TRANSFER_UNSUPPORTED: ${operation.operationId} returned ${mediaType.split(';')[0].trim()}, not JSON or text. Use an external HTTP client for file content; check any write before retrying.`,
             );
           }
           const chunks: Uint8Array[] = [];
@@ -314,7 +357,7 @@ export function createScapiRequest(
           await checkApprovedRequest(request);
         },
       },
-      createSafetyMiddleware(guard),
+      createSafetyMiddleware(guard, {operationId: safetyOperation.operationId, api: safetyOperation.api}),
       createAuthMiddleware(auth),
     );
     const result = await client.request(method as HttpMethod, path, {
@@ -367,5 +410,12 @@ export function createScapiRequest(
       }
     }
     return {status: result.response.status, ok: result.response.ok, data, ...(diagnostic ? {diagnostic} : {})};
+  };
+  return async (input, signal, call) => {
+    try {
+      return await request(input, signal, call);
+    } catch (error) {
+      throw toScapiCodeError(error);
+    }
   };
 }

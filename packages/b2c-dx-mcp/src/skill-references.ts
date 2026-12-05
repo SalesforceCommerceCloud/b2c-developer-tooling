@@ -17,4 +17,5 @@ export const MCP_SKILL_REFERENCES = {
   debuggerRecovery: {uri: 'skill://mcp/b2c-mcp-debugger/SKILL.md', section: 'recovery'},
   scapiAuthentication: {uri: 'skill://mcp/b2c-mcp-scapi/SKILL.md', section: 'authentication'},
   cipAccess: {uri: 'skill://mcp/b2c-mcp-cip/SKILL.md', section: 'configuration-and-access'},
+  logsAccess: {uri: 'skill://mcp/b2c-mcp-logs/SKILL.md', section: 'access'},
 } satisfies Record<string, SkillReference>;

@@ -18,6 +18,7 @@ export default class Validate extends BaseCommand<typeof Validate> {
   static args = {
     paths: Args.string({
       description: 'XML file(s), directories, or glob patterns to validate (defaults to the current directory)',
+      multiple: true,
     }),
   };
 
@@ -51,14 +52,11 @@ export default class Validate extends BaseCommand<typeof Validate> {
     }),
   };
 
-  // Allow multiple path arguments
-  static strict = false;
-
   protected operations = {collectXmlFiles, validateXmlFiles};
 
   async run(): Promise<XmlValidationSummary> {
-    const {argv, flags} = await this.parse(Validate);
-    const inputs = argv.length > 0 ? (argv as string[]) : ['.'];
+    const {flags} = this;
+    const inputs = this.args.paths?.length ? this.args.paths : ['.'];
 
     const {explicitFiles, files, unmatched} = await this.operations.collectXmlFiles(inputs, {exclude: flags.exclude});
     for (const input of unmatched) this.warn(`No XML files matched: ${input}`);

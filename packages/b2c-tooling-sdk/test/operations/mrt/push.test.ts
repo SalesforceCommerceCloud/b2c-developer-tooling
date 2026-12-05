@@ -7,6 +7,7 @@ import {expect} from 'chai';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import * as zlib from 'node:zlib';
 import {http, HttpResponse} from 'msw';
 import {setupServer} from 'msw/node';
 import {createMrtClient, DEFAULT_MRT_ORIGIN} from '@salesforce/b2c-tooling-sdk/clients';
@@ -540,6 +541,33 @@ describe('operations/mrt/push', () => {
       expect(result.rejected).to.have.lengthOf(1);
       expect(result.rejected[0]).to.deep.equal({bundleId: 2, reason: 'Bundle in use'});
     });
+
+    it('should read the detail field and expand batch rejections to one entry per bundle', async () => {
+      server.use(
+        http.post(`${DEFAULT_BASE_URL}/api/projects/:projectSlug/bundles/bulk-delete/`, () =>
+          HttpResponse.json(
+            {
+              bundles_queued_for_cleanup: [1],
+              rejected_bundles: [
+                {bundle_ids: [9998, 9999], detail: 'Bundles not found in project my-project.'},
+                {bundle_id: 2, detail: "We can't delete this bundle because it's in use by 1 target(s)."},
+              ],
+            },
+            {status: 202},
+          ),
+        ),
+      );
+
+      const auth = new MockAuthStrategy();
+      const result = await bulkDeleteBundles({projectSlug: 'my-project', bundleIds: [1, 2, 9998, 9999]}, auth);
+
+      expect(result.queued).to.deep.equal([1]);
+      expect(result.rejected).to.deep.equal([
+        {bundleId: 9998, reason: 'Bundles not found in project my-project.'},
+        {bundleId: 9999, reason: 'Bundles not found in project my-project.'},
+        {bundleId: 2, reason: "We can't delete this bundle because it's in use by 1 target(s)."},
+      ]);
+    });
   });
 
   describe('listBundlesScapi', () => {
@@ -1037,6 +1065,29 @@ describe('operations/mrt/push', () => {
       expect(result.deployed).to.be.false;
       expect(result.warnings).to.deep.equal(['heads up']);
       expect(deployCalled).to.be.false;
+    });
+
+    it('writes bundleMetadata into the in-archive config of a legacy v2 push', async () => {
+      let archiveText = '';
+      server.use(
+        http.post(`${DEFAULT_BASE_URL}/api/v2/projects/:projectSlug/bundles/`, async ({request}) => {
+          const form = await request.formData();
+          const archive = form.get('bundle') as Blob;
+          archiveText = zlib.gunzipSync(Buffer.from(await archive.arrayBuffer())).toString('utf8');
+          return HttpResponse.json({id: 656, message: 'legacy v2', warnings: []}, {status: 201});
+        }),
+      );
+
+      await pushMrtBundle(
+        pushOptions({
+          preference: 'legacy',
+          v2: true,
+          bundleMetadata: {dependencies: {react: '18.0.0'}, ccOverrides: ['plugin-a']},
+        }),
+      );
+
+      expect(archiveText).to.include('"dependencies":{"react":"18.0.0"}');
+      expect(archiveText).to.include('"ccOverrides":["plugin-a"]');
     });
   });
 });

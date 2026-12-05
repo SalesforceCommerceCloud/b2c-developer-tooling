@@ -5,6 +5,7 @@
  */
 import {Args, Flags} from '@oclif/core';
 import {JobCommand} from '@salesforce/b2c-tooling-sdk/cli';
+import {parseByteSize} from '@salesforce/b2c-tooling-sdk/utils';
 import {createJobsCompatibilityBackend, type JobsCompatibilityBackend} from '@salesforce/b2c-tooling-sdk/compat';
 import {
   siteArchiveImport,
@@ -34,35 +35,15 @@ interface StorefrontImportResult {
 
 type JobImportResult = SiteArchiveImportResult | SiteArchiveImportResult[] | StorefrontImportResult;
 
-/**
- * Parses a human-friendly size string into bytes. A bare number is interpreted
- * as mebibytes (the default unit); suffixes `b`, `kb`, `mb`, `gb` (and their
- * `kib`/`mib`/`gib` forms) are also accepted, case-insensitively.
- */
-function parseSize(input: string): number {
-  const match = /^\s*(\d+(?:\.\d+)?)\s*(b|kb|kib|mb|mib|gb|gib)?\s*$/i.exec(input);
-  if (!match) {
-    throw new Error(`Invalid size: "${input}". Use e.g. 190, 190mb, or 512kb.`);
-  }
-  const value = Number(match[1]);
-  const unit = (match[2] ?? 'mb').toLowerCase();
-  const multipliers: Record<string, number> = {
-    b: 1,
-    kb: 1024,
-    kib: 1024,
-    mb: 1024 * 1024,
-    mib: 1024 * 1024,
-    gb: 1024 * 1024 * 1024,
-    gib: 1024 * 1024 * 1024,
-  };
-  return Math.floor(value * multipliers[unit]);
-}
-
 export default class JobImport extends JobCommand<typeof JobImport> {
   static args = {
     target: Args.string({
       description: 'Directory, zip file, or remote filename to import',
       required: true,
+    }),
+    paths: Args.string({
+      description: 'Paths or globs within a directory import to include (directory imports only)',
+      multiple: true,
     }),
   };
 
@@ -137,10 +118,6 @@ export default class JobImport extends JobCommand<typeof JobImport> {
     }),
   };
 
-  // Allow additional positionals after `target` to specify a subset of
-  // paths/globs to include from a directory import.
-  static strict = false;
-
   protected operations = {
     createJobsCompatibilityBackend,
     getJobLog,
@@ -156,12 +133,8 @@ export default class JobImport extends JobCommand<typeof JobImport> {
     this.requireOAuthCredentials();
     this.requireWebDavCredentials();
 
-    const {argv} = await this.parse(JobImport);
     const {target} = this.args;
-    // Additional positionals after `target` are paths/globs to include from
-    // a directory import. Variadic args from oclif arrive in `argv` after the
-    // declared positionals, so drop the first element (which is `target`).
-    const extraPaths = (argv as string[]).slice(1);
+    const extraPaths = this.args.paths ?? [];
     const {
       wait,
       'keep-archive': keepArchive,
@@ -599,7 +572,7 @@ export default class JobImport extends JobCommand<typeof JobImport> {
     try {
       // Fall back to the flag default when unset (e.g. in unit tests that
       // construct flags directly and bypass oclif defaults).
-      return parseSize(maxSizeRaw ?? '190mb');
+      return parseByteSize(maxSizeRaw ?? '190mb');
     } catch (error) {
       this.error(error instanceof Error ? error.message : String(error));
     }

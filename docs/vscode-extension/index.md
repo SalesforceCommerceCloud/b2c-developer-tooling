@@ -8,6 +8,7 @@ import debuggerImage from './images/script-debugger.png';
 import sandboxImage from './images/sandbox-explorer.png';
 import libraryImage from './images/library-explorer.png';
 import apiImage from './images/api-browser.png';
+import logsImage from './images/logs-explorer.png';
 </script>
 
 # B2C Commerce IDE Extension
@@ -78,6 +79,20 @@ Edit cartridges locally and have changes show up on your sandbox automatically. 
 
 Code sync needs only your instance hostname: start it, paste the hostname when asked, and sign in with your Account Manager account. See [Code sync with only a server](./configuration#code-sync-with-only-a-server).
 
+The **Cartridges** view lists cartridges in cartridge path order, which IntelliSense and ISML template links follow. The order comes from the order you set in the view (drag and drop), your `cartridges` configuration, a site's cartridge path on your instance, or a site's cartridge path from a site import in the workspace, in that order. See [cartridge order](../cli/project.md#cartridge-order).
+
+### Endpoints
+
+The **Endpoints** view shows what your cartridges expose and what runs for each request, using the same cartridge order as the **Cartridges** view. Only cartridges on the cartridge path are included unless you turn on **Include Cartridges Not on the Path** (see [cartridge order](../guide/ide-integration.md)):
+
+- **Controllers**: every SFRA and SiteGenesis controller endpoint (`Cart-AddProduct`) with the methods it accepts and whether it requires HTTPS, a logged-in customer, and a CSRF token. Expand an SFRA endpoint to see the middleware and handlers that run, in order and with the cartridge each comes from; the route event listeners they register with `this.on('route:BeforeComplete', ...)`, which run after the chain; and the `server.get`/`post`/`append`/`prepend`/`replace` statements across cartridges that built it. Endpoints that accept POST without a CSRF check, or whose `server.replace()` dropped security middleware, are marked with a warning.
+- **Custom APIs**: each API's endpoints with method, path, security scheme, and scopes from `schema.yaml`, linked to the implementing function. Missing operations, missing `.public = true`, and APIs defined in more than one cartridge are flagged.
+- **Hooks**: each extension point's registrations in cartridge path order. For system extension points (`dw.*`, including OCAPI/SCAPI hooks), an implementation that returns a value skips the later registrations and the system implementation, so the view flags implementations that can return one. Custom extension points run every registration.
+
+Click any row to open the code. Use **Filter** to narrow by name and **Show Only Endpoints with Issues** to focus on warnings. The **Cartridges** view shows the same information per cartridge: its controllers and route statements (noting when another cartridge replaces, prepends to, or appends to a route), the hooks it registers and where each falls in the run order, its Custom APIs, and its custom job steps from `steptypes.json`. Custom job steps open the function that runs. Custom hooks expand into the functions the project calls (from `HookMgr.callHook()`), each opening the function and listing its call sites; right-click one and choose **Open Registration** to jump to its `hooks.json` or `steptypes.json` entry. Right-click a Custom API and choose **Open in API Browser** to try it on the connected instance once it's deployed.
+
+In controller files, a line above each route statement summarizes the endpoint (its methods, how many steps run, and which cartridges change it). Click it to show the endpoint in the Endpoints view. Turn it off with the `b2c-dx.endpoints.codeLens` setting. Turn the view off with the `b2c-dx.features.endpoints` setting. The same information is available from the command line and to AI assistants with [`b2c project`](../cli/project.md).
+
 ### SCAPI API Explorer
 
 Explore every SCAPI API your instance exposes and try requests against them in a built-in Swagger UI. Authentication is handled for you using the same credentials your CLI already has.
@@ -88,13 +103,41 @@ Explore every SCAPI API your instance exposes and try requests against them in a
 
 </a>
 
+### Object Types
+
+Browse system object types (Product, Order, Customer, and others), their custom and system attributes, and attribute groups in the **B2C-DX: APIs** sidebar. Expand an enum attribute to see its values, copy an attribute's ID (the plain form scripts use, such as `myAttribute`; the tooltip shows the `c_` form used in OCAPI and SCAPI), open its full definition, or export an object type as metadata XML. **Write Custom Attribute Types to Project** in the view toolbar adds the attributes to Script API IntelliSense.
+
+To change a custom attribute, open its definition, edit the JSON, and save. The extension compares your edit with the instance and asks you to confirm before it changes anything. Properties such as the display name, flags, and lengths are updated through the Object Definitions API. Enum values and default values, which that API cannot set, are imported with a site import that runs the site archive import job. That needs the instance hostname and WebDAV and job access. Values you leave out of the list are kept. Remove values in Business Manager. The value type and attribute ID cannot be changed. System attributes open read-only.
+
+Right-click an object type, or its **Custom Attributes** folder, and choose **New Custom Attribute...** to create one. Pick an ID, a value type, and a display name, then confirm. The new definition opens so you can set more properties and save.
+
+To manage the values of a custom enum attribute without editing JSON, right-click it and choose **Add Value...**, or right-click one of its values and choose **Edit Display Value...**, **Set as Default Value**, or **Remove Value...**. Each change asks for confirmation and runs a site import. Display value edits change the default locale and keep other translations. A removed value is no longer offered in Business Manager; objects that already use it keep it stored.
+
+Viewing needs an Account Manager API client with the `sfcc.object-definitions` scope. Showing enum values and making changes need `sfcc.object-definitions.rw`. Nothing is requested until you select **Load Object Types**, and access problems are shown in the view. Hide it with the `b2c-dx.features.objectTypesExplorer` setting.
+
 ### WebDAV Browser
 
 Browse your sandbox's catalogs, libraries, and IMPEX folders right inside your editor. Open remote files like local ones, drag-and-drop to upload, or mount a remote folder as a workspace folder.
 
 ### Log Tailing
 
-Stream live `error-*.log`, `warn-*.log`, and `info-*.log` files from your sandbox into your editor's output panel. Use **Start Tailing Logs** to begin and **Stop Tailing Logs** to end. The prefix picker also lists the custom logger files (`custom-*.log`) found on the instance, plus `custom-` to tail all of them.
+Stream live `error-*.log`, `warn-*.log`, and `info-*.log` files from your sandbox into your editor's output panel. Use **Start Tailing Logs** to begin and **Stop Tailing Logs** to end. The prefix picker also lists the custom logger files (`custom-*.log`) found on the instance, plus `custom-` to tail all of them. Cartridge paths in tailed entries, such as `app_custom/cartridge/controllers/Cart.js:93`, are links: <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+click one to open that line of the file in your workspace.
+
+### Logs Explorer
+
+With the **B2C DX > Logs: Use Logs API** setting (`b2c-dx.logs.useLogsApi`) enabled, **Open Logs Explorer** searches up to 15 days of application logs through the [Logs API](../cli/logs#logs-api) by words, severity, logger category, or request, session, activity, or external ID. Turn on **LCQL** to write a LogCenter query instead; field names, operators, and category and thread values are suggested as you type (<kbd>Ctrl</kbd>+<kbd>Space</kbd> shows them all). Pick a preset period or a UTC start and end within the last 15 days, add or exclude filters, and click a bar in the chart to zoom in on that interval. The search and chart stay in place while the entry list scrolls; use the arrow keys to move through entries. **Show** sets how many entries load at a time; scrolling to the end loads the next, older page, and the chart fills in as pages load. While you scroll, a line on the chart marks where you are, the status line shows how far back the loaded entries go, and **Newest** returns to the top. Select an entry to see all its fields, filter on or exclude any of them, find other entries with the same stack trace, or open it in a read-only editor. Cartridge paths in an entry's message link to that file and line in your workspace; paths to cartridges that aren't in the workspace are underlined with dots. **Peek frames** shows each workspace stack frame in a peek view so you can step through them.
+
+The bookmark menu next to **Search** saves the current search, with its words or query, severities, and filters, and runs saved and recent searches again. A saved search keeps its relative period (such as the last 24 hours) so it runs over the latest logs, or an exact range if you choose. Save a search to **This workspace**, or **Shared** to write it to the `b2c-dx.logs.savedSearches` setting in `.vscode/settings.json` so your team can commit and use it. **Run Saved Log Search** runs one from the Command Palette. When more than one instance is configured, the **Instance** menu searches another instance with the same search without changing the workspace's active instance.
+
+In a cartridge script, right-click and choose **Search Logs for This Line** to find errors whose stack traces or messages cite the line under the cursor, or right-click a file in the Explorer and choose **Search Logs for This File**. These searches show errors and fatal errors; add other severities in the Logs Explorer to widen them.
+
+Log tailing also reads from the Logs API when the instance has an API client, short code, and tenant ID, and falls back to log files otherwise. The Logs API needs the `sfcc.logs` OAuth scope; browser sign-in is not supported.
+
+<a :href="logsImage">
+
+![Logs Explorer](./images/logs-explorer.png)
+
+</a>
 
 ### Active Instance Status Bar
 

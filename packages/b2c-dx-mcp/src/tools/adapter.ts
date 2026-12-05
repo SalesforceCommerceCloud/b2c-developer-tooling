@@ -76,9 +76,11 @@
 import {z, type ZodRawShape} from 'zod';
 import type {B2CInstance} from '@salesforce/b2c-tooling-sdk';
 import {redactAccessTokens} from '@salesforce/b2c-tooling-sdk/clients';
+import {describeRemediation} from '@salesforce/b2c-tooling-sdk/errors';
 import type {McpTool, ToolContext, ToolEffects, ToolResult, Toolset} from '../utils/index.js';
 import type {Services, MrtConfig} from '../services.js';
 import type {ServerContext} from '../server-context.js';
+import type {SkillReference} from '../skill-references.js';
 import {
   createProjectContextInputSchema,
   type DirectoryResolutionInfo,
@@ -143,6 +145,8 @@ export interface ToolAdapterOptions<TInput, TOutput> extends ToolEffects {
   /** Registration metadata is preserved independently of result enrichment. */
   title?: McpTool['title'];
   outputSchema?: McpTool['outputSchema'];
+  alwaysLoad?: McpTool['alwaysLoad'];
+  searchHint?: McpTool['searchHint'];
   /** Tool name (used in MCP protocol) */
   name: string;
 
@@ -184,6 +188,12 @@ export interface ToolAdapterOptions<TInput, TOutput> extends ToolEffects {
   usesConfigurationContext?: boolean;
 
   /**
+   * Skills to point to when execution fails with this message (for example
+   * missing access). Added to the error text and as structured `skillReferences`.
+   */
+  errorSkillReferences?: (message: string) => SkillReference[] | undefined;
+
+  /**
    * Execute function that performs the tool's operation.
    * Receives validated input and a context with B2CInstance and/or auth based on requirements.
    */
@@ -214,6 +224,21 @@ export function textResult(text: string): ToolResult {
 }
 
 /**
+ * Names the fix for a recognized auth or permission failure and the docs_read
+ * call that explains it, so the agent can tell the user what to change instead
+ * of retrying. Empty when the error is not recognized or already explains itself.
+ */
+export function remediationSuffix(message: string): string {
+  const remediation = describeRemediation(message);
+  if (!remediation) return '';
+  const {doc} = remediation;
+  return (
+    `\n\n${remediation.hint}\nDetails: docs_read({query: "${doc.id}", section: "${doc.section}"}) ` +
+    `(cite ${doc.url}).`
+  );
+}
+
+/**
  * Creates an error result.
  *
  * @param message - The error message
@@ -232,10 +257,10 @@ export function errorResult(message: string): ToolResult {
 }
 
 /**
- * Creates a JSON result with formatted output.
+ * Creates a JSON result.
  *
  * @param data - The data to serialize as JSON
- * @param indent - Number of spaces for indentation (default: 2)
+ * @param indent - Spaces to indent by; default 0 (compact), since whitespace costs model tokens
  * @returns A ToolResult with JSON-formatted text content
  *
  * @example
@@ -243,14 +268,14 @@ export function errorResult(message: string): ToolResult {
  * return jsonResult({ status: 'success', items: ['a', 'b', 'c'] });
  * ```
  */
-export function jsonResult(data: unknown, indent = 2): ToolResult {
+export function jsonResult(data: unknown, indent = 0): ToolResult {
   return {
     content: [{type: 'text', text: JSON.stringify(data, null, indent)}],
   };
 }
 
 /** Attach compact resolution provenance while preserving existing tool output. */
-export function attachResolution(result: ToolResult, resolution: ToolResolution, indent = 2): ToolResult {
+export function attachResolution(result: ToolResult, resolution: ToolResolution, indent = 0): ToolResult {
   let content = result.content;
   const original = result.structuredContent;
   const structured =
@@ -266,7 +291,9 @@ export function attachResolution(result: ToolResult, resolution: ToolResolution,
       const parsed = JSON.parse(content[0].text) as unknown;
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         const output = {...(parsed as Record<string, unknown>), resolution};
-        content = [{...content[0], text: JSON.stringify(output, null, indent)}];
+        // Compact JSON (no literal newlines) stays compact.
+        const effectiveIndent = content[0].text.includes('\n') ? indent : 0;
+        content = [{...content[0], text: JSON.stringify(output, null, effectiveIndent)}];
         structuredContent = {...output, ...structured, resolution};
       }
     } catch {
@@ -340,6 +367,7 @@ export function createToolAdapter<TInput, TOutput>(
     requiresMrtAuth = false,
     usesProjectContext = false,
     usesConfigurationContext = false,
+    errorSkillReferences,
     execute,
     formatOutput,
   } = options;
@@ -369,6 +397,8 @@ export function createToolAdapter<TInput, TOutput>(
     idempotent: options.idempotent,
     openWorld: options.openWorld,
     outputSchema: options.outputSchema,
+    alwaysLoad: options.alwaysLoad,
+    searchHint: options.searchHint,
     toolsets,
 
     async handler(rawArgs: Record<string, unknown>, toolContext?: ToolContext): Promise<ToolResult> {
@@ -457,7 +487,12 @@ export function createToolAdapter<TInput, TOutput>(
       } catch (error) {
         // Handle execution errors
         const message = redactAccessTokens(error instanceof Error ? error.message : String(error));
-        const result = errorResult(`Execution error: ${message}`);
+        const skillReferences = errorSkillReferences?.(message);
+        const see = skillReferences?.length
+          ? `\n\nSee ${skillReferences.map((ref) => `skills_read({uri: "${ref.uri}", section: "${ref.section}"})`).join(', ')}.`
+          : '';
+        const result = errorResult(`Execution error: ${message}${remediationSuffix(message)}${see}`);
+        if (skillReferences?.length) result.structuredContent = {skillReferences};
         return resolution ? attachResolution(result, withAuth(resolution)) : result;
       }
     },

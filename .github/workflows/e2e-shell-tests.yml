@@ -16,7 +16,7 @@ jobs:
   e2e-shell-tests:
     runs-on: ubuntu-latest
     environment: e2e-dev
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
 
@@ -98,7 +98,7 @@ jobs:
     # the Linux shell-test job while Windows-specific issues are triaged.
     continue-on-error: true
     environment: e2e-dev
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash

@@ -7,7 +7,11 @@
  * Log operations for B2C Commerce instances.
  *
  * This module provides functions for listing, tailing, and analyzing log files
- * on B2C Commerce instances via WebDAV.
+ * on B2C Commerce instances via WebDAV, and for searching, fetching, and
+ * tailing log entries through the SCAPI Logs API (`observability/logs/v1`).
+ *
+ * The Logs API functions are opt-in: set `SFCC_LOGS_API=1` to enable them in
+ * the CLI, MCP server, and VS Code extension (see {@link isLogsApiEnabled}).
  *
  * @module operations/logs
  *
@@ -82,6 +86,23 @@ export {extractPrefix, listLogFiles, matchesPrefixFilters, unreadCustomPrefixes}
 // Tail operations
 export {aggregateLogEntries, getRecentLogs, parseLogEntry, splitLines, tailLogs} from './tail.js';
 
+// Buffered watches
+export {watchLogs} from './watch.js';
+export type {LogWatch, LogWatchInfo, LogWatchPoll, WatchLogsOptions} from './watch.js';
+export {
+  DEFAULT_LOG_WATCH_BUFFER_BYTES_CAP,
+  DEFAULT_LOG_WATCH_BUFFER_CAP,
+  DEFAULT_LOG_WATCH_POLL_MAX_ENTRIES,
+} from './watch-buffer.js';
+export type {
+  LogWatchBatch,
+  LogWatchBufferOptions,
+  LogWatchError,
+  LogWatchFilterOptions,
+  LogWatchPollOptions,
+  LogWatchStats,
+} from './watch-buffer.js';
+
 // Path normalization
 export {
   createPathNormalizer,
@@ -89,6 +110,20 @@ export {
   extractPaths,
   type PathNormalizerOptions,
 } from './path-normalizer.js';
+
+// Source references (clickable stack frames)
+export {
+  findLogSourceRefs,
+  localFileToLogPath,
+  logSourceRemotePath,
+  resolveLogSourceRef,
+  type LogSourceRef,
+  type ResolvedLogSource,
+  type ResolveLogSourceOptions,
+} from './source-refs.js';
+
+// Logs API
+export * from './api/index.js';
 
 // Filtering helpers
 export {
@@ -100,4 +135,5 @@ export {
   parseLogTimestamp,
   parseRelativeTime,
   parseSinceTime,
+  InvalidTimeError,
 } from './filter.js';

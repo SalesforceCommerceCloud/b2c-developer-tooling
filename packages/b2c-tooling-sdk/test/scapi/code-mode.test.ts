@@ -21,6 +21,7 @@ import {
 import {MiddlewareRegistry} from '@salesforce/b2c-tooling-sdk/clients';
 import type {AuthStrategy} from '@salesforce/b2c-tooling-sdk/auth';
 import type {SafetyConfig} from '@salesforce/b2c-tooling-sdk/safety';
+import {buildScapiScript} from '../../src/scapi/runtime-source.js';
 
 const server = setupServer();
 const prefix = '/product/products/v1/organizations/f_ecom_test_001/products/';
@@ -56,6 +57,14 @@ describe('SCAPI code mode', function () {
   it('accepts trailing semicolons and line comments after the function', async () => {
     expect(await runScapiCode({code: 'async () => ({ok: true});\n'})).to.deep.equal({ok: true});
     expect(await runScapiCode({code: 'async () => ({ok: true}) // done'})).to.deep.equal({ok: true});
+    expect(await runScapiCode({code: 'async () => ({ok: true});;; '})).to.deep.equal({ok: true});
+  });
+
+  it('strips long runs of trailing semicolons in linear time', () => {
+    const started = performance.now();
+    const script = buildScapiScript('async () => 1' + ';'.repeat(32_000), {});
+    expect(performance.now() - started).to.be.lessThan(50);
+    expect(script).to.include('async () => 1\n))(__console)(__config.input)');
   });
 
   it('restricts local development APIs without affecting parent-managed work', async () => {
@@ -69,11 +78,10 @@ describe('SCAPI code mode', function () {
         'process.getBuiltinModule("child_process").execFileSync(process.execPath, ["--version"])',
         'new (process.getBuiltinModule("worker_threads").Worker)("", {eval: true})',
       ]) {
-        await rejects(() => runScapiCode({cwd, code: `async () => ${expression}`}), 'SCAPI_RUNTIME_RESTRICTED');
+        await rejects(() => runScapiCode({code: `async () => ${expression}`}), 'SCAPI_RUNTIME_RESTRICTED');
       }
       expect(readFileSync(file, 'utf8')).to.equal('unchanged');
       const result = await runScapiCode({
-        cwd,
         request: async () => ({data: readFileSync(file, 'utf8')}),
         code: 'async () => ({sum: [1, 2, 3].reduce((a, b) => a + b, 0), response: await scapi.request({})})',
       });
@@ -95,14 +103,16 @@ describe('SCAPI code mode', function () {
   }
 
   it('exports tokens only when returned and keeps authentication out of discovery', async () => {
-    const auth = async () => ({accessToken: 'test-secret'});
-    expect(await runScapiCode({auth, code: 'async () => auth.accountManager()'})).to.deep.equal({
-      accessToken: 'test-secret',
-    });
+    const auth = async () => ({access_token: 'test-secret'});
+    expect(await runScapiCode({auth, code: 'async () => auth.slas()'})).to.deep.equal({access_token: 'test-secret'});
     expect(await runScapiCode({auth, code: 'async () => { await auth.slas(); return {done: true}; }'})).to.deep.equal({
       done: true,
     });
-    await rejects(() => runScapiCode({code: 'async () => auth.accountManager()'}), 'Use scapi_execute');
+    expect(await runScapiCode({code: 'async () => typeof auth'})).to.equal('undefined');
+  });
+
+  it('never exposes an Account Manager token export', async () => {
+    expect(await runScapiCode({auth: async () => null, code: 'async () => Object.keys(auth)'})).to.deep.equal(['slas']);
   });
 
   it('shares call limits across token exports and managed requests', async () => {
@@ -111,7 +121,7 @@ describe('SCAPI code mode', function () {
         runScapiCode({
           auth: async () => null,
           request: async () => null,
-          code: 'async () => { for (let i = 0; i < 20; i++) await auth.accountManager(); return scapi.request({}); }',
+          code: 'async () => { for (let i = 0; i < 20; i++) await auth.slas(); return scapi.request({}); }',
         }),
       'SCAPI_CALL_LIMIT',
     );
@@ -132,7 +142,7 @@ describe('SCAPI code mode', function () {
               });
               controller.abort();
             }),
-          code: 'async () => auth.accountManager()',
+          code: 'async () => auth.slas()',
         }),
       'SCAPI_EXECUTION_CANCELLED',
     );
@@ -164,7 +174,7 @@ describe('SCAPI code mode', function () {
     const result = await runScapiCode({
       documents: loadScapiSchemas(),
       code: `async () => {
-      const op = spec.paths['/product/products/v1/organizations/{organizationId}/products/{productId}'].put;
+      const op = await spec.operation('/product/products/v1/organizations/{organizationId}/products/{productId}', 'put');
       const body = op.requestBody.content['application/json'].schema;
       return {operation: op.operationId, required: body.required, scopes: op.security, fields: Object.keys(body.properties)};
     }`,
@@ -190,7 +200,7 @@ describe('SCAPI code mode', function () {
     const before = JSON.stringify(document);
     const result = await runScapiCode({
       documents: [document],
-      code: 'async () => Object.values(spec.paths)[0].get.responses["200"].properties',
+      code: "async () => { const [o] = await spec.operations(); return (await spec.operation(o.path, o.method)).responses['200'].properties; }",
     });
     const node = {type: 'object', properties: {next: {$ref: '#/components/schemas/Node'}}};
     expect(result).to.deep.equal({left: node, right: node});
@@ -229,11 +239,16 @@ describe('SCAPI code mode', function () {
     const result = await runScapiCode({
       documents: docs,
       authType: 'shopper',
-      code: `async () => ({
-      allMatch: Object.values(spec.paths).flatMap(Object.values).every(op => op.auth.types.includes('shopper')),
-      mixed: spec.apis.find(api => api.id === 'checkout/orders/v1').authTypes,
-      standardProductPresent: spec.apis.some(api => api.id === 'product/products/v1')
-    })`,
+      code: `async () => {
+      const ops = await spec.operations({api: 'checkout'});
+      const all = await Promise.all(ops.slice(0, 40).map(o => spec.operation(o.path, o.method)));
+      const apis = await spec.apis();
+      return {
+        allMatch: all.every(op => op.auth.types.includes('shopper')),
+        mixed: apis.find(api => api.id === 'checkout/orders/v1').authTypes,
+        standardProductPresent: apis.some(api => api.id === 'product/products/v1')
+      };
+    }`,
     });
     expect(result).to.deep.equal({allMatch: true, mixed: ['admin', 'shopper'], standardProductPresent: false});
     expect(orders.schema.paths['/organizations/{organizationId}/orders']?.get).not.to.have.property('auth');
@@ -399,6 +414,15 @@ describe('SCAPI code mode', function () {
     expect(puts).to.equal(1);
   });
 
+  it('gives programs the f_ecom_ organization ID when the host passes the tenant form', async () => {
+    const code = `async () => organizationId`;
+    expect(await runScapiCode({code, organizationId: 'test_001'})).to.equal('f_ecom_test_001');
+    expect(await runScapiCode({code, organizationId: 'f_ecom_test_001'})).to.equal('f_ecom_test_001');
+    server.use(http.get(endpoint, () => HttpResponse.json({id: 'p1'})));
+    const read = `async () => (await scapi.request({method: 'GET', path: '/product/products/v1/organizations/' + encodeURIComponent(organizationId) + '/products/p1'})).status`;
+    expect(await runScapiCode({code: read, organizationId: 'test_001', request: request()})).to.equal(200);
+  });
+
   it('applies the selected safety policy before authentication or writes', async () => {
     let writes = 0;
     server.use(
@@ -495,6 +519,44 @@ describe('SCAPI code mode', function () {
       );
     }
     expect(downloads).to.equal(6);
+  });
+
+  it('explains unsupported file uploads at discovery and execution', async () => {
+    const docs = loadScapiSchemas();
+    const call = request({level: 'NONE'}, () => {
+      throw new Error('Authentication must not load');
+    });
+    const uploads: Array<[string, string, string]> = [
+      ['site/seo/v1', '/organizations/{organizationId}/sitemap', 'put'],
+      ['storefront/deployments/v1', '/organizations/{organizationId}/storefronts/{storefrontId}/bundles', 'post'],
+    ];
+    for (const [id, path, method] of uploads) {
+      const document = docs.find(({entry}) => entry.id === id)!;
+      const operation = document.schema.paths[path][method];
+      const info = getScapiAuthInfo(document, operation);
+      expect(info.executable).to.equal(false);
+      expect(info.unsupported).to.include('multipart/form-data');
+      const resolvedPath =
+        `/${id}` + path.replace('{organizationId}', 'f_ecom_test_001').replaceAll(/\{[^}]+\}/g, 'test');
+      let message = '';
+      try {
+        await call({method, path: resolvedPath, query: {siteId: 'RefArch'}}, new AbortController().signal);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).to.include(`SCAPI_TRANSFER_UNSUPPORTED: ${operation.operationId}`);
+      expect(message).to.include('No request sent');
+      expect(message).to.include('b2c auth token --auth-scope');
+      expect(message).to.include('--auth-scope SALESFORCE_COMMERCE_API:');
+    }
+    const matches = (await runScapiCode({
+      documents: docs.filter(({entry}) => ['site/seo/v1', 'configuration/cors/v1'].includes(entry.id)),
+      code: "async () => [await spec.search('upload custom sitemap', {limit: 1}), await spec.search('get cors preferences', {limit: 1})]",
+    })) as Array<Array<{operationId: string; unsupported?: string}>>;
+    const [[match], [json]] = matches;
+    expect(match).to.include({operationId: 'uploadCustomSitemapAndTriggerSitemapGeneration'});
+    expect(match.unsupported).to.include('File upload');
+    expect(json).to.not.have.property('unsupported');
   });
 
   it('rejects unexpected binary successes and preserves text HTTP errors', async () => {

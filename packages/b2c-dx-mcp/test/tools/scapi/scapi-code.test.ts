@@ -6,7 +6,6 @@
 
 import {expect} from 'chai';
 import {stub, restore} from 'sinon';
-import {OAuthStrategy} from '@salesforce/b2c-tooling-sdk/auth';
 import {loadLocalScapiSchemas} from '@salesforce/b2c-tooling-sdk/scapi';
 import {mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -26,30 +25,25 @@ function readJson(result: ToolResult): Record<string, unknown> {
 describe('SCAPI code tools', function () {
   this.timeout(10_000);
 
-  it('exports an AM token without SCAPI config and still validates actual SCAPI requests', async () => {
-    const config = createMockResolvedConfig({clientId: 'export-client', clientSecret: 'private-secret'});
-    const token = stub(OAuthStrategy.prototype, 'getTokenResponse').resolves({
-      accessToken: 'export-token',
-      expires: new Date('2027-01-01'),
-      scopes: ['roles'],
-    });
-    try {
-      const [, execute] = createScapiCodeTools(() => Services.fromResolvedConfig(config));
-      const exported = await execute.handler({skillRead: true, code: 'async () => auth.accountManager()'});
-      expect(exported.isError).not.to.equal(true);
-      expect(readJson(exported).result).to.have.property('accessToken', 'export-token');
-      expect(token.calledOnce).to.equal(true);
-      expect(JSON.stringify(readJson(exported))).not.to.include('private-secret');
-      const missing = await execute.handler({skillRead: true, code: 'async () => scapi.request({})'});
-      expect(missing.isError).to.equal(true);
-      expect(readJson(missing).error).to.include('shortCode and tenantId');
-    } finally {
-      token.restore();
-    }
+  it('never exports Account Manager tokens and offers auth.slas only with SLAS credentials', async () => {
+    const admin = createMockResolvedConfig({clientId: 'export-client', clientSecret: 'private-secret'});
+    const [, adminExecute] = createScapiCodeTools(() => Services.fromResolvedConfig(admin));
+    const withoutSlas = await adminExecute.handler({skillRead: true, code: 'async () => typeof auth'});
+    expect(withoutSlas.isError).not.to.equal(true);
+    expect(readJson(withoutSlas).result).to.equal('undefined');
+    const missing = await adminExecute.handler({skillRead: true, code: 'async () => scapi.request({})'});
+    expect(missing.isError).to.equal(true);
+    expect(readJson(missing).error).to.include('shortCode and tenantId');
+
+    const shopper = createMockResolvedConfig({clientId: 'export-client', slasClientId: 'shopper'});
+    const [, shopperExecute] = createScapiCodeTools(() => Services.fromResolvedConfig(shopper));
+    const withSlas = await shopperExecute.handler({skillRead: true, code: 'async () => Object.keys(auth)'});
+    expect(readJson(withSlas).result).to.deep.equal(['slas']);
   });
 
   it('attaches authentication help to token failures', async () => {
-    const [, execute] = createScapiCodeTools(() => Services.fromResolvedConfig(createMockResolvedConfig({})));
+    const config = createMockResolvedConfig({slasClientId: 'shopper'});
+    const [, execute] = createScapiCodeTools(() => Services.fromResolvedConfig(config));
     const result = await execute.handler({skillRead: true, code: 'async () => auth.slas()'});
     expect(result.isError).to.equal(true);
     expect(readJson(result)).to.have.property('error').that.includes('SCAPI_AUTH_SLAS');
@@ -63,7 +57,7 @@ describe('SCAPI code tools', function () {
       skillRead: true,
       code: `async () => {
         const [match] = await spec.search('create product', {limit: 1});
-        return {match, operationId: spec.paths[match.path][match.method].operationId};
+        return {match, operationId: (await spec.operation(match.path, match.method)).operationId};
       }`,
     });
     expect(result.isError).not.to.equal(true);
@@ -98,7 +92,7 @@ describe('SCAPI code tools', function () {
     const result = await search.handler({
       skillRead: true,
       api: 'product/products/v1',
-      code: 'async () => spec.paths["/product/products/v1/organizations/{organizationId}/products/{productId}"].put.operationId',
+      code: 'async () => (await spec.operation("/product/products/v1/organizations/{organizationId}/products/{productId}", "put")).operationId',
     });
     expect(result.isError).not.to.equal(true);
     expect(readJson(result)).to.deep.equal({result: 'createProduct'});
@@ -112,7 +106,7 @@ describe('SCAPI code tools', function () {
         skillRead: true,
         schemas: 'live',
         api: 'product/products/v1',
-        code: 'async () => spec.apis.map(a => a.id)',
+        code: 'async () => (await spec.apis()).map(a => a.id)',
       }),
     );
     expect(result.result).to.deep.equal(['product/products/v1']);
@@ -123,7 +117,8 @@ describe('SCAPI code tools', function () {
 
   it('filters by API family or family/name and names close ids for a near miss', async () => {
     const [search] = createScapiCodeTools(stub().throws(new Error('no config')));
-    const ids = (api: string) => search.handler({skillRead: true, api, code: 'async () => spec.apis.map(a => a.id)'});
+    const ids = (api: string) =>
+      search.handler({skillRead: true, api, code: 'async () => (await spec.apis()).map(a => a.id)'});
     expect(readJson(await ids('cdn')).result).to.deep.equal(['cdn/zones/v1']);
     expect(readJson(await ids('cdn/zones')).result).to.deep.equal(['cdn/zones/v1']);
     const miss = await ids('ecdn');
@@ -200,9 +195,10 @@ describe('SCAPI code tools', function () {
       skillRead: true,
       api: 'operation/jobs/v1',
       detail: 'full',
-      code: `async () => Object.entries(spec.paths).flatMap(([path, methods]) =>
-        Object.entries(methods).filter(([method]) => method === 'post' && path.endsWith('/executions'))
-          .map(([method, op]) => ({path, method, ...op})))`,
+      code: `async () => {
+        const matches = (await spec.operations({method: 'post'})).filter((op) => op.path.endsWith('/executions'));
+        return Promise.all(matches.map(async ({path, method}) => ({path, method, ...(await spec.operation(path, method))})));
+      }`,
     });
     expect(response.isError).not.to.equal(true);
     const data = readJson(response);
@@ -230,7 +226,7 @@ describe('SCAPI code tools', function () {
   it('returns outlines by default and restores nested prose with detail full', async () => {
     const [search] = createScapiCodeTools(stub());
     const code = `async () => {
-      const op = spec.paths['/checkout/shopper-baskets/v2/organizations/{organizationId}/baskets'].post;
+      const op = await spec.operation('/checkout/shopper-baskets/v2/organizations/{organizationId}/baskets', 'post');
       return {summary: op.summary, bytes: JSON.stringify(op).length, nested: JSON.stringify(op).includes('"example"')};
     }`;
     const run = async (detail?: 'full' | 'outline') =>
@@ -333,8 +329,8 @@ describe('SCAPI code tools', function () {
         await search.handler({
           skillRead: true,
           schemas: 'live',
-          code: `async () => ({apis: spec.apis.map(a => [a.id, a.origin]),
-            color: spec.paths['/product/widgets/v1/organizations/{organizationId}/widgets/{widgetId}'].get
+          code: `async () => ({apis: (await spec.apis()).map(a => [a.id, a.origin]),
+            color: (await spec.operation('/product/widgets/v1/organizations/{organizationId}/widgets/{widgetId}', 'get'))
               .responses['200'].content['application/json'].schema.properties.c_color.type})`,
         }),
       );
@@ -381,14 +377,14 @@ describe('SCAPI code tools', function () {
     const result = await search.handler({
       skillRead: true,
       authType: 'shopper',
-      code: 'async () => Object.values(spec.paths).flatMap(Object.values).every(op => op.auth.types.includes("shopper"))',
+      code: 'async () => (await Promise.all((await spec.operations()).map(o => spec.operation(o.path, o.method)))).every(op => op.auth.types.includes("shopper"))',
     });
     expect(readJson(result)).to.deep.equal({result: true});
     const noMatch = await search.handler({
       skillRead: true,
       authType: 'shopper',
       api: 'product/products/v1',
-      code: 'async () => spec.apis',
+      code: 'async () => spec.apis()',
     });
     expect(noMatch.isError).to.equal(true);
     expect(readJson(noMatch)).to.have.property('error').that.includes('Omit authType');
@@ -568,7 +564,7 @@ describe('SCAPI code tools', function () {
     stub(services, 'getScapiSchemasClient').returns({GET: get} as never);
     try {
       const [search, execute] = createScapiCodeTools(() => services, undefined, undefined, undefined, undefined, local);
-      const code = `async () => ({origin: spec.apis[0].origin, paths: Object.keys(spec.paths)})`;
+      const code = `async () => ({origin: (await spec.apis())[0].origin, paths: (await spec.operations()).map(o => o.path)})`;
       const expected = {
         origin: 'local',
         paths: ['/cdn/zones/v1/organizations/{organizationId}/zones/{zoneId}/insights'],
@@ -606,7 +602,11 @@ describe('SCAPI code tools', function () {
     try {
       const config = createMockResolvedConfig({scapiSchemas: [url]});
       const [search] = createScapiCodeTools(() => new Services({resolvedConfig: config}));
-      const input = {skillRead: true, api: 'cdn/zones/v1', code: `async () => Object.keys(spec.paths)`};
+      const input = {
+        skillRead: true,
+        api: 'cdn/zones/v1',
+        code: `async () => [...new Set((await spec.operations()).map(o => o.path))]`,
+      };
       expect(readJson(await search.handler(input)).result).to.deep.equal(['/cdn/zones/v1/from-url']);
       expect(readJson(await search.handler(input)).result).to.deep.equal(['/cdn/zones/v1/from-url']);
       expect(fetchStub.calledOnceWith(url)).to.equal(true);
@@ -629,7 +629,7 @@ describe('SCAPI code tools', function () {
     writeFileSync(flagFile, JSON.stringify(contract('/from-flag')));
     const config = createMockResolvedConfig({projectDirectory: directory, scapiSchemas: ['schemas']});
     const load = () => new Services({resolvedConfig: config});
-    const code = `async () => Object.keys(spec.paths)`;
+    const code = `async () => [...new Set((await spec.operations()).map(o => o.path))]`;
     const input = {skillRead: true, api: 'cdn/zones/v1', code};
     try {
       const [search] = createScapiCodeTools(load);

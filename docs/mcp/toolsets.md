@@ -42,7 +42,7 @@ with development patterns and operational workflows. No separate skills
 installation is needed. Skills are also served as MCP resources (`skill://` URIs),
 and assistants that support the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview)
 list the server's MCP workflow skills (`b2c-mcp-server`, `b2c-mcp-config`,
-`b2c-mcp-scapi`, `b2c-mcp-cip`, `b2c-mcp-debugger`) alongside their own skills.
+`b2c-mcp-scapi`, `b2c-mcp-cip`, `b2c-mcp-logs`, `b2c-mcp-debugger`) alongside their own skills.
 
 <ExamplePrompt>
 
@@ -78,11 +78,19 @@ product and assign it to a category, review a campaign's promotions, or investig
 failed jobs. Describe the outcome you want in your own words; you do not need to
 write code or choose API calls.
 
-| Tool                 | Capability                                                                |
-| -------------------- | ------------------------------------------------------------------------- |
-| `scapi_search`       | Find Admin and Shopper API operations by task, and their requirements.    |
-| `scapi_execute`      | Read and manage B2C Commerce data through standard and custom Admin APIs. |
-| `scapi_snippet_save` | Save a workflow for reuse across sessions.                                |
+| Tool                  | Capability                                                                |
+| --------------------- | ------------------------------------------------------------------------- |
+| `scapi_search`        | Find Admin and Shopper API operations by task, and their requirements.    |
+| `scapi_execute`       | Read and manage B2C Commerce data through standard and custom Admin APIs. |
+| `scapi_snippet_save`  | Save a workflow for reuse across sessions.                                |
+| `site_archive_import` | Import site archive XML for data SCAPI cannot write, such as promotions.  |
+
+`site_archive_import` imports site archive XML given as text,
+for data with no SCAPI write such as promotion discount rules. It validates every
+file against the bundled schemas, uploads nothing if one fails, then zips the files
+and runs the `sfcc-site-archive-import` job. Imports merge into existing data. It
+requires reading `skill://mcp/b2c-mcp-site-import/SKILL.md` first (`skillRead: true`)
+and the same job permissions as `b2c job import`.
 
 The standard API reference works offline without credentials. Ask your assistant to
 search your instance's live schemas to include your custom attributes, custom APIs,
@@ -161,6 +169,30 @@ Instance logs need only your instance hostname; you'll be asked to sign in the f
 <ExamplePrompt>
 
 > Watch my sandbox logs while I reproduce this checkout error and help me find the cause.
+
+</ExamplePrompt>
+
+### Logs API {#logs-api}
+
+**Toolsets:** `CARTRIDGES`, `DIAGNOSTICS`, `SCAPI`
+
+Search application logs on the server, up to 15 days back, with the [Logs API](/cli/logs#logs-api). The Logs API is releasing in B2C Commerce 27.1. It needs a short code, tenant ID, and an API client with the OAuth scope `sfcc.logs`; browser sign-in is not supported.
+
+`logs_get_recent` and `logs_watch` read from the Logs API when the instance has an API client, short code, and tenant ID, and read log files otherwise. They accept a `source` input (`auto`, `api`, or `webdav`) and server-side filters (`category`, `excludeCategory`, `thread`, `requestId`, `sessionId`, `activityId`, `externalId`, `advanced`), and report the `source` they used.
+
+The `b2c-mcp-logs` skill (`skill://mcp/b2c-mcp-logs/SKILL.md`) shows assistants which tool to use, how to write keyword and LogCenter (LCQL) queries, and how to trace a failed request.
+
+| Tool               | Capability                                                                        |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `logs_search`      | Search log entries by keyword, severity, category, request, session, or activity. |
+| `logs_get_entry`   | Get one entry with all fields by its `logEntryId`.                                |
+| `logs_stack_trace` | List entries that reported the same stack trace.                                  |
+
+`logs_search` and `logs_stack_trace` return a `nextCursor` when more entries match; passing it back as `cursor` reads the next, older page.
+
+<ExamplePrompt>
+
+> Find every log entry for request ID abc123 from yesterday and explain what failed.
 
 </ExamplePrompt>
 
@@ -253,6 +285,56 @@ See [file access](./security#instance-files).
 <ExamplePrompt>
 
 > Download the log for this failed import and help me find what went wrong.
+
+</ExamplePrompt>
+
+## Project code and security {#project}
+
+**Toolsets:** `CARTRIDGES`, `STOREFRONTNEXT`
+
+| Tool              | Capability                                                                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project_inspect` | Find controller endpoints, then show what runs for one across the cartridge path; hooks in cartridge path order, Custom APIs, and custom job steps. |
+| `security_scan`   | Find security problems in cartridge code and site data, such as POST routes without CSRF checks and OCAPI settings for the demo client ID.          |
+
+Your assistant can answer questions about your storefront code from its source: which cartridge serves an endpoint, which middleware and handlers run for it and in what order, whether an override dropped a security check, why a hook doesn't run, and where a Custom API is implemented. It can also scan the project for security problems specific to B2C Commerce and help fix them. Both tools read the cartridges and site data in your project directory.
+
+Results follow your site's cartridge path. When the `cartridges` value isn't set in your configuration and SCAPI is configured (`shortCode`, `tenantId`, and an API client with a secret), the tools read the path live from the instance: the configured `siteId`, or the site whose path best matches your cartridges. Your assistant can pass `siteId` to read a specific site's path, which also overrides `cartridges`. Without SCAPI, the tools fall back to a site import file in the project (`sites/<site-id>/site.xml`), then a guess. Every result lists the cartridges it used, in order, in `cartridgePath`, and which source the order came from in `cartridgePathSource`. A site's path is read once and reused for 10 minutes.
+
+Only cartridges on the path are used. Cartridges in the project that aren't on it are listed in `cartridgePathSource.notOnPath` and left out of endpoints, hooks, and route rules, because the site doesn't run them; security findings in them are marked `notOnPathCartridge`. Your assistant can pass `allCartridges` to include them after the path cartridges. The same information is available with [`b2c project`](../cli/project) and [`b2c security scan`](../cli/security); see [Code Security](../guide/code-security).
+
+<ExamplePrompt>
+
+> What runs when a shopper posts to Cart-AddProduct on RefArch, and which cartridge does each step come from?
+
+</ExamplePrompt>
+
+<ExamplePrompt>
+
+> Check my cartridges for security issues and fix the high-severity ones.
+
+</ExamplePrompt>
+
+## Object types {#object-types}
+
+**Toolsets:** `CARTRIDGES`, `SCAPI`
+
+| Tool                    | Capability                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| `object_types_describe` | List system object types, or an object type's attribute definitions, enum values, and attribute groups. |
+
+Your assistant can check which custom attributes exist (for example `c_color` on
+Product), their value types, and their enum values before it writes code that uses
+them. Requires an API client with the `sfcc.object-definitions` scope, plus
+`short-code` and `tenant-id`. Enum values need `sfcc.object-definitions.rw`
+and a safety level that allows the attribute search, which is a POST request. When
+the search is blocked, the tool returns the definitions without values and says
+why. Custom object types aren't covered. To change
+definitions, use [`b2c object-types`](../cli/object-types).
+
+<ExamplePrompt>
+
+> Which custom attributes does Product have for colors, and what values can they take?
 
 </ExamplePrompt>
 

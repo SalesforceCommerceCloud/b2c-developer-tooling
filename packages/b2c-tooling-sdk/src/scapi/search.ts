@@ -5,7 +5,10 @@
  */
 
 import {createRankedIndex} from '../search/ranking.js';
-import {SCAPI_METHODS, type ApiDocument, type ScapiSchemaDocument} from './catalog.js';
+import {SCAPI_METHODS, scapiFullPath, type ApiDocument, type ScapiSchemaDocument} from './catalog.js';
+import type {SafetyConfig} from '../safety/index.js';
+import {toOrganizationId} from '../clients/custom-apis.js';
+import {filterScapiDocumentsBySafety} from './safety-filter.js';
 
 /** One ranked operation; `path` and `method` index `spec.paths` directly. */
 export interface ScapiOperationMatch {
@@ -15,6 +18,8 @@ export interface ScapiOperationMatch {
   operationId?: string;
   summary?: string;
   score: number;
+  /** Set when code mode cannot run the operation (file upload or download); see `op.auth.unsupported`. */
+  unsupported?: string;
   /** Older versions of the same API that declare this operation; only the newest is returned. */
   otherVersions?: string[];
 }
@@ -22,6 +27,14 @@ export interface ScapiOperationMatch {
 export interface ScapiOperationSearchOptions {
   /** Maximum matches to return. Defaults to 10, capped at 50. */
   limit?: number;
+}
+
+/** Options for building a search index. */
+export interface ScapiOperationIndexOptions {
+  /** Leave out operations this safety policy always blocks (see `filterScapiDocumentsBySafety`). */
+  safety?: SafetyConfig;
+  /** Organization ID used to evaluate path rules that name a specific organization. */
+  organizationId?: string;
 }
 
 interface IndexedOperation {
@@ -32,14 +45,12 @@ interface IndexedOperation {
   summary?: string;
   description: string;
   tags: string[];
+  unsupported?: string;
   apiVersion: string;
   otherVersions: string[];
 }
 
-/** Code-mode paths are prefixed with the API id; custom API contracts omit their organization segment. */
-export function scapiFullPath(document: ScapiSchemaDocument, path: string): string {
-  return `/${document.entry.id}${document.entry.apiFamily === 'custom' ? '/organizations/{organizationId}' : ''}${path}`;
-}
+export {scapiFullPath} from './catalog.js';
 
 const words = (value: string) =>
   value
@@ -59,9 +70,17 @@ const versionNumber = (version: string) => Number.parseInt(version.replaceAll(/\
  * Rank operations by summary, operationId, tags, path and description so prose such as "gift certificate balance"
  * finds operations a regex over ids would miss. Versions of one API collapse into the newest.
  */
-export function createScapiOperationSearch(documents: readonly ScapiSchemaDocument[]) {
+export function createScapiOperationSearch(
+  documents: readonly ScapiSchemaDocument[],
+  indexOptions: ScapiOperationIndexOptions = {},
+) {
   const operations = new Map<string, IndexedOperation>();
-  for (const document of documents) {
+  const visible = filterScapiDocumentsBySafety(
+    [...documents],
+    indexOptions.safety,
+    indexOptions.organizationId ? toOrganizationId(indexOptions.organizationId) : undefined,
+  );
+  for (const document of visible) {
     const {apiFamily, apiName, apiVersion} = document.entry;
     for (const [path, item] of Object.entries(document.schema.paths ?? {}) as [string, ApiDocument][]) {
       for (const method of SCAPI_METHODS) {
@@ -81,6 +100,7 @@ export function createScapiOperationSearch(documents: readonly ScapiSchemaDocume
           summary: operation.summary,
           description: operation.description ?? '',
           tags: operation.tags ?? [],
+          unsupported: operation.auth?.unsupported,
           apiVersion,
           otherVersions: existing ? [...existing.otherVersions, existing.apiVersion] : [],
         });
@@ -105,7 +125,9 @@ export function createScapiOperationSearch(documents: readonly ScapiSchemaDocume
         .search(query, {fuzzy: (term) => (term.length > 4 ? 0.2 : false)})
         .slice(0, limit)
         .map((result) => {
-          const {api, method, path, operationId, summary, otherVersions} = operations.get(result.id as string)!;
+          const {api, method, path, operationId, summary, unsupported, otherVersions} = operations.get(
+            result.id as string,
+          )!;
           return {
             api,
             method,
@@ -113,6 +135,7 @@ export function createScapiOperationSearch(documents: readonly ScapiSchemaDocume
             ...(operationId === undefined ? {} : {operationId}),
             ...(summary === undefined ? {} : {summary: brief(summary)}),
             score: Math.round(result.score * 100) / 100,
+            ...(unsupported ? {unsupported} : {}),
             ...(otherVersions.length > 0 ? {otherVersions: otherVersions.sort()} : {}),
           };
         })
@@ -124,7 +147,7 @@ export function createScapiOperationSearch(documents: readonly ScapiSchemaDocume
 export function searchScapiOperations(
   documents: readonly ScapiSchemaDocument[],
   query: string,
-  options?: ScapiOperationSearchOptions,
+  options?: ScapiOperationSearchOptions & ScapiOperationIndexOptions,
 ): ScapiOperationMatch[] {
-  return createScapiOperationSearch(documents)(query, options);
+  return createScapiOperationSearch(documents, options)(query, options);
 }

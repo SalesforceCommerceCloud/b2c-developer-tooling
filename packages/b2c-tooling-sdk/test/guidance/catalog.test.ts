@@ -118,7 +118,38 @@ describe('offline guidance catalog', () => {
   it('rejects served bytes that differ from the listed size', () => {
     const catalog = new GuidanceCatalog(root);
     writeFileSync(join(root, 'b2c/deploy/references/cleanup.md'), '# Cleanup\nChanged.\n');
-    expect(() => catalog.readResource('skill://b2c/deploy/references/cleanup.md')).to.throw('inconsistent');
+    expect(() => catalog.readResource('skill://b2c/deploy/references/cleanup.md')).to.throw('Restart the MCP server');
+  });
+
+  it('reloads the manifest when the package is updated while running', () => {
+    const catalog = new GuidanceCatalog(root);
+    const updated = '# Cleanup\nUpdated in a newer release.\n';
+    writeFileSync(join(root, 'b2c/deploy/references/cleanup.md'), updated);
+    manifest.entries[0].files[1] = {
+      path: 'references/cleanup.md',
+      bytes: Buffer.byteLength(updated),
+      digest: digest(updated),
+    };
+    writeFileSync(join(root, 'index.json'), JSON.stringify(manifest));
+    expect(catalog.readResource('skill://b2c/deploy/references/cleanup.md')).to.equal(updated);
+  });
+
+  it('reloads the manifest when an updated package removed a file', () => {
+    const catalog = new GuidanceCatalog(root);
+    rmSync(join(root, 'b2c/deploy/references/cleanup.md'));
+    manifest.entries[0].files = manifest.entries[0].files.filter((file) => file.path === 'SKILL.md');
+    writeFileSync(join(root, 'index.json'), JSON.stringify(manifest));
+    expect(() => catalog.readResource('skill://b2c/deploy/references/cleanup.md')).to.throw(
+      GuidanceError,
+      'not available',
+    );
+    expect(catalog.readResource('skill://b2c/deploy/SKILL.md')).to.equal(content);
+  });
+
+  it('asks for a restart when the package is gone', () => {
+    const catalog = new GuidanceCatalog(root);
+    rmSync(root, {recursive: true, force: true});
+    expect(() => catalog.readResource('skill://b2c/deploy/SKILL.md')).to.throw(GuidanceError, 'Restart the MCP server');
   });
 
   it('describes featured skills with verbatim frontmatter and every file digest', () => {
@@ -202,6 +233,20 @@ describe('offline guidance catalog', () => {
     expect(() => catalog.read({id: 'next/deploy', section: 'missing'})).to.throw('not available');
   });
 
+  it('uses index summaries only in the skill index', () => {
+    const plain = new GuidanceCatalog(root, {allowNonGa: true}).read({query: 'zeppelin'});
+    manifest.entries[0].indexSummary = 'Short deploy zeppelin line.';
+    writeFileSync(join(root, 'index.json'), JSON.stringify(manifest));
+    const catalog = new GuidanceCatalog(root, {allowNonGa: true});
+    const index = catalog.readResource('skill://index');
+    expect(index).to.include('[b2c/deploy](skill://b2c/deploy/SKILL.md): Short deploy zeppelin line.');
+    expect(index).to.include('[next/deploy](skill://next/deploy/SKILL.md): Deploy cartridges with cleanup');
+    const page = catalog.read({collection: 'b2c'}) as GuidancePage;
+    expect(page.entries[0].description).to.equal('Deploy cartridges with cleanup');
+    expect(catalog.read({query: 'zeppelin'})).to.deep.equal(plain);
+    expect(catalog.resources()[0].description).to.equal('Deploy cartridges with cleanup');
+  });
+
   it('lists only featured entrypoints while allowing all catalog files through resources', () => {
     manifest.entries[0].featured = false;
     writeFileSync(join(root, 'index.json'), JSON.stringify(manifest));
@@ -259,6 +304,21 @@ describe('offline guidance catalog', () => {
     expect(() => catalog.read({id: 'b2c/deploy', query: 'deploy'})).to.throw('Exact reads');
     expect(() => catalog.read({id: 'b2c/deploy', uri: 'anything'})).to.throw('Use id or uri');
     expect(() => catalog.read({limit: 21})).to.throw('limit 1-20');
+  });
+
+  it('resolves file against the skill named by an entrypoint URI', () => {
+    const catalog = new GuidanceCatalog(root);
+    const viaId = catalog.read({id: 'b2c/deploy', file: 'references/cleanup.md'});
+    const viaUri = catalog.read({uri: 'skill://b2c/deploy/SKILL.md', file: 'references/cleanup.md'});
+    expect(viaUri).to.deep.equal(viaId);
+    // A URI that already names the same non-entry file is accepted.
+    expect(() =>
+      catalog.read({uri: 'skill://b2c/deploy/references/cleanup.md', file: 'references/cleanup.md'}),
+    ).to.not.throw();
+    // A URI naming a different non-entry file is ambiguous and points at the full URI.
+    expect(() => catalog.read({uri: 'skill://b2c/deploy/references/cleanup.md', file: 'SKILL.md'})).to.throw(
+      'skill://b2c/deploy/SKILL.md',
+    );
   });
 
   it('rejects symlink leaves and parent directories', () => {

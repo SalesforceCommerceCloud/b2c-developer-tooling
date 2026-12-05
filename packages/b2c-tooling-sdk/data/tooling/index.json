@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-10-31T06:47:23.693Z",
+  "generatedAt": "2026-12-05T21:19:10.189Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -53,7 +53,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/code.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/code.md",
-      "headings": "API Backend • Authentication • WebDAV Operations (deploy, download, watch) • Code Version Operations (list, activate, delete) • b2c code list • Usage • Flags • Examples • Output • b2c code deploy • Usage • Arguments • Flags • Examples • Cartridge Discovery • Ignored Directories • b2c code download • Usage • Arguments • Flags • Examples • Mirror Mode • Notes • b2c code activate • Usage • Arguments • Flags • Examples • Reload vs Activate • b2c code delete • Usage • Arguments • Flags • Examples • Notes • b2c code watch • Usage • Arguments • Flags • Examples • Behavior • Environment Variables",
+      "headings": "API Backend • Authentication • WebDAV Operations (deploy, download, watch) • Code Version Operations (list, activate, delete) • b2c code list • Usage • Flags • Examples • Output • b2c code deploy • Usage • Arguments • Flags • Examples • Cartridge Discovery • Ignored Directories • Large Code Versions • b2c code download • Usage • Arguments • Flags • Examples • Mirror Mode • Notes • b2c code activate • Usage • Arguments • Flags • Examples • Reload vs Activate • b2c code delete • Usage • Arguments • Flags • Examples • Notes • b2c code watch • Usage • Arguments • Flags • Examples • Behavior • Environment Variables",
       "preview": "Commands for deploying, downloading, activating code versions, and watching for file changes on B2C Commerce instances."
     },
     {
@@ -143,7 +143,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/logs.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/logs.md",
-      "headings": "Authentication • b2c logs get • Usage • Flags • Examples • Output • Path Normalization • b2c logs list • Usage • Flags • Examples • Output • b2c logs tail • Usage • Flags • Examples • Notes • Log File Types • Custom Logs (Script-Generated) • Custom Logger Files • System Logs • Downloading Full Log Files • See Also",
+      "headings": "Authentication • Logs API • LogCenter queries • b2c logs get • Usage • Flags • Examples • Output • Path Normalization • b2c logs list • Usage • Flags • Examples • Output • b2c logs tail • Usage • Flags • Examples • Notes • b2c logs search • Usage • Arguments • Flags • Examples • Paging • Output • b2c logs entry • b2c logs stack-trace • Log File Types • Custom Logs (Script-Generated) • Custom Logger Files • System Logs • Downloading Full Log Files • See Also",
       "preview": "Commands for retrieving and monitoring log files on B2C Commerce instances."
     },
     {
@@ -161,8 +161,17 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/mrt.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/mrt.md",
-      "headings": "Command Overview • Global MRT Flags • Configuration Sources • Authentication • Getting an API Key • Configuration • MRT Backends • SCAPI-supported commands • Auto-detection criteria • JSON output is backend-specific • Legacy-only flags are ignored on SCAPI • Maintenance (Read-Only) Mode • Organization Commands • b2c mrt org list • b2c mrt org b2c • Project Commands • b2c mrt project list • b2c mrt project create • b2c mrt project get • b2c mrt project update • b2c mrt project delete • Project Member Commands • b2c mrt project member list • b2c mrt project member add • b2c mrt project member get • b2c mrt project member update • b2c mrt project member remove • Project Notification Commands • b2c mrt project notification list • b2c mrt project notification create • b2c mrt project notification get • b2c mrt project notification update • b2c mrt project notification delete • Environment Commands • b2c mrt env list • b2c mrt env create • b2c mrt env get • b2c mrt env update • b2c mrt env delete • b2c mrt env clone • b2c mrt env invalidate • b2c mrt env set-primary • b2c mrt env b2c • Environment Variable Commands • b2c mrt env var list • b2c mrt env var set • b2c mrt env var push • b2c mrt env var delete • URL Redirect Commands • b2c mrt env redirect list • b2c mrt env redirect create • b2c mrt env redirect get • b2c mrt env redirect update • b2c mrt env redirect delete • b2c mrt env redirect clone • Access Control Commands • b2c mrt env access-control list • b2c mrt env access-control create • b2c mrt env access-control get • b2c mrt env access-control delete • Bundle Commands • b2c mrt bundle deploy • b2c mrt bundle upload-v2 • b2c mrt bundle list • b2c mrt bundle history • b2c mrt bundle download • b2c mrt bundle delete • Organization Member Commands • b2c mrt org member list • b2c mrt org member add • b2c mrt org member get • b2c mrt org member update • b2c mrt org member remove • Organization Certificate Commands • b2c mrt org cert list • b2c mrt org cert get • b2c mrt org cert create • b2c mrt org cert delete • b2c mrt org cert restart-validation • Tail Logs • b2c mrt tail-logs • Save Credentials • b2c mrt save-credentials • User Commands • b2c mrt user profile • b2c mrt user api-key • b2c mrt user email-prefs • Common Workflows • Deploy to Production • Set Up a New Environment • Invalidate Cache After Content Update",
+      "headings": "Command Overview • Global MRT Flags • Configuration Sources • Authentication • Getting an API Key • Configuration • MRT Backends • SCAPI-supported commands • Auto-detection criteria • JSON output is backend-specific • Legacy-only flags are ignored on SCAPI • Maintenance (Read-Only) Mode • Organization Commands • b2c mrt org list • b2c mrt org b2c • Project Commands • b2c mrt project list • b2c mrt project create • b2c mrt project get • b2c mrt project update • b2c mrt project delete • Project Member Commands • b2c mrt project member list • b2c mrt project member add • b2c mrt project member get • b2c mrt project member update • b2c mrt project member remove • Project Notification Commands • b2c mrt project notification list • b2c mrt project notification create • b2c mrt project notification get • b2c mrt project notification update • b2c mrt project notification delete • Project Manage Access Commands • b2c mrt project manage-access get • Environment Commands • b2c mrt env list • b2c mrt env create • b2c mrt env get • b2c mrt env update • b2c mrt env delete • b2c mrt env clone • b2c mrt env invalidate • b2c mrt env set-primary • b2c mrt env b2c • Environment Variable Commands • b2c mrt env var list • b2c mrt env var set • b2c mrt env var push • b2c mrt env var delete • URL Redirect Commands • b2c mrt env redirect list • b2c mrt env redirect create • b2c mrt env redirect get • b2c mrt env redirect update • b2c mrt env redirect delete • b2c mrt env redirect clone • Access Control Commands • b2c mrt env access-control list • b2c mrt env access-control create • b2c mrt env access-control get • b2c mrt env access-control delete • Bundle Commands • b2c mrt bundle deploy • b2c mrt bundle upload-v2 • b2c mrt bundle list • b2c mrt bundle history • b2c mrt bundle download • b2c mrt bundle delete • Organization Member Commands • b2c mrt org member list • b2c mrt org member add • b2c mrt org member get • b2c mrt org member update • b2c mrt org member remove • Organization Certificate Commands • b2c mrt org cert list • b2c mrt org cert get • b2c mrt org cert create • b2c mrt org cert delete • b2c mrt org cert restart-validation • Tail Logs • b2c mrt tail-logs • Save Credentials • b2c mrt save-credentials • User Commands • b2c mrt user profile • b2c mrt user api-key • b2c mrt user email-prefs • Common Workflows • Deploy to Production • Set Up a New Environment • Invalidate Cache After Content Update",
       "preview": "Commands for managing Managed Runtime projects, environments, bundles, and deployments."
+    },
+    {
+      "id": "cli-object-types",
+      "title": "Object Types",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/object-types.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/object-types.md",
+      "headings": "What the API Can and Cannot Do • Authentication • Localized Values • Script API IntelliSense • b2c object-types list • b2c object-types get • b2c object-types export • b2c object-types apply • b2c object-types attributes list • b2c object-types attributes get • b2c object-types attributes create • b2c object-types attributes update • b2c object-types attributes delete • b2c object-types groups list • b2c object-types groups get • b2c object-types groups create • b2c object-types groups update • b2c object-types groups delete • b2c object-types groups assign • b2c object-types groups unassign",
+      "preview": "Commands for inspecting and managing system object type attribute definitions and attribute groups."
     },
     {
       "id": "cli-overview",
@@ -181,6 +190,15 @@
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/preferences.md",
       "headings": "Global Preferences Flags • Authentication • Required Scopes • Configuration • Instance Type • Custom Attributes • Assignment Grammar (write commands) • b2c preferences global list {#list-global} • Usage • Flags • Examples • b2c preferences global get {#get-global} • Usage • Arguments • Flags • Examples • b2c preferences global update {#update-global} • Usage • Arguments • Flags • Body Shape • Examples • b2c preferences site list {#list-site} • Usage • Flags • Examples • b2c preferences site get {#get-site} • Usage • Arguments • Flags • Examples • b2c preferences site update {#update-site} • Usage • Arguments • Flags • Examples • b2c preferences site search {#search-site} • Usage • Arguments • Flags • Examples • b2c preferences site preference get {#get-site-preference} • Usage • Arguments • Flags • Examples • b2c preferences site preference update {#update-site-preference} • Usage • Arguments • Flags • Body Shape • Examples",
       "preview": "Commands for reading, updating, and searching custom global and site preferences."
+    },
+    {
+      "id": "cli-project",
+      "title": "Project Commands",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/project.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/project.md",
+      "headings": "Cartridge order • b2c project endpoints list • Usage • Arguments • Flags • Examples • b2c project endpoints get • Usage • Example • b2c project hooks list • Usage • Examples • b2c project apis list • Usage • b2c project job-steps list • Usage • b2c project index • Usage • Examples",
+      "preview": "Inspect a B2C Commerce project's storefront code with b2c project — controller endpoints composed across the cartridge path, the middleware that runs for each, hooks in cartridge path order, Custom APIs, and custom job steps."
     },
     {
       "id": "cli-replications",
@@ -219,13 +237,22 @@
       "preview": "Commands for listing and retrieving Salesforce Commerce API (SCAPI) OpenAPI schemas, with selective path, schema, and example expansion for LLM context."
     },
     {
+      "id": "cli-security",
+      "title": "Security Commands",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/security.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/security.md",
+      "headings": "b2c security scan • Usage • Arguments • Flags • Examples • Output • Reference cartridges • Cartridge path • Suppressing a finding • Project settings • Notes • b2c security rules • Usage • b2c security baseline • Usage • Flags • Examples",
+      "preview": "Scan B2C Commerce cartridge code for security problems with b2c security scan, list the rules, and baseline existing findings."
+    },
+    {
       "id": "cli-setup",
       "title": "Setup Commands",
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/setup.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/setup.md",
-      "headings": "b2c setup inspect • Usage • Flags • Examples • Output • Sensitive Values • See Also • b2c setup get / set / unset • Usage • Examples • Global Default Configuration • b2c setup default-config set • b2c setup default-config get • b2c setup default-config unset • b2c setup ide • Usage • Examples • b2c setup ide vscode-types • Usage • Flags • Examples • Output • b2c setup ide tsserver-plugin • Usage • Flags • Examples • Output • b2c setup instance list • Usage • Flags • Examples • Output • b2c setup instance create • Usage • Arguments • Flags • Examples • Interactive Mode • b2c setup instance remove • Usage • Arguments • Flags • Examples • b2c setup instance set-active • Usage • Arguments • Flags • Examples • How Active Instance Works • b2c setup openshell • Usage • Flags • Examples • See Also • b2c setup skills • Usage • Arguments • Flags • Supported IDEs • Examples • Interactive Mode • Claude Code Recommendation • Skill Sets • Output • Environment • See Also",
-      "preview": "Commands for viewing configuration, managing instances, installing AI agent skills, and generating IDE integration scripts."
+      "headings": "b2c setup inspect • Usage • Flags • Examples • Output • Sensitive Values • See Also • b2c setup get / set / unset • Usage • Examples • Global Default Configuration • b2c setup default-config set • b2c setup default-config get • b2c setup default-config unset • b2c setup ide • Usage • Examples • b2c setup ide vscode-types • Usage • Flags • Examples • Output • b2c setup ide tsserver-plugin • Usage • Flags • Examples • Output • b2c setup instance list • Usage • Flags • Examples • Output • b2c setup instance create • Usage • Arguments • Flags • Examples • Interactive Mode • b2c setup instance remove • Usage • Arguments • Flags • Examples • b2c setup instance set-active • Usage • Arguments • Flags • Examples • How Active Instance Works • b2c setup cyberduck • Usage • Flags • Examples • See Also • b2c setup openshell • Usage • Flags • Examples • See Also • b2c setup skills • Usage • Arguments • Flags • Supported IDEs • Examples • Interactive Mode • Claude Code Recommendation • Skill Sets • Output • Environment • See Also",
+      "preview": "Commands for viewing configuration, managing instances, installing AI agent skills, generating IDE integration scripts, and creating Cyberduck profiles."
     },
     {
       "id": "cli-sfnext",
@@ -251,8 +278,8 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/slas.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/slas.md",
-      "headings": "Global SLAS Flags • Authentication • Required Roles • Configuration • b2c slas token • Usage • Flags • Flows • Examples • Output • Configuration • Existing Client Selection • b2c slas client list • Usage • Flags • Examples • Output • b2c slas client create • Usage • Arguments • Flags • Examples • Notes • b2c slas client get • Usage • Arguments • Examples • Output • b2c slas client update • Usage • Arguments • Flags • Examples • Notes • b2c slas client delete • Usage • Arguments • Examples • Notes • b2c slas client open • Usage • Arguments • Flags • Examples • Notes",
-      "preview": "Commands for creating, updating, and managing Shopper Login and API Access Service (SLAS) clients."
+      "headings": "Global SLAS Flags • Authentication • Required Roles • Configuration • b2c slas token • Usage • Flags • Flows • Examples • Output • Configuration • Existing Client Selection • b2c slas client list • Usage • Flags • Examples • Output • b2c slas client create • Usage • Arguments • Flags • Examples • Notes • b2c slas client get • Usage • Arguments • Examples • Output • b2c slas client update • Usage • Arguments • Flags • Examples • Notes • b2c slas client delete • Usage • Arguments • Examples • Notes • b2c slas client open • Usage • Arguments • Flags • Examples • Notes • b2c slas client template list • Usage • Flags • Examples • b2c slas client template get • Usage • Examples • b2c slas client template set • Usage • Flags • Examples • b2c slas client template delete • Usage • Examples • b2c slas tenant get • Usage • Examples • b2c slas tenant set • Usage • Flags • Examples • Notes • b2c slas idp list • Usage • Flags • b2c slas idp get • Usage • b2c slas idp set • Usage • Flags • Examples • Notes • b2c slas idp delete • Usage • b2c slas shopper logout • Usage • Flags • Examples • Notes • b2c slas shopper delete • Usage • Examples",
+      "preview": "Commands for managing Shopper Login and API Access Service (SLAS) tenants, clients, password action templates, identity providers, and shopper sessions."
     },
     {
       "id": "cli-validate",
@@ -323,8 +350,17 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/ci-cd.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/ci-cd.md",
-      "headings": "Overview • Authentication • Quick Start: Deploy Cartridges • Actions Reference • Root Action • Setup • Run • Code Deploy • Data Import • MRT Deploy • Job Run • WebDAV Upload • Staging Environments (Two-Factor mTLS) • CLI Flags • GitHub Actions • Patterns • Data Import Pipeline • MRT Release Deploy • Using Outputs • Version Pinning • Upgrade from Action v1 • Plugins • Logging • CI Defaults",
+      "headings": "Overview • Authentication • Quick Start: Deploy Cartridges • Actions Reference • Root Action • Setup • Run • Code Deploy • Data Import • MRT Deploy • Job Run • WebDAV Upload • Staging Environments (Two-Factor mTLS) • CLI Flags • GitHub Actions • Patterns • Data Import Pipeline • MRT Release Deploy • Using Outputs • Security Scan • Version Pinning • Upgrade from Action v1 • Plugins • Logging • CI Defaults",
       "preview": "Automate B2C Commerce code deployment, data import, MRT bundles, and job execution with the official B2C CLI GitHub Actions for CI/CD pipelines."
+    },
+    {
+      "id": "guide-code-security",
+      "title": "Code Security",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/code-security.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/code-security.md",
+      "headings": "Run a scan • Triage findings • Routes, overlays, and the cartridge path • SFRA and SiteGenesis base cartridges • Adopt scanning on an existing codebase • Suppress findings • Run it in CI • Use it with your AI assistant • Use it from Node.js • Limitations",
+      "preview": "Find and fix security problems in B2C Commerce storefront code (SFRA, SiteGenesis, and custom cartridges) with b2c security scan, in the terminal, in CI with SARIF, and with your AI assistant."
     },
     {
       "id": "guide-commerce-apps",
@@ -345,6 +381,15 @@
       "preview": "Configure B2C Commerce connections for the CLI, MCP, and IDE extension, including SLAS credentials, named instances, and shared project defaults."
     },
     {
+      "id": "guide-cyberduck",
+      "title": "Cyberduck",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/cyberduck.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/cyberduck.md",
+      "headings": "Set Up • Start in Another Folder • Use Your Own Client • Troubleshooting • See Also",
+      "preview": "Browse and transfer B2C Commerce WebDAV files in Cyberduck or Mountain Duck, signing in with your Account Manager account."
+    },
+    {
       "id": "guide-desktop-assistants",
       "title": "Desktop Assistants",
       "category": "tooling",
@@ -359,7 +404,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/extending.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/extending.md",
-      "headings": "Available Hooks • Plugin Architecture • Installing Plugins • Custom Configuration Sources • Hook: `b2c:config-sources` • Priority Ordering • Example: Custom Config Source Plugin • Plugin Structure • package.json • Hook Implementation • ConfigSource Implementation • Instance Management Methods • Credential Storage Methods • Field Write Methods • Error Handling • Plugin Configuration • NormalizedConfig Fields • HTTP Middleware • Hook: `b2c:http-middleware` • HttpMiddlewareProvider Interface • Example: Request Logging Middleware • SDK Usage (without CLI) • Auth Session Store • Hook: `b2c:auth-session-store` • AuthSessionBackend Interface • Example: Auth Session Store Plugin • SDK and VS Code Usage • B2C Operation Lifecycle Hooks • Hook: `b2c:operation-lifecycle` • Supported Operations • B2COperationLifecycleProvider Interface • B2COperationContext • B2COperationResult • Example: Audit Logging Plugin • Example: Deployment Freeze Policy • Cartridge Providers • Hook: `b2c:cartridge-providers` • CartridgeProvider Interface • CartridgeTransformer Interface • CartridgeDiscoveryOptions • Example: Manifest-Based Discovery • Example: Environment-Based Filtering • Scaffold Providers • Hook: `b2c:scaffold-providers` • ScaffoldProvider Interface • ScaffoldTransformer Interface • SDK Usage (without CLI) • Adding Custom Commands • Base Command Classes • Testing Plugins • Next Steps",
+      "headings": "Available Hooks • Plugin Architecture • Installing Plugins • Custom Configuration Sources • Hook: `b2c:config-sources` • Priority Ordering • Example: Custom Config Source Plugin • Plugin Structure • package.json • Hook Implementation • ConfigSource Implementation • Instance Management Methods • Credential Storage Methods • Field Write Methods • Error Handling • Plugin Configuration • NormalizedConfig Fields • HTTP Middleware • Hook: `b2c:http-middleware` • HttpMiddlewareProvider Interface • Example: Request Logging Middleware • SDK Usage (without CLI) • Auth Session Store • Hook: `b2c:auth-session-store` • AuthSessionBackend Interface • Example: Auth Session Store Plugin • SDK and VS Code Usage • Log Redaction • Hook: `b2c:log-redaction` • LogRedactor Interface • Example: Log Redaction Plugin • SDK Usage (without CLI) • B2C Operation Lifecycle Hooks • Hook: `b2c:operation-lifecycle` • Supported Operations • B2COperationLifecycleProvider Interface • B2COperationContext • B2COperationResult • Example: Audit Logging Plugin • Example: Deployment Freeze Policy • Cartridge Providers • Hook: `b2c:cartridge-providers` • CartridgeProvider Interface • CartridgeTransformer Interface • CartridgeDiscoveryOptions • Example: Manifest-Based Discovery • Example: Environment-Based Filtering • Scaffold Providers • Hook: `b2c:scaffold-providers` • ScaffoldProvider Interface • ScaffoldTransformer Interface • SDK Usage (without CLI) • Adding Custom Commands • Base Command Classes • Testing Plugins • Next Steps",
       "preview": "Extend the B2C CLI with custom plugins, configuration sources, HTTP middleware, and lifecycle hooks."
     },
     {
@@ -377,7 +422,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/ide-integration.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/ide-integration.md",
-      "headings": "Script API IntelliSense • Salesforce B2C Commerce VS Code Extension (recommended) • Legacy `.ds` scripts • Standalone VS Code, WebStorm, or IntelliJ Ultimate • Neovim, Helix, Zed, Sublime, or other LSP-based editors • Inferring types for undocumented helpers (experimental) • Notes • IntelliJ SFCC Plugin • Setup",
+      "headings": "Script API IntelliSense • Salesforce B2C Commerce VS Code Extension (recommended) • Custom attributes • Legacy `.ds` scripts • Standalone VS Code, WebStorm, or IntelliJ Ultimate • Neovim, Helix, Zed, Sublime, or other LSP-based editors • Inferring types for undocumented helpers (experimental) • Notes • IntelliJ SFCC Plugin • Setup",
       "preview": "Configure IDE tooling like the IntelliJ SFCC plugin to consume resolved B2C CLI configuration, plus enable Script API IntelliSense via TypeScript definitions."
     },
     {
@@ -386,7 +431,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/import-sets.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/import-sets.md",
-      "headings": "Before You Start • Import Sources and Order • Cartridge Metadata • One Archive • An Ordered Collection • Project Migrations • Naming Archives • Preview and Apply • Post-Import Notes • Excluding Source Directories • How Repeat Runs Behave • Teams and CI/CD • Resetting Import History • Start a Fresh History • Clear the Current History • Recovering an Interrupted Run",
+      "headings": "Before You Start • Import Sources and Order • Cartridge Metadata • One Archive • An Ordered Collection • Project Migrations • Naming Archives • Preview and Apply • Post-Import Notes • Excluding Source Directories • How Repeat Runs Behave • Teams and CI/CD • Per-Environment Sets • Resetting Import History • Start a Fresh History • Clear the Current History • Recovering an Interrupted Run",
       "preview": "Deploy B2C Commerce metadata as an ordered, repeatable import history from cartridges and project migrations."
     },
     {
@@ -406,6 +451,15 @@
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/installation.md",
       "headings": "Prerequisites • Install via npm (Recommended) • Verify Installation • Next Steps",
       "preview": "Install the B2C CLI using your preferred JavaScript package manager."
+    },
+    {
+      "id": "guide-logs",
+      "title": "Logs",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/logs.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/logs.md",
+      "headings": "Set up access • Where you can use it • CLI • VS Code • AI assistants • Write a search • Examples • LogCenter queries • Follow a failed request • Related",
+      "preview": "Search, tail, and trace B2C Commerce application logs from the CLI, VS Code, and AI assistants with the Logs API."
     },
     {
       "id": "guide-metrics",
@@ -444,12 +498,21 @@
       "preview": "Optional project recommendations for working with the Agentic B2C Developer Toolkit and your AI assistant."
     },
     {
+      "id": "guide-realm-setup",
+      "title": "Realm Setup",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/realm-setup.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/realm-setup.md",
+      "headings": "Before You Start • Protect Shared Instances • Storefront Datasets • Set Up a Sandbox • Set Up a Realm • 1. Prepare Staging • 2. Replicate to Production • 3. Connect the Storefront • Troubleshooting • Related",
+      "preview": "Set up a new sandbox or realm with sample storefront data, search indexes, Storefront Next storefronts, and replication from staging to production."
+    },
+    {
       "id": "guide-safety",
       "title": "Safety Mode",
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/safety.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/safety.md",
-      "headings": "Start with an instance policy {#quick-start} • Choose a safety level {#safety-levels} • Use it in your tools • CLI • MCP and AI assistants {#mcp} • IDE extension: VS Code and compatible editors {#ide-extension} • Add rules for specific tasks {#safety-rules} • Allow a search without enabling other writes • Approve product changes with your assistant {#scapi-code-mode-example} • Approve SCAPI changes across instances {#global-scapi-confirmation} • Rule matchers • Require confirmation {#confirmation-mode} • Use different policies per instance {#per-instance-configuration} • Global safety configuration {#global-safety-config} • How settings combine {#configuration-merge} • When an operation is blocked • Environment variables reference",
+      "headings": "Start with an instance policy {#quick-start} • Choose a safety level {#safety-levels} • Use it in your tools • CLI • MCP and AI assistants {#mcp} • IDE extension: VS Code and compatible editors {#ide-extension} • Add rules for specific tasks {#safety-rules} • Searches under READ_ONLY {#read-only-searches} • Allow a search without enabling other writes • Approve product changes with your assistant {#scapi-code-mode-example} • Approve SCAPI changes across instances {#global-scapi-confirmation} • Rule matchers • Allow only some APIs {#allow-list} • Require confirmation {#confirmation-mode} • Use different policies per instance {#per-instance-configuration} • Global safety configuration {#global-safety-config} • How settings combine {#configuration-merge} • When an operation is blocked • Environment variables reference",
       "preview": "Choose which B2C Commerce actions are allowed, need approval, or are blocked across the CLI, IDE Extension, and AI assistants."
     },
     {
@@ -467,7 +530,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/script-debugger.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/script-debugger.md",
-      "headings": "Requirements • Choosing an interface • Debug with your assistant • See Also",
+      "headings": "Requirements • Choosing an interface • Polling intervals • Debug with your assistant • See Also",
       "preview": "Debug server-side B2C Commerce scripts (controllers, hooks, jobs, custom APIs) with the Script Debugger — via the VS Code extension, the CLI DAP debug adapter, or the MCP diagnostics tools."
     },
     {
@@ -489,6 +552,15 @@
       "preview": "Security practices for the B2C Developer Tooling project including supply chain protections and dependency management."
     },
     {
+      "id": "guide-security-rules",
+      "title": "Security Rules",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/security-rules.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/security-rules.md",
+      "headings": "csrf-allowlist • dynamic-code • file-path-from-request • get-mutates-state • hardcoded-credentials • insecure-cookie • mass-assignment • object-query-injection • ocapi-broad-access • ocapi-demo-client-id • open-redirect • pii-in-logs • preference-secret-value • secret-attribute-not-password • service-credential-password • service-insecure-url • sfra-post-without-csrf • sfra-replace-drops-middleware • sg-post-without-csrf • webhook-without-verification • weak-crypto",
+      "preview": "Reference for the rules that b2c security scan runs on B2C Commerce cartridge code, with examples and fixes for each."
+    },
+    {
       "id": "guide-sfcc-ci-migration",
       "title": "Migrating from sfcc-ci",
       "category": "tooling",
@@ -498,13 +570,31 @@
       "preview": "Migrate from sfcc-ci to @salesforce/b2c-cli with command mappings, environment variable compatibility, and CI/CD pipeline updates."
     },
     {
+      "id": "guide-site-audit",
+      "title": "Site Audit",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/site-audit.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/site-audit.md",
+      "headings": "What the Audit Checks • Prerequisites • Give Your Assistant the Audit Skill • Prepare Your Project • Run the Audit • Review Earlier Audits • Troubleshooting • Privacy and Data • Next Steps",
+      "preview": "Check whether a Storefront Next storefront is ready to launch. Your AI assistant measures the deployed home, category, and product pages, checks performance, SEO, security, and best-practice rules against the measurements and your source code, and reports launch readiness in a local dashboard."
+    },
+    {
+      "id": "guide-slas",
+      "title": "SLAS Guide",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/slas.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/slas.md",
+      "headings": "Before You Start • Get a Shopper Token • Create a SLAS Client • Review and Change Clients • Tighten Client Security • Set Up Passwordless Login and Password Reset • Add Social and Third-Party Login • Log Shoppers Out and Delete Their Data • Log Shoppers Out Everywhere • Delete a Shopper's SLAS Records • Manage the Tenant Registration • Keep SLAS Safe • Troubleshooting • Next Steps",
+      "preview": "A walkthrough of common SLAS tasks with the B2C CLI and your AI assistant, including shopper tokens, SLAS clients, passwordless login templates, social login providers, and shopper logout."
+    },
+    {
       "id": "guide-storefront-next",
       "title": "Storefront Next",
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/storefront-next.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/storefront-next.md",
-      "headings": "Start with Storefront Setup • Prerequisites • Manage Environment Variables • Update Several Values Together • Apply an Environment File • Tail Application Logs • Work with Deployments • Work with Your AI Assistant • Next Steps",
-      "preview": "Support Storefront Next development and operations with the B2C CLI, MCP, and agent skills. Manage environment variables, tail logs, and work with deployments."
+      "headings": "Start with Storefront Setup • Set Up Storefronts from the CLI • Create a Storefront • API Client • Generate the Project Code • Get the Environment File • Add Another Instance • Prerequisites • Manage Environment Variables • Update Several Values Together • Apply an Environment File • Tail Application Logs • Work with Deployments • Work with Your AI Assistant • Check Launch Readiness • Next Steps",
+      "preview": "Support Storefront Next development and operations with the B2C CLI, MCP, and agent skills. Create storefronts and their API client, generate project code, get the environment file, add instances to an MRT project, manage environment variables, tail logs, and work with deployments."
     },
     {
       "id": "guide-third-party-plugins",
@@ -530,7 +620,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/mcp/configuration.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/mcp/configuration.md",
-      "headings": "Startup configuration {#advanced-manual-configuration} • Project defaults {#project-directory} • Tools and toolsets {#toolset-selection} • Documentation topics {#documentation-tools-restriction} • Saved workflows {#saved-workflows} • Local SCAPI contracts {#local-scapi-schemas} • Logging",
+      "headings": "Startup configuration {#advanced-manual-configuration} • Project defaults {#project-directory} • Tools and toolsets {#toolset-selection} • Documentation topics {#documentation-tools-restriction} • Saved workflows {#saved-workflows} • Local SCAPI contracts {#local-scapi-schemas} • Update check • Logging",
       "preview": "Customize B2C MCP tools, documentation topics, startup defaults, and saved workflows."
     },
     {
@@ -557,7 +647,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/mcp/toolsets.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/mcp/toolsets.md",
-      "headings": "Documentation and skills {#documentation} • SCAPI Development {#scapi} • SCAPI Code Mode {#scapi-code-mode} • Logs {#logs} • Instance logs • Managed Runtime logs {#mrt} • Debugging {#diagnostics} • Deployment {#cartridges} • Cartridge deployment • Instance files {#webdav} • Analytics reports {#cip} • Observability metrics (closed beta) {#metrics} • Configuration inspection • Toolsets for customization",
+      "headings": "Documentation and skills {#documentation} • SCAPI Development {#scapi} • SCAPI Code Mode {#scapi-code-mode} • Logs {#logs} • Instance logs • Logs API {#logs-api} • Managed Runtime logs {#mrt} • Debugging {#diagnostics} • Deployment {#cartridges} • Cartridge deployment • Instance files {#webdav} • Project code and security {#project} • Object types {#object-types} • Analytics reports {#cip} • Observability metrics (closed beta) {#metrics} • Configuration inspection • Toolsets for customization",
       "preview": "B2C Commerce MCP tool names, capabilities, and required access."
     },
     {
@@ -566,7 +656,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/vscode-extension/configuration.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/vscode-extension/configuration.md",
-      "headings": "Connecting to a B2C Instance • Code sync with only a server • Per-feature requirements • Example `dw.json` • API Browser Setup • How the Extension Chooses a Project • Selecting an Instance • Safety Mode • Settings Reference • Feature toggles • Verbosity, polling, telemetry • Authentication • XML schema validation • Complete defaults (copy-paste) • Next Steps",
+      "headings": "Connecting to a B2C Instance • Code sync with only a server • Per-feature requirements • Example `dw.json` • API Browser Setup • How the Extension Chooses a Project • Selecting an Instance • Safety Mode • Settings Reference • Feature toggles • Verbosity, polling, telemetry • Authentication • Logs • XML schema validation • Complete defaults (copy-paste) • Next Steps",
       "preview": "Connect the Salesforce B2C Commerce IDE Extension to a B2C Commerce instance — credentials, OAuth, telemetry, and the b2c-dx.* settings reference."
     },
     {
@@ -575,7 +665,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/vscode-extension/index.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/vscode-extension/index.md",
-      "headings": "Highlights • ISML and Script API Editor Support • B2C Script Debugger • Scaffolding • Sandbox Realm Explorer • Library Explorer • Site Archive Export • Cartridge Management and Code Watch/Upload • SCAPI API Explorer • WebDAV Browser • Log Tailing • Active Instance Status Bar • B2C CLI Plugin Support • Next Steps",
+      "headings": "Highlights • ISML and Script API Editor Support • B2C Script Debugger • Scaffolding • Sandbox Realm Explorer • Library Explorer • Site Archive Export • Cartridge Management and Code Watch/Upload • Endpoints • SCAPI API Explorer • Object Types • WebDAV Browser • Log Tailing • Logs Explorer • Active Instance Status Bar • B2C CLI Plugin Support • Next Steps",
       "preview": "The official Salesforce B2C Commerce IDE Extension for VS Code, Cursor, and other VS Code-compatible editors — code sync, sandbox management, API exploration, and debugging."
     },
     {

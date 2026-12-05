@@ -21,11 +21,17 @@ import {createLogsListFilesTool, type LogsListFilesInjections} from './logs-list
 import {createLogsGetRecentTool, type LogsGetRecentInjections} from './logs-get-recent.js';
 import {createLogsWatchTool, type LogsWatchStartInjections} from './logs-watch.js';
 import {createLogsWatchPollTool} from './logs-watch-poll.js';
+import {createLogsApiTools, type LogsApiToolInjections} from './logs-api-tools.js';
 import {createMrtLogsWatchTool, type MrtLogsWatchStartInjections} from './mrt-logs-watch.js';
 import {createMrtLogsWatchPollTool} from './mrt-logs-watch-poll.js';
 
 export interface DiagnosticsToolInjections
-  extends LogsGetRecentInjections, LogsListFilesInjections, LogsWatchStartInjections, MrtLogsWatchStartInjections {}
+  extends
+    LogsApiToolInjections,
+    LogsGetRecentInjections,
+    LogsListFilesInjections,
+    LogsWatchStartInjections,
+    MrtLogsWatchStartInjections {}
 
 export function createDiagnosticsTools(
   loadServices: () => Promise<Services> | Services,
@@ -33,7 +39,7 @@ export function createDiagnosticsTools(
   injections?: DiagnosticsToolInjections,
 ): McpTool[] {
   return [
-    createConfigInspectTool(loadServices),
+    createConfigInspectTool(loadServices, serverContext?.updateCheck),
     createDebugListSessionsTool(loadServices, serverContext),
     createDebugStartSessionTool(loadServices, serverContext),
     createDebugEndSessionTool(loadServices, serverContext),
@@ -47,6 +53,7 @@ export function createDiagnosticsTools(
     createLogsGetRecentTool(loadServices, serverContext, injections),
     createLogsWatchTool(loadServices, serverContext, injections),
     createLogsWatchPollTool(loadServices, serverContext),
+    ...createLogsApiTools(loadServices, serverContext, injections),
     createMrtLogsWatchTool(loadServices, serverContext, injections),
     createMrtLogsWatchPollTool(loadServices, serverContext),
   ];

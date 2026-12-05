@@ -117,12 +117,87 @@ describe('SCAPI snippets', () => {
     }
   });
 
+  it('projects object type attributes from search with enum values and continuation', async () => {
+    type Req = {method: string; path: string; body: {query: {boolQuery: {must: unknown[]}}}};
+    const requests: Req[] = [];
+    const result = (await runScapiCode({
+      input: {objectType: 'Product', custom: true, ids: ['c_color'], limit: 1},
+      code: `async (input) => codemode.run('builtin/object-type-attributes-inspect', input)`,
+      request: async (req) => {
+        requests.push(req as Req);
+        return {
+          ok: true,
+          data: {
+            total: 2,
+            hits: [
+              {
+                id: 'color',
+                effectiveId: 'c_color',
+                valueType: 'enum_of_string',
+                displayName: {default: 'Color'},
+                valueDefinitions: [{value: 'red', displayValue: {default: 'Red'}}],
+              },
+            ],
+          },
+        };
+      },
+    })) as {attributes: object[]; nextOffset?: number};
+    expect(requests[0].method).to.equal('POST');
+    expect(requests[0].path).to.match(/\/system\/object-types\/Product\/attribute-definition-search$/);
+    expect(requests[0].body.query.boolQuery.must).to.deep.equal([
+      {termQuery: {fields: ['system'], operator: 'is', values: [false]}},
+      {termQuery: {fields: ['id'], operator: 'one_of', values: ['color']}},
+    ]);
+    expect(result.attributes[0]).to.deep.equal({
+      id: 'c_color',
+      valueType: 'enum_of_string',
+      displayName: 'Color',
+      values: [{value: 'red', label: 'Red'}],
+    });
+    expect(result.nextOffset).to.equal(1);
+  });
+
+  it('creates, groups, and verifies a custom attribute without replacing existing ones', async () => {
+    const calls: string[] = [];
+    const result = (await runScapiCode({
+      input: {objectType: 'Product', attributeId: 'c_fabric', valueType: 'string', groupId: 'materials'},
+      code: `async (input) => codemode.run('builtin/attribute-create-and-group', input)`,
+      request: async (options) => {
+        const req = options as {method: string; path: string};
+        calls.push(`${req.method} ${req.path.split('/object-types/')[1]}`);
+        if (req.method === 'GET' && calls.length === 1) return {ok: false, status: 404, data: {}};
+        if (req.method === 'GET' && req.path.endsWith('/attribute-groups/materials')) {
+          return {ok: false, status: 404, data: {}};
+        }
+        if (req.method === 'GET') return {ok: true, data: {id: 'fabric', effectiveId: 'c_fabric', valueType: 'string'}};
+        return {ok: true, status: req.method === 'PUT' ? 201 : 200, data: {}};
+      },
+    })) as {state: string; group?: object};
+    expect(calls).to.deep.equal([
+      'GET Product/attribute-definitions/fabric',
+      'PUT Product/attribute-definitions/fabric',
+      'GET Product/attribute-groups/materials',
+      'PUT Product/attribute-groups/materials',
+      'PUT Product/attribute-groups/materials/attribute-definitions/fabric',
+      'GET Product/attribute-definitions/fabric',
+    ]);
+    expect(result).to.deep.include({state: 'verified', group: {id: 'materials', created: true}});
+
+    const existing = await runScapiCode({
+      input: {objectType: 'Product', attributeId: 'fabric', valueType: 'string'},
+      code: `async (input) => codemode.run('builtin/attribute-create-and-group', input)`,
+      request: async () => ({ok: true, data: {id: 'fabric'}}),
+    });
+    expect(existing).to.deep.equal({state: 'exists', id: 'c_fabric', changed: false});
+  });
+
   it('preserves upstream errors from operational snippets', async () => {
     for (const [name, input] of [
       ['job-execution-review', {from: '2026-09-01T00:00:00Z', to: '2026-09-02T00:00:00Z'}],
       ['job-execution-inspect', {jobId: 'a', executionId: 'b'}],
       ['code-version-inspect', {}],
       ['site-cartridge-inspect', {siteId: 'a'}],
+      ['object-type-attributes-inspect', {objectType: 'Product'}],
     ] as const) {
       const result = await runScapiCode({
         input,
@@ -131,6 +206,110 @@ describe('SCAPI snippets', () => {
       });
       expect(result).to.deep.include({ok: false, status: 403, data: {detail: 'Access denied'}});
     }
+  });
+
+  it("merges one client's CORS origins, keeps other clients, and verifies the saved state", async () => {
+    const calls: {method: string; body?: unknown}[] = [];
+    let saved = {
+      corsClientPreferences: [
+        {clientId: 'shop', origins: ['https://a.example.com']},
+        {clientId: 'other', origins: ['https://b.example.com']},
+      ],
+    };
+    const result = (await runScapiCode({
+      input: {siteId: 'SiteA', clientId: 'shop', add: ['https://c.example.com', 'https://a.example.com']},
+      code: `async (input) => codemode.run('builtin/cors-preferences-update', input)`,
+      request: async (options) => {
+        const {method, body} = options as {method: string; body?: typeof saved};
+        calls.push({method, body});
+        if (method === 'PUT' && body) saved = body;
+        return {ok: true, status: method === 'PUT' ? 201 : 200, data: saved};
+      },
+    })) as Record<string, unknown>;
+    expect(calls.map((c) => c.method)).to.deep.equal(['GET', 'PUT', 'GET']);
+    expect(calls[1].body).to.deep.equal({
+      corsClientPreferences: [
+        {clientId: 'shop', origins: ['https://a.example.com', 'https://c.example.com']},
+        {clientId: 'other', origins: ['https://b.example.com']},
+      ],
+    });
+    expect(result).to.deep.include({
+      state: 'verified',
+      added: ['https://c.example.com'],
+      otherClients: 1,
+      writeStatus: 201,
+    });
+  });
+
+  it('skips unchanged CORS writes and clears the site when the last origin is removed', async () => {
+    const methods: string[] = [];
+    const only = {corsClientPreferences: [{clientId: 'shop', origins: ['https://a.example.com']}]};
+    const unchanged = await runScapiCode({
+      input: {siteId: 'SiteA', clientId: 'shop', add: ['https://a.example.com']},
+      code: `async (input) => codemode.run('builtin/cors-preferences-update', input)`,
+      request: async () => ({ok: true, status: 200, data: only}),
+    });
+    expect(unchanged).to.include({state: 'unchanged'});
+    const removed = await runScapiCode({
+      input: {siteId: 'SiteA', clientId: 'shop', remove: ['https://a.example.com']},
+      code: `async (input) => codemode.run('builtin/cors-preferences-update', input)`,
+      request: async (options) => {
+        const {method} = options as {method: string};
+        methods.push(method);
+        return {ok: true, status: method === 'DELETE' ? 204 : 200, data: methods.length > 1 ? {} : only};
+      },
+    });
+    expect(methods).to.deep.equal(['GET', 'DELETE', 'GET']);
+    expect(removed).to.deep.include({state: 'verified', origins: [], otherClients: 0});
+  });
+
+  it('starts a rules evaluation, polls in_progress status, and pages matched products', async () => {
+    const calls: {method: string; body?: unknown}[] = [];
+    const statuses = ['success', 'in_progress', 'success'];
+    const result = (await runScapiCode({
+      input: {catalogId: 'cat', categoryId: 'sale', limit: 2},
+      code: `async (input) => codemode.run('builtin/category-rules-run', input)`,
+      request: async (options) => {
+        const {method, body} = options as {method: string; body?: unknown};
+        calls.push({method, body});
+        if (method === 'POST') return {ok: true, status: 202};
+        const jobStatus = statuses.shift();
+        return {
+          ok: true,
+          status: 200,
+          data: {type: 'evaluation', jobStatus, matchedCount: 3, productIds: ['p1', 'p2']},
+        };
+      },
+    })) as Record<string, unknown>;
+    expect(calls.map((c) => c.method)).to.deep.equal(['GET', 'POST', 'GET', 'GET']);
+    expect(calls[1].body).to.deep.equal({evaluation: true});
+    expect(result).to.deep.include({state: 'success', started: true, matchedCount: 3, nextOffset: 2});
+    expect(result).to.not.have.property('continuation');
+  });
+
+  it('refuses to start rules while a run is in progress and returns a continuation when polls run out', async () => {
+    const running = {ok: true, status: 200, data: {type: 'execution', jobStatus: 'inProgress'}};
+    const refused = await runScapiCode({
+      input: {catalogId: 'cat', categoryId: 'sale', execute: true},
+      code: `async (input) => codemode.run('builtin/category-rules-run', input)`,
+      request: async () => running,
+    });
+    expect(refused).to.include({state: 'already_running'});
+    let polls = 0;
+    const pending = await runScapiCode({
+      input: {catalogId: 'cat', categoryId: 'sale', statusOnly: true, polls: 2},
+      code: `async (input) => codemode.run('builtin/category-rules-run', input)`,
+      request: async () => {
+        polls++;
+        return running;
+      },
+    });
+    expect(polls).to.equal(2);
+    expect(pending).to.deep.include({
+      state: 'running',
+      started: false,
+      continuation: {catalogId: 'cat', categoryId: 'sale', statusOnly: true, polls: 2},
+    });
   });
 
   let directory: string;
@@ -215,7 +394,7 @@ describe('SCAPI snippets', () => {
   it('passes intermediate values between nested snippets using the current target', async () => {
     const paths: string[] = [];
     const result = await runScapiCode({
-      organizationId: 'current-org',
+      organizationId: 'f_ecom_zzzz_001',
       snippets: [
         snippet,
         {
@@ -236,7 +415,7 @@ describe('SCAPI snippets', () => {
     });
     expect(result).to.have.property('ok', true);
     expect(paths).to.deep.equal(
-      ['first', 'second'].map((id) => `/product/products/v1/organizations/current-org/products/${id}`),
+      ['first', 'second'].map((id) => `/product/products/v1/organizations/f_ecom_zzzz_001/products/${id}`),
     );
   });
 
@@ -287,13 +466,21 @@ describe('SCAPI snippets', () => {
         throw new Error('Must not authenticate');
       },
     });
+    const startJob = {
+      ...snippet,
+      name: 'user/start-job',
+      effect: 'write' as const,
+      inputSchema: {type: 'object', properties: {}, additionalProperties: false},
+      code: `async () => scapi.request({method: 'POST', path: '/operation/jobs/v1/organizations/' + organizationId + '/jobs/Import/executions', body: {}})`,
+    };
     await rejects(
       () =>
         runScapiCode({
           request,
+          snippets: [startJob],
           organizationId: 'f_ecom_test_001',
-          input: {from: '2026-09-01T00:00:00Z', to: '2026-09-08T00:00:00Z'},
-          code: `async (input) => codemode.run('builtin/failed-job-triage', input)`,
+          input: {},
+          code: `async (input) => codemode.run('user/start-job', input)`,
         }),
       'READ_ONLY',
     );
@@ -328,7 +515,7 @@ describe('SCAPI snippets', () => {
   });
 
   it('loads all built-in sources from the installed SDK data directory', () => {
-    expect(loadBuiltinScapiSnippets()).to.have.length(7);
+    expect(loadBuiltinScapiSnippets()).to.have.length(11);
     for (const item of loadBuiltinScapiSnippets()) expect(item.code).to.include('async (input)');
   });
 

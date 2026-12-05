@@ -23,7 +23,7 @@ describe('consolidated diagnostics over stdio', function () {
     const {tools} = (await client.call('tools/list')) as {tools: {name: string}[]};
     const names = tools.map((tool) => tool.name);
     expect(names.filter((name) => name.startsWith('debug_'))).to.have.length(9);
-    expect(names.filter((name) => /^(mrt_)?logs_/.test(name))).to.have.length(6);
+    expect(names.filter((name) => /^(mrt_)?logs_/.test(name))).to.have.length(9);
     const reference = readFileSync(new URL('../../../../docs/mcp/toolsets.md', import.meta.url), 'utf8');
     const documented = [...reference.matchAll(/^\| `([a-z_]+)`\s+\|/gm)].map((match) => match[1]);
     expect(names).to.have.members([...documented, 'metrics_get']);

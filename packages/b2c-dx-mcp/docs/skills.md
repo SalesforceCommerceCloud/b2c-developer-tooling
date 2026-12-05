@@ -8,7 +8,9 @@ under `references/`.
 
 This package's `skills/collections.json` selects entire plugin collections by their existing name in
 the repository's `skills/plugins.json`; it does not duplicate the per-skill inventory. Collections
-can instead name a package-relative directory for MCP-only skills. `isGA`
+can instead name a package-relative directory for MCP-only skills. The `cap-dev` collection is a
+directory collection of skills vendored from the public commerce-apps repository; see
+[`vendor/cap-dev/README.md`](../vendor/cap-dev/README.md) for how to refresh it. `isGA`
 is internal collection metadata; MCP includes every selected collection regardless of it.
 `workspaces` only influences ranking. Discovery responses expose only collection
 IDs and titles; `isGA` and `workspaces` are absent from the MCP output schema. Neither native
@@ -20,15 +22,20 @@ skill installation nor `--docs-topics` defines the skill catalog.
 chosen by the top-level `featuredResources` IDs in `skills/collections.json`. Featuring
 an entry controls listing only. All available skills and references are readable
 through the resource template and `skills_read`, grouped into `b2c`, `b2c-cli`,
-`b2c-ops`, `storefront-next`, and `mcp`. Every tool discovery/read result includes a URI. MCP resources are always registered.
+`b2c-ops`, `storefront-next`, `cap-dev`, and `mcp`. Every tool discovery/read result includes a URI. MCP resources are always registered.
 When `skills_read` is omitted from an individual tool selection, the index and
 resource template expose only the `mcp` collection; all other collections are
 excluded from discovery and direct reads.
 
 The index is generated from the filtered manifest at read time: collection,
-skill ID, entrypoint URI, and a description of at most 120 code points per entry.
+skill ID, entrypoint URI, and a short summary per entry. Summaries come from
+`skills/index-summaries.json` (at most 100 code points, keyed by entry ID) and are
+used only in the index; skill descriptions, `skills_read` results, the skills
+extension, and search keep the full `description`. An entry without a summary
+falls back to its description truncated to 120 code points; a test requires
+every bundled skill to have one, so add a summary when you add a skill.
 It includes no skill bodies or reference inventory. Current bundled index content
-stays below 16 KiB; the runtime resource ceiling is 64 KiB. It is not another
+stays below 24 KiB; the runtime resource ceiling is 64 KiB. It is not another
 authored skill and does not increase the skill count. Clients can discover files
 through the index or tool search without template argument completion.
 Passing the index URI to `skills_read` returns its normal paginated catalog
@@ -42,10 +49,13 @@ The server declares the `io.modelcontextprotocol/skills` extension
 - `skills/list` returns the featured MCP skills, with no pagination. Each entry has
   the entrypoint `uri`, the verbatim YAML `frontmatter` as JSON, and every bundled
   file of the skill as a `{uri, digest, size}` resource. A `cursor` is rejected.
-  Modern-era requests (protocol 2026-07-28 and later) also receive
-  `ttlMs: 300000` and `cacheScope: "private"`.
 - `skills/get` returns any skill served by the current catalog, listed or not.
   URIs that are not an available `SKILL.md` return `-32602`.
+
+Modern-era results for both methods (protocol 2026-07-28 and later) also carry
+`ttlMs: 300000` and `cacheScope: "private"`, as the stable extension page
+requires. The server does not declare `directoryRead`: every skill publishes a
+complete manifest, from which hosts can answer directory questions.
 
 Digests (`sha256:<hex>`) and sizes are computed at generation time over the exact
 bundled bytes, which `resources/read` returns unchanged. The catalog rejects a
@@ -87,12 +97,14 @@ resource entrypoints concise; link broader skills by exact ID.
 | B2C configuration                | Optional resource: shared sources, project/instance selection, masked inspection, and setup troubleshooting.       |
 | Debugger                         | Optional resource: bounded capture, external triggers, side effects, cleanup.                                      |
 | SCAPI code mode                  | Required acknowledgment: discovery, authentication, execution limits, and mutation semantics.                      |
+| Site archive import              | Required acknowledgment: when to import instead of SCAPI, archive layout, merge semantics, and verification.       |
 | Log watches                      | Keep existing skills; add a resource only if real use exposes lifecycle mistakes not covered by tool descriptions. |
 | Configuration inspection         | Direct tool; no prerequisite skill or acknowledgment.                                                              |
 | Platform development, CLI skills | Discover through the index or tool search; read through the resource template or tool.                             |
 
 Resource featuring and required acknowledgment are independent. SCAPI code-mode
-tools require `skillRead: true` after a resource or tool read of `mcp/b2c-mcp-scapi`.
+tools require `skillRead: true` after a resource or tool read of `mcp/b2c-mcp-scapi`;
+`site_archive_import` requires it after a read of `mcp/b2c-mcp-site-import`.
 Other tools remain ungated. A gate belongs to a specific tool and names
 one skill; resource and tool reads satisfy the same requirement. General skills
 linked for extra detail are not automatically prerequisites.
@@ -111,22 +123,28 @@ and `evals/` are not a runtime filesystem interface.
 
 ## Build and release contract
 
-The MCP `generate:guidance` script copies source Markdown byte-for-byte and emits
-a deterministic manifest with relative provenance, file sizes, and search
-metadata. `build` and `prepack` both run it. Generated prose in
-`packages/b2c-dx-mcp/content/guidance/` is ignored by Git but included in the npm
-tarball. Source errors fail generation before replacing the previous bundle.
+The SDK `generate:guidance` script (`packages/b2c-tooling-sdk/scripts/generate-guidance.ts`)
+copies source Markdown byte-for-byte and emits a deterministic manifest with
+relative provenance, file sizes, and search metadata. The SDK `build`, `pretest`
+and `prepack` run it. Generated prose in `packages/b2c-tooling-sdk/data/guidance/`
+is ignored by Git but included in the SDK npm tarball. Source errors fail
+generation before replacing the previous bundle. The MCP, the CLI
+(`b2c docs skill`, plugin collections only) and SDK hosts all read this one
+bundle through `loadBundledGuidanceCatalog()`; the authored MCP skills and the
+manifest stay in this package.
 
-Run the MCP build after source changes, including before development-mode tests.
+Run the SDK build (or `pnpm --filter @salesforce/b2c-dx-mcp run generate:guidance`,
+which delegates to it) after source changes, including before development-mode tests.
 The distribution test verifies every imported source against the bundle. New
 collections belong in the manifest, not the generator. Native installer APIs
 remain in the SDK `skills` module; runtime catalogs use `guidance`.
 
-Source-skill changes need an agent-plugin changeset. The MCP depends on
+Source-skill changes need an agent-plugin changeset. The SDK depends on
 `@salesforce/b2c-agent-plugins` through `workspace:*`, so every plugin release
-automatically triggers at least an MCP patch release. The private package is
-included through `bundledDependencies`; installation needs no registry copy.
-MCP-specific skills and collection changes still need an MCP changeset. Changes
+automatically triggers an SDK patch release, which cascades to the MCP and CLI.
+The private package is included through `bundledDependencies`; installation
+needs no registry copy. MCP-specific skills and collection changes ship in the
+SDK bundle, so they need an SDK changeset (add the MCP when its behavior changes). Changes
 to SDK APIs/search or the generated tooling documentation index need an SDK
 changeset. List directly changed packages only; dependency bumps cascade through
 Changesets.

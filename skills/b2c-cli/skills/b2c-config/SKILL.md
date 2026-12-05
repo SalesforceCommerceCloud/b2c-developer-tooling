@@ -116,11 +116,12 @@ For the full field reference, see the [Configuration guide](https://salesforceco
 
 Most commands that interact with a B2C Commerce instance require authentication. The CLI supports several methods:
 
-- **Client credentials (API client):** Configure `clientId` and `clientSecret` in dw.json or environment variables. This is the default for automated/CI use.
+- **Client credentials (API client):** Configure `clientId` and `clientSecret` in dw.json or environment variables. This is the default for automated/CI use. No API client yet? The user can create one with their own sign-in (`b2c-cli:b2c-am`, Create Client); confirm every detail with them first.
 - **Sign in with your account:** Use `--user-auth` on any OAuth-enabled command to sign in with your Account Manager account in the browser.
 - **Basic auth:** Configure `username` and `password` for WebDAV operations.
 - **Stateful sessions:** Use `b2c auth login` to stay signed in; later commands reuse the saved session when no other client is configured. Client credentials need no session (each command gets a token); `b2c auth client` exists for `sfcc-ci client:auth` compatibility.
 - **Just a server:** code upload, logs, and `webdav` commands need only the hostname; the user signs in with their Account Manager account in the browser when asked.
+- **Which hostname:** always the Business Manager host (for example `abcd-001.dx.commercecloud.salesforce.com` on a sandbox), never a storefront or Default Domain host (`*.my.commercecloud.salesforce.com`). Storefront hosts sit behind eCDN rate limits and firewall rules meant for shoppers, and on sandboxes the `.my` host serves only the storefront. If a user offers a storefront URL, ask for their Business Manager URL instead.
 - **Check what's in use:** `b2c setup inspect` shows how the instance authenticates; `b2c auth status` shows who is signed in.
 
 ### `--user-auth` Flag
@@ -232,11 +233,26 @@ Use `b2c setup ide` to configure IDE tooling that consumes the resolved CLI conf
 # Vendor Script API TypeScript definitions + jsconfig.json (plain VS Code, WebStorm, etc.)
 b2c setup ide vscode-types
 
+# Also type obj.custom.* from the instance's custom attributes (needs sfcc.object-definitions scope)
+b2c setup ide vscode-types --custom-attributes --force
+
 # Print the TS Server plugin path for LSP-based editors (Neovim, Helix, Zed, ...)
 b2c setup ide tsserver-plugin --json
 ```
 
 The B2C DX VS Code extension needs no setup — it injects the same TypeScript Server plugin at runtime.
+
+## Cyberduck Profile
+
+`b2c setup cyberduck` creates a Cyberduck / Mountain Duck profile for browsing an instance's WebDAV files. The user signs in with their Account Manager account in the browser, so they don't need to create or store a WebDAV access key or password. A configured API client isn't used; `--client-id` selects the organization's own public client.
+
+```bash
+# Create and install a profile for the active instance
+b2c setup cyberduck --open
+
+# Another instance, opening in Cartridges (default: impex)
+b2c setup cyberduck --instance staging --root cartridges --open
+```
 
 ## OpenShell Sandbox (Beta)
 

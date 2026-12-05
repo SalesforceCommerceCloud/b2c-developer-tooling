@@ -5,10 +5,11 @@
  */
 import path from 'node:path';
 
+import {CartridgeResolver, type CartridgeFileSystemHost} from '@salesforce/b2c-tooling-sdk/cartridges';
 import type tsserver from 'typescript/lib/tsserverlibrary';
 
 import {createUsageInferenceHooks} from './usage-inference';
-import {PLUGIN_NAME} from './resolver/constants';
+import {MAX_JSON_BYTES, PLUGIN_NAME, SFRA_AMBIENT_MODULES} from './resolver/constants';
 import type {ConfiguredCartridge, NormalizedCartridge, PluginConfig} from './resolver/constants';
 import {
   discoverCartridgesOnDisk,
@@ -17,12 +18,7 @@ import {
   readDwJsonCartridges,
 } from './resolver/cartridge-discovery';
 import {readHookRegistrations} from './resolver/hook-registry';
-import {
-  createPathContainment,
-  ownerCartridge as ownerCartridgeImpl,
-  resolveCartridgeModule as resolveCartridgeModuleImpl,
-  resolveModulesCartridge as resolveModulesCartridgeImpl,
-} from './resolver/module-resolution';
+import {createPathContainment, ownerCartridge as ownerCartridgeImpl} from './resolver/module-resolution';
 
 const TYPES_DIR = path.resolve(__dirname, '..', 'types').replace(/\\/g, '/');
 // Ambient declarations for SFCC globals (`session`, `request`, `response`,
@@ -54,8 +50,12 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
   // Whether the most recent applyConfig() received an explicit cartridges list.
   // When true, we skip auto-discovery; when false, create() may auto-populate.
   let cartridgesFromHost = false;
+  let extraTypeFiles: string[] = [];
   // The cache resets of every language service create() decorated.
   const usageInferenceResets = new Set<() => void>();
+  // Projects created by this plugin instance, so a configuration change can
+  // ask tsserver to rebuild their programs and refresh diagnostics.
+  const projects = new Set<tsserver.server.Project>();
 
   // tsserver internally canonicalizes file paths to forward slashes regardless of
   // platform (so containingFile is "C:/proj/..." on Windows). The cartridge roots
@@ -66,8 +66,11 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
   //
   // isWithinRoot is the trust boundary for every resolver below — see its
   // doc comment in resolver/module-resolution.ts for the full rationale and
-  // known limitations.
-  const {normalize, isWithinRoot} = createPathContainment(ts, ts.sys.useCaseSensitiveFileNames);
+  // known limitations. Cartridge-style require() resolution itself (~/, */,
+  // <cartridge>/ and the SFRA `modules` cartridge) lives in the SDK's
+  // CartridgeResolver; every path it returns is contained here before use.
+  const caseSensitive = ts.sys.useCaseSensitiveFileNames;
+  const {normalize, isWithinRoot} = createPathContainment(ts, caseSensitive);
 
   const setCartridges = (list: ConfiguredCartridge[]) => {
     cartridges = list.map(({name, src}) => {
@@ -86,6 +89,13 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
     enabled = c.enabled !== false;
     autoDiscoverEnabled = c.autoDiscover !== false;
     inferUsageEnabled = c.inferUsage === true;
+    if (c.extraTypeFiles !== undefined) {
+      extraTypeFiles = Array.isArray(c.extraTypeFiles)
+        ? c.extraTypeFiles
+            .filter((p): p is string => typeof p === 'string' && p.length > 0)
+            .map((p) => p.replace(/\\/g, '/'))
+        : [];
+    }
 
     // Only touch the cartridge list if the host explicitly provided one.
     // This lets onConfigurationChanged() update flags (enabled, autoDiscover)
@@ -109,13 +119,20 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
     setCartridges(list);
   };
 
+  const fileExists = (p: string): boolean => {
+    try {
+      return ts.sys.fileExists(p);
+    } catch {
+      return false;
+    }
+  };
+
+  const ownerCartridge = (containingFile: string): NormalizedCartridge | undefined =>
+    ownerCartridgeImpl(cartridges, normalize, containingFile);
+
   const isCartridgeFile = (filePath: string): boolean => {
     if (!enabled || cartridges.length === 0) return false;
-    const f = normalize(filePath);
-    for (const c of cartridges) {
-      if (f.startsWith(c.root)) return true;
-    }
-    return false;
+    return ownerCartridge(filePath) !== undefined;
   };
 
   const resolveDwModule = (moduleName: string): string | undefined => {
@@ -131,17 +148,6 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
     }
     return undefined;
   };
-
-  const fileExists = (p: string): boolean => {
-    try {
-      return ts.sys.fileExists(p);
-    } catch {
-      return false;
-    }
-  };
-
-  const ownerCartridge = (containingFile: string): NormalizedCartridge | undefined =>
-    ownerCartridgeImpl(cartridges, normalize, containingFile);
 
   // Fallback for hosts that don't push cartridges (plain LSP usage, e.g.
   // Neovim with typescript-language-server). Walks the project root for
@@ -167,12 +173,22 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
   // file list doesn't already include (dedup by normalized path):
   //   - global.d.ts: SFCC platform globals (session, request, response,
   //     customer, empty(), the ambient `dw` namespace).
+  //   - the host's extra declaration files (for example generated custom
+  //     attribute types).
   //   - sfra/server.d.ts: SFRA `modules` cartridge typings (server, route,
   //     middleware, etc.) — only when a `modules` cartridge is configured.
   const missingAmbientDeclarations = (list: readonly string[]): string[] => {
     const present = new Set(list.map((f) => normalize(f)));
-    const wanted = cartridges.some((c) => c.name === 'modules') ? [GLOBAL_DTS, SFRA_SERVER_DTS] : [GLOBAL_DTS];
-    return wanted.filter((dts) => fileExists(dts) && !present.has(normalize(dts)));
+    const wanted = [GLOBAL_DTS, ...extraTypeFiles];
+    if (cartridges.some((c) => c.name === 'modules')) wanted.push(SFRA_SERVER_DTS);
+    const additions: string[] = [];
+    for (const dts of wanted) {
+      if (fileExists(dts) && !present.has(normalize(dts))) {
+        additions.push(dts);
+        present.add(normalize(dts));
+      }
+    }
+    return additions;
   };
 
   // Cached map of byte ranges in types/sfra/server.d.ts to the SFRA module
@@ -211,25 +227,64 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
         return false;
       }
     };
+    const hostReadFile = (p: string): string | undefined => {
+      try {
+        return host.readFile ? host.readFile(p) : ts.sys.readFile(p);
+      } catch {
+        return undefined;
+      }
+    };
     // Prefer the language-service host's view of the filesystem for require()
     // resolution (not ts.sys): in-memory / virtualized hosts (tests, some LSP
     // setups) otherwise never see cartridge files, and `~/` / `*/` requires
     // silently stay unresolved. Auto-discovery above still uses ts.sys because
     // it walks the real project root on disk.
-    const resolveCartridgeModuleOnHost = (
-      moduleName: string,
-      containingFile: string,
-    ): {resolved: string; source: string} | undefined =>
-      resolveCartridgeModuleImpl(cartridges, moduleName, containingFile, {
-        normalize,
-        isWithinRoot,
-        fileExists: hostFileExists,
+    const hostFsHost: CartridgeFileSystemHost = {
+      fileExists: hostFileExists,
+      // The resolver only reads a `modules` package's package.json (for its
+      // `main`): project content, so refuse an oversized one outright.
+      readFile(p) {
+        const content = hostReadFile(p);
+        return content !== undefined && content.length <= MAX_JSON_BYTES ? content : undefined;
+      },
+      getDirectories(p) {
+        try {
+          return host.getDirectories ? host.getDirectories(p) : ts.sys.getDirectories(p);
+        } catch {
+          return [];
+        }
+      },
+      useCaseSensitiveFileNames: caseSensitive,
+    };
+    // Rebuilt whenever the cartridge list changes (setCartridges replaces it).
+    let resolverFor: {cartridges: NormalizedCartridge[]; resolver: CartridgeResolver} | undefined;
+    const cartridgeResolver = (): CartridgeResolver => {
+      if (resolverFor?.cartridges !== cartridges) {
+        const locations = cartridges.map((c) => ({name: c.name, src: c.rawRoot}));
+        resolverFor = {cartridges, resolver: new CartridgeResolver(locations, hostFsHost)};
+      }
+      return resolverFor.resolver;
+    };
+    // Resolve a cartridge-style require (~/, */, <cartridge>/, or a bare name in
+    // the SFRA `modules` cartridge). */ walks the cartridge path left to right in
+    // the order the host pushed (the Cartridges panel order), as the platform
+    // does at runtime. Relative specifiers are left to TypeScript, and the bare
+    // names covered by the bundled SFRA ambient declarations are not redirected
+    // to modules/<name>.js, so TS keeps the ambient types (it can't infer the
+    // dynamic assignments in modules/server.js).
+    //
+    // The specifier (and a `modules` package's `main`) is project content, so a
+    // `..` segment, an absolute form or a symlink could point outside the
+    // cartridge: every result is contained to the cartridge it resolved in.
+    const resolveCartridgeRequire = (moduleName: string, containingFile: string): string | undefined => {
+      const found = cartridgeResolver().resolveRequire(moduleName, containingFile, {
+        relative: false,
+        modulesExclude: SFRA_AMBIENT_MODULES,
       });
-    const resolveModulesCartridgeOnHost = (moduleName: string): {resolved: string; source: string} | undefined =>
-      resolveModulesCartridgeImpl(ts, cartridges, moduleName, {
-        isWithinRoot,
-        fileExists: hostFileExists,
-      });
+      if (!found) return undefined;
+      const root = cartridges.find((c) => c.name === found.cartridge)?.root;
+      return root && isWithinRoot(found.path, root) ? found.path : undefined;
+    };
     const resolveSuperModulePath = (containingFile: string): string | undefined => {
       const owner = ownerCartridge(containingFile);
       if (!owner) return undefined;
@@ -256,7 +311,7 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
     // read that throws declares nothing.
     const hookRegistrations = () =>
       readHookRegistrations(cartridges, {
-        readFile: (p) => (host.readFile ? host.readFile(p) : ts.sys.readFile(p)),
+        readFile: hostReadFile,
         fileExists: hostFileExists,
         isWithinRoot,
       });
@@ -279,16 +334,27 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
       return additions.length > 0 ? [...list, ...additions] : list;
     };
     let lastFileNames:
-      | {list: string[]; cartridges: NormalizedCartridge[]; enabled: boolean; result: string[]}
+      | {
+          list: string[];
+          cartridges: NormalizedCartridge[];
+          extraTypeFiles: string[];
+          enabled: boolean;
+          result: string[];
+        }
       | undefined;
     host.getScriptFileNames = () => {
       const list = origGetScriptFileNames();
       const last = lastFileNames;
-      if (last?.cartridges === cartridges && last.enabled === enabled && sameFileNames(last.list, list)) {
+      if (
+        last?.cartridges === cartridges &&
+        last.extraTypeFiles === extraTypeFiles &&
+        last.enabled === enabled &&
+        sameFileNames(last.list, list)
+      ) {
         return last.result;
       }
       const result = withAmbientDeclarations(list);
-      lastFileNames = {list, cartridges, enabled, result};
+      lastFileNames = {list, cartridges, extraTypeFiles, enabled, result};
       return result;
     };
 
@@ -307,11 +373,11 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
       if (dw && fileExists(dw)) {
         return {resolvedFileName: dw, extension: ts.Extension.Dts, isExternalLibraryImport: true};
       }
-      const local = resolveCartridgeModuleOnHost(text, containingFile) ?? resolveModulesCartridgeOnHost(text);
+      const local = resolveCartridgeRequire(text, containingFile);
       if (!local) return undefined;
       return {
-        resolvedFileName: local.resolved,
-        extension: local.resolved.endsWith('.json') ? ts.Extension.Json : ts.Extension.Js,
+        resolvedFileName: local,
+        extension: local.endsWith('.json') ? ts.Extension.Json : ts.Extension.Js,
         isExternalLibraryImport: false,
       };
     };
@@ -458,7 +524,10 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
       return inferenceActive(fileName) ? usageInference.decorateCompletions(fileName, position, original) : original;
     };
 
-    log(`plugin initialized (cartridges=${cartridges.length}, enabled=${enabled})`);
+    projects.add(info.project);
+    log(
+      `plugin initialized (cartridges=${cartridges.length}, extraTypeFiles=${extraTypeFiles.length}, enabled=${enabled})`,
+    );
     return proxy;
   }
 
@@ -467,6 +536,20 @@ function init({typescript: ts}: {typescript: typeof tsserver}) {
     // A new configuration can change what inference sees (cartridge order
     // decides `module.superModule`), so drop every cached hover and list.
     for (const reset of usageInferenceResets) reset();
+    // The script file list is computed when a program is built; mark projects
+    // dirty so added or removed type files take effect without a restart.
+    for (const project of projects) {
+      try {
+        if (project.isClosed()) {
+          projects.delete(project);
+          continue;
+        }
+        (project as unknown as {markAsDirty?: () => void}).markAsDirty?.();
+        project.refreshDiagnostics();
+      } catch {
+        // best-effort
+      }
+    }
   }
 
   return {create, onConfigurationChanged};

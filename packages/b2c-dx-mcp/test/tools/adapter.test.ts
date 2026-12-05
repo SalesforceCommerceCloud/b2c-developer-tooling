@@ -84,12 +84,12 @@ describe('tools/adapter', () => {
   });
 
   describe('jsonResult', () => {
-    it('should create a JSON result with default indentation', () => {
+    it('should create compact JSON by default', () => {
       const data = {name: 'test', value: 123};
       const result = jsonResult(data);
 
       expect(result).to.deep.equal({
-        content: [{type: 'text', text: JSON.stringify(data, null, 2)}],
+        content: [{type: 'text', text: JSON.stringify(data)}],
       });
     });
 
@@ -107,8 +107,7 @@ describe('tools/adapter', () => {
       const result = jsonResult(data);
       const text = getResultText(result);
 
-      expect(text).to.include('[\n');
-      expect(text).to.include('"a"');
+      expect(text).to.equal('["a","b","c"]');
     });
 
     it('should handle nested objects', () => {
@@ -247,6 +246,31 @@ describe('tools/adapter', () => {
       expect(result.isError).to.be.true;
       expect(getResultText(result)).to.include('Execution error');
       expect(getResultText(result)).to.include('Something bad happened');
+    });
+
+    it('names the fix and the docs to read for a recognized permission failure', async () => {
+      const tool = createToolAdapter(
+        {
+          name: 'webdav_error_tool',
+          description: 'Throws a WebDAV refusal',
+          effect: 'read',
+          idempotent: true,
+          openWorld: false,
+          toolsets: ['MRT'],
+          requiresInstance: false,
+          inputSchema: {},
+          async execute() {
+            throw new Error('PROPFIND failed: 401 Unauthorized');
+          },
+          formatOutput: () => textResult('This should not be reached'),
+        },
+        createMockLoadServices(),
+      );
+
+      const text = getResultText(await tool.handler({}));
+      expect(text).to.match(/^Execution error: PROPFIND failed: 401 Unauthorized\n\n/);
+      expect(text).to.include('WebDAV Client Permissions');
+      expect(text).to.include('docs_read({query: "guide-authentication", section: "webdav-access"})');
     });
 
     it('should handle thrown errors gracefully', async () => {

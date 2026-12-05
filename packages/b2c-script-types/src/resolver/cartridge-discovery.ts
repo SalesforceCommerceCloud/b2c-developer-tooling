@@ -24,14 +24,25 @@ import type {ConfiguredCartridge} from './constants';
  * or malformed file yields `undefined`, and callers treat that as "absent"
  * rather than failing the whole request.
  *
- * The size check always uses `fs.statSync` rather than `ts.sys.getFileSize`
+ * The size check uses `fs.statSync` rather than `ts.sys.getFileSize`
  * (which is optional per the TS API and, when absent, would otherwise force
  * `ts.sys.readFile` to load the whole file before we can measure it) so the
- * DoS guard holds on every host.
+ * DoS guard holds on every host. A file `fs` can't stat (a host whose
+ * `ts.sys` serves a virtual filesystem) is still capped by the length check
+ * after the read.
  */
+/** The file's size on disk, or 0 when `fs` can't stat it. */
+function statSize(filePath: string): number {
+  try {
+    return statSync(filePath).size;
+  } catch {
+    return 0;
+  }
+}
+
 export function readJsonFile(ts: typeof tsserver, filePath: string): unknown {
   try {
-    if (statSync(filePath).size > MAX_JSON_BYTES) return undefined;
+    if (statSize(filePath) > MAX_JSON_BYTES) return undefined;
     const content = ts.sys.readFile(filePath);
     if (content === undefined || content.length > MAX_JSON_BYTES) return undefined;
     return JSON.parse(content);

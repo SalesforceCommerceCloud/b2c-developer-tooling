@@ -240,6 +240,40 @@ b2c logs get --filter error --filter internal/server
 
 This works the same across `logs list`, `logs get`, and `logs tail` (and the equivalent MCP tools).
 
+## Logs API (B2C Commerce 27.1)
+
+When `SFCC_LOGS_API=1` is set and the instance has an API client (client credentials or JWT with the `sfcc.logs` scope), a short code, and a tenant ID, `logs get` and `logs tail` read from the server-side Logs API, and these commands become available:
+
+```bash
+# Search up to 15 days back by words (all must match), severity, and time; default: last hour
+b2c logs search OutOfMemoryError --level error --from 3d --json
+
+# Filter by logger category or correlation IDs
+b2c logs search --category custom.payments --window 2h
+b2c logs search --request-id abc123 --details
+
+# LogCenter query (LCQL); fields: text, stackTrace, stackTraceUUID, category, thread,
+# activityID, requestID, sessionID, externalID. Operators are uppercase. Use --level for severity.
+b2c logs search --lcql 'text:"timeout" AND NOT category:custom*'
+
+# One entry by the logEntryId from an earlier JSON result
+b2c logs entry <logEntryId> --json
+
+# Every occurrence of the same stack trace
+b2c logs stack-trace <stackTraceId> --from 7d --json
+
+# Next, older page: repeat the query with the nextCursor it returned (keeps the range)
+b2c logs search OutOfMemoryError --level error --cursor <nextCursor> --json
+```
+
+- Paging: when more entries match than `--count`, `search` and `stack-trace` return `nextCursor` (and print a `--cursor` hint). Repeat the same query with `--cursor` until it is absent; leave out `--from`/`--to`/`--window`.
+
+- `--source auto|api|webdav` on `logs get`/`logs tail` picks the backend; `auto` falls back to log files when the API is not usable.
+- `--category`, `--exclude-category`, `--thread`, `--request-id`, `--session-id`, `--activity-id`, `--external-id`, and `--query` (`--lcql` on `logs search`) filter on the server.
+- The API has no files: `custom-<name>` prefixes are skipped with a warning. Use `--category` with the logger category instead. Entries don't name the app server.
+- JSON entries add `category`, `thread`, `requestId`, `sessionId`, `activityId`, `stackTraceId`, `logEntryId`, and `source: "api"`.
+- LogCenter links can't be looked up; search by the activity or request ID from the LogCenter entry instead.
+
 ## More Commands
 
 See `b2c logs --help` for all available commands and options.
