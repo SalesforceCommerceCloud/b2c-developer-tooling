@@ -1,5 +1,26 @@
 # @salesforce/b2c-cli
 
+## 2.17.0
+
+### Minor Changes
+
+- [#889](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/889) [`f94fd5f`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f94fd5fd5db726c9eb66aed7dda147b47b7ef6af) - Search up to 15 days of application logs on the server with the Logs API. New `b2c logs search`, `b2c logs entry`, and `b2c logs stack-trace` commands and matching MCP tools find entries by words or a LogCenter query, and filter by severity, category, or request, session, or activity ID, and page through any number of results with a cursor. `b2c logs get`, `b2c logs tail`, and the MCP log tools read from the Logs API when it's configured and fall back to log files. A new `b2c-mcp-logs` MCP skill shows assistants how to write log queries and trace a failed request. The Logs API is releasing in B2C Commerce 27.1; the MCP tools are always available, and the CLI needs `SFCC_LOGS_API=1` until then. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#862](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/862) [`e607ad2`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/e607ad22e801e63e85ecb3d91e337f58c393a66c) - Add `b2c mrt project manage-access get` to show whether a storefront is managed in Runtime Admin or Business Manager, whether the SCAPI MRT Admin API is available, and whether direct (legacy) MRT API access is allowed, along with the environments/instances these settings apply to. The SDK adds `getStorefrontManageAccess()`. (Thanks [@kushagramishra-boop](https://github.com/kushagramishra-boop)!)
+
+- [#882](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/882) [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922) - Updated to oclif 5 and the latest oclif plugins. This removes the critical and most high-severity `npm audit` findings from the npm bundled with `b2c plugins`. SDK-based plugins and custom commands can now use `@oclif/core` 4 or 5. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#878](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/878) [`8994cc5`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/8994cc5b07ad240c7bc622c1bf5b7c15aa1eef3f) - Add `b2c setup cyberduck` to create a Cyberduck connection profile for an instance's WebDAV that signs in with your Account Manager account in the browser, so you don't need to create or store a WebDAV access key or password. (Thanks [@clavery](https://github.com/clavery)!)
+
+### Patch Changes
+
+- [#877](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/877) [`ae5290b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ae5290b6fa45b6c19eea0413011b452dcf6549ee) - Refreshed the Developer Center guides and Salesforce Help content behind `b2c docs search`/`read` and the MCP docs tools, including the new express checkout and visit-counting guides and the consolidated A/B testing and category Help topics. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#882](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/882) [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922) - Help for commands that take multiple positional values now lists those arguments (for example `b2c security scan [PATHS...]` and `b2c object-types groups assign OBJECT-TYPE GROUP [ATTRIBUTES...]`). Usage and behavior are unchanged. (Thanks [@clavery](https://github.com/clavery)!)
+
+- Updated dependencies [[`ae5290b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ae5290b6fa45b6c19eea0413011b452dcf6549ee), [`f94fd5f`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f94fd5fd5db726c9eb66aed7dda147b47b7ef6af), [`f94fd5f`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f94fd5fd5db726c9eb66aed7dda147b47b7ef6af), [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922), [`e607ad2`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/e607ad22e801e63e85ecb3d91e337f58c393a66c), [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922), [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922), [`8994cc5`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/8994cc5b07ad240c7bc622c1bf5b7c15aa1eef3f), [`542d709`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/542d709cde2ed4b6b0429cc48c238336f0498432)]:
+  - @salesforce/b2c-tooling-sdk@2.18.0
+
 ## 2.16.2
 
 ### Patch Changes
