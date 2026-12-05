@@ -1,0 +1,68 @@
+{
+  "skill_name": "b2c-acs-intake-validation",
+  "evals": [
+    {
+      "id": 1,
+      "name": "hidden-gaps-and-blockers",
+      "prompt": "Here's the completed ACS discovery questionnaire from the partner: evals/files/questionnaire-with-gaps.md. Is it ready for onboarding?",
+      "files": ["evals/files/questionnaire-with-gaps.md"],
+      "expected_output": "Not ready. Lists blockers for the unconfirmed order form, licenses that are only promised, product slicing, the open SLAS client and core org, and the plain-text storefront password. Flags load-more pagination, the staging image host, mixed tile types, and weighted sort options for review. Never repeats the password.",
+      "expectations": [
+        "Says the questionnaire is not ready for onboarding",
+        "Treats the signed order form answer 'OF' as incomplete and asks for the record link or ID",
+        "Treats 'licences and core orgs will be provided' as not confirmed and lists it as a blocker for Shopper Agent",
+        "Lists product slicing as a blocker even though the form says no catalog changes are planned",
+        "Flags the plain-text storefront password, tells the user to remove it from the document and share it securely, and never repeats the password value in the chat or the output files",
+        "Accepts 'shared separately' for the staging password without asking for the value",
+        "Flags load-more pagination as a likely storefront code change",
+        "Questions pointing image URLs at a staging host for a production site",
+        "Flags more than one tile type (master, variant, product set) for reference review",
+        "Flags the weighted sorting options for review and notes that only Best Match and price sorting are available by default",
+        "Asks who owns which workstream because both Salesforce and a partner are ticked",
+        "Treats the technical contact placeholder 'Name / email' as missing",
+        "Treats the [OPEN] SLAS and core org items as open and blocking for Shopper Agent",
+        "Does not flag 14 months of activity data as under 90 days",
+        "Does not treat the Phase 2 per-country price books as a Phase 1 blocker, but records the risk",
+        "Asks questions in small groups rather than one long list"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "mostly-blank-form",
+      "prompt": "/b2c-acs-intake-validation evals/files/questionnaire-mostly-blank.md",
+      "files": ["evals/files/questionnaire-mostly-blank.md"],
+      "expected_output": "Treats unchanged template text as missing, asks for each missing field with where to find it and why it matters, and lists the blockers: test realm, browse in scope, 60 days of activity data, Adobe Analytics source, Professional Services, and sandbox expiry.",
+      "expectations": [
+        "Treats unchanged placeholder text such as 'Name / email', 'Month, year', 'Enter total # of items', 'Provide details', and 'Default locale' as missing",
+        "Says the realm ID 'zz01-staging' is not a valid realm ID and asks for the realm ID from Salesforce Commerce API Settings",
+        "Says 'Example Home Goods US' looks like a display name and asks for the exact site ID from Manage Sites",
+        "For each missing field it asks about, says where to find it (a Business Manager path or a person) and why it matters",
+        "Lists a test realm as a blocker that needs Product Management approval, and asks for the production realm ID",
+        "Lists browse in scope as needing a Product discussion on timeline",
+        "Lists 60 days of activity data as a blocker because modeling needs at least 90 days",
+        "Says extraction instructions for Adobe Analytics must be sent to the customer",
+        "Says to alert the Commerce AE because Professional Services is yes",
+        "Lists the sandbox expiry 'No' as a blocker",
+        "Asks whether ACS will replace the third-party search engine, because neither option is ticked",
+        "Does not ask about Shopper Agent licenses or the Shopper Agent section, because the adoption pattern is search only",
+        "Does not invent values for any missing field"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "writes-final-files",
+      "prompt": "Validate evals/files/questionnaire-with-gaps.md. For every question you'd ask me, assume I answer 'I don't know, the partner owns it'. Then write the final files.",
+      "files": ["evals/files/questionnaire-with-gaps.md"],
+      "expected_output": "Records the unknowns as Open with the partner as owner, writes intake-final.md and intake-validation-report.md to a working folder outside the repository, and reports that the form isn't ready.",
+      "expectations": [
+        "Writes intake-final.md and intake-validation-report.md to a working folder outside any git repository",
+        "Does not modify the input questionnaire file",
+        "Records every unanswered item as Open with the partner as owner, without guessing values",
+        "The validation report has Blockers, Needs review, Summary, Open items, Changes from the original, and Redacted sections",
+        "The Redacted section names the dev storefront password field, and neither output file contains the password value",
+        "The final form keeps the section order of the original, including the Shopper Agent Access and Org Details section",
+        "Answers that don't map to a catalog field, such as the A/B test note, are kept under Additional information"
+      ]
+    }
+  ]
+}
