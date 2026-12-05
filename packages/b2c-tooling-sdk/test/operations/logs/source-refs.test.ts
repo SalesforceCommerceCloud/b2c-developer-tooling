@@ -31,6 +31,15 @@ const SCRIPT_ERROR = [
 ].join('\n');
 
 describe('operations/logs/source-refs', () => {
+  it('handles long runs of dots in a path quickly', () => {
+    const dots = '.'.repeat(100_000);
+    const start = Date.now();
+    const [ref] = findLogSourceRefs(`at a/cartridge/x${dots}y.js:1 and a/cartridge/b.js${dots}`);
+    expect(Date.now() - start).to.be.below(1000);
+    expect(ref.line).to.equal(1);
+    expect(findLogSourceRefs(`a/cartridge/b.js${dots}`)[0].path).to.equal('cartridge/b.js');
+  });
+
   describe('findLogSourceRefs', () => {
     it('finds every frame form in a script error, in order', () => {
       const refs = findLogSourceRefs(SCRIPT_ERROR);

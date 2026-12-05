@@ -83,6 +83,13 @@ const MODULES_REF = new RegExp(
 /** Extensions tried, in order, for a module path written without one. */
 const MODULE_EXTENSIONS = ['.js', '.ds'];
 
+/** Drops trailing dots without a regex, which is linear on long runs of dots. */
+function trimTrailingDots(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '.') end--;
+  return value.slice(0, end);
+}
+
 /**
  * Finds the cartridge source references in a log message, in message order.
  *
@@ -98,7 +105,7 @@ export function findLogSourceRefs(message: string): LogSourceRef[] {
     for (const match of message.matchAll(new RegExp(pattern.source, pattern.flags))) {
       const [text, cartridge, rawPath, line, column, hashFunction, frameFunction] = match;
       // Trailing dots end a sentence, not a path ("... in a/cartridge/b.js.").
-      const trimmedPath = rawPath.replace(/\.+$/, '');
+      const trimmedPath = trimTrailingDots(rawPath);
       const location = line || column || hashFunction;
       const trimmed = trimmedPath.length < rawPath.length && !location && !frameFunction;
       const matched = trimmed ? text.slice(0, text.length - (rawPath.length - trimmedPath.length)) : text;
