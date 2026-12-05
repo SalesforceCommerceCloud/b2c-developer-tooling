@@ -22,7 +22,7 @@ function useLogsApi(): boolean {
 }
 
 const LOGS_API_HINT =
-  'B2C DX: The Logs Explorer uses the Logs API (closed beta). Enable the "B2C DX > Logs: Use Logs API" setting to try it.';
+  'B2C DX: The Logs Explorer uses the Logs API (releasing in B2C Commerce 27.1). Enable the "B2C DX > Logs: Use Logs API" setting to try it.';
 
 export function registerLogs(
   context: vscode.ExtensionContext,

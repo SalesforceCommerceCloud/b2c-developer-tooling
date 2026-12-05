@@ -9,7 +9,7 @@ Use these tools for application logs of a B2C instance (storefront, SCAPI,
 jobs, custom loggers). For Managed Runtime (PWA Kit, Storefront Next) use
 `mrt_logs_watch`. For response times and error rates use `metrics_get`.
 
-The Logs API is in **closed beta until 27.1**. It searches up to 15 days of
+The Logs API is releasing in **B2C Commerce 27.1**. It searches up to 15 days of
 entries on the server. Without it, the file tools read the instance log files
 over WebDAV.
 

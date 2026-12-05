@@ -50,8 +50,8 @@ const ACCESS_ERROR =
 const accessReferences = (message: string) =>
   ACCESS_ERROR.test(message) ? [MCP_SKILL_REFERENCES.logsAccess] : undefined;
 
-const BETA =
-  'CLOSED BETA. Needs a short code, tenant ID, and an API client with OAuth scope sfcc.logs (browser sign-in is not supported).';
+const REQUIREMENTS =
+  'Logs API (B2C Commerce 27.1). Needs a short code, tenant ID, and an API client with OAuth scope sfcc.logs (browser sign-in is not supported).';
 
 /** Entries omit `raw`, which repeats `message`. */
 type ApiLogEntry = Omit<LogEntry, 'raw'> & {truncatedChars?: number};
@@ -178,7 +178,7 @@ function createLogsSearchTool(
       idempotent: true,
       openWorld: true,
       description:
-        `Search B2C application log entries on the server with the Logs API: keywords, severity, logger category, request, session, or activity ID, up to 15 days back. ${BETA} ` +
+        `Search B2C application log entries on the server with the Logs API: keywords, severity, logger category, request, session, or activity ID, up to 15 days back. ${REQUIREMENTS} ` +
         'Entries carry correlation IDs; follow up with logs_get_entry or logs_stack_trace.',
       toolsets: [...TOOLSETS],
       requiresInstance: false,
@@ -235,7 +235,7 @@ function createLogsGetEntryTool(
       idempotent: true,
       openWorld: true,
       description:
-        `Get one log entry with all fields and the full message by the logEntryId from a recent logs_search, logs_get_recent, or logs_watch_poll result. ${BETA} ` +
+        `Get one log entry with all fields and the full message by the logEntryId from a recent logs_search, logs_get_recent, or logs_watch_poll result. ${REQUIREMENTS} ` +
         'LogCenter links cannot be resolved; search by their activity or request ID with logs_search instead.',
       toolsets: [...TOOLSETS],
       requiresInstance: false,
@@ -279,7 +279,7 @@ function createLogsStackTraceTool(
       effect: 'read',
       idempotent: true,
       openWorld: true,
-      description: `List the log entries that reported the same stack trace (by an entry's stackTraceId), to see how often and where an error occurs. ${BETA}`,
+      description: `List the log entries that reported the same stack trace (by an entry's stackTraceId), to see how often and where an error occurs. ${REQUIREMENTS}`,
       toolsets: [...TOOLSETS],
       requiresInstance: false,
       usesConfigurationContext: true,

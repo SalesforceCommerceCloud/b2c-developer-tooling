@@ -18,7 +18,7 @@ describe('logs Logs API commands', () => {
     it(`${command} shows help`, async () => {
       const {error, stdout} = await runCommand(`${command} --help`);
       expect(error).to.be.undefined;
-      expect(stdout).to.include('CLOSED BETA');
+      expect(stdout).to.include('Logs API');
     });
   }
 

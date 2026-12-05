@@ -54,7 +54,7 @@ A summary by feature, regardless of which configuration source provides the valu
 | **Object Types**           | Account Manager access with the `sfcc.object-definitions` scope (`.rw` for enum values), `short-code`, and `tenant-id`.                                                                                                  |
 | **B2C Script Debugger**    | WebDAV (for source-mapping).                                                                                                                                                                                             |
 | **Log Tailing**            | WebDAV (logs are read from `Logs/`).                                                                                                                                                                                     |
-| **Logs Explorer**          | An API client with the `sfcc.logs` scope, `short-code`, and `tenant-id`; enable `b2c-dx.logs.useLogsApi` (closed beta).                                                                                                  |
+| **Logs Explorer**          | An API client with the `sfcc.logs` scope, `short-code`, and `tenant-id`; enable `b2c-dx.logs.useLogsApi` (B2C Commerce 27.1).                                                                                            |
 | **CAP install**            | WebDAV; some apps additionally require OAuth client credentials.                                                                                                                                                         |
 | **Scaffold**               | None — local-only.                                                                                                                                                                                                       |
 
@@ -175,7 +175,7 @@ The B2C Script Debugger registers regardless of these toggles — it activates o
 
 | Setting                     | Default | Description                                                                                                                                                                   |
 | --------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `b2c-dx.logs.useLogsApi`    | `false` | (Closed beta) Enable the Logs Explorer, and tail logs through the Logs API when the instance has an API client, short code, and tenant ID.                                    |
+| `b2c-dx.logs.useLogsApi`    | `false` | Enable the Logs Explorer (B2C Commerce 27.1), and tail logs through the Logs API when the instance has an API client, short code, and tenant ID.                              |
 | `b2c-dx.logs.savedSearches` | `[]`    | Logs Explorer searches to share with your team. Each has a `name` and any of `search`, `lcql`, `levels`, `filters`, and `window` (such as `24h`), or a fixed `from` and `to`. |
 
 A shared search in `.vscode/settings.json`:

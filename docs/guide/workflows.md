@@ -33,6 +33,7 @@ See [Project Setup](./project-setup) for optional assistant instructions and tea
 - [Account Manager](./account-manager) - Manage users, organizations, roles, and API clients.
 - [SLAS](./slas) - Get shopper tokens and manage SLAS clients, login templates, identity providers, and shopper sessions.
 - [Analytics reports](./analytics-reports-cip-ccac) - Query B2C Commerce data and run reports.
+- [Logs](./logs) - Search, tail, and trace application logs from the CLI, VS Code, and AI assistants.
 - [Metrics](./metrics) - Inspect B2C Commerce observability metrics.
 
 For catalog and promotion tasks with your assistant, see

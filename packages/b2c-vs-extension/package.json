@@ -173,12 +173,12 @@
         "b2c-dx.logs.useLogsApi": {
           "type": "boolean",
           "default": false,
-          "description": "(Closed beta) Use the Logs API: tail logs through it when the instance has an API client, short code, and tenant ID, and enable the Logs Explorer for searching up to 15 days of logs. Needs the sfcc.logs OAuth scope."
+          "description": "Use the Logs API (releasing in B2C Commerce 27.1): tail logs through it when the instance has an API client, short code, and tenant ID, and enable the Logs Explorer for searching up to 15 days of logs. Needs the sfcc.logs OAuth scope."
         },
         "b2c-dx.logs.savedSearches": {
           "type": "array",
           "default": [],
-          "markdownDescription": "(Closed beta) Logs Explorer searches to share, for example in a committed `.vscode/settings.json`. Each runs over its `window` (such as `24h`), or the Explorer's current time range when it has none. Searches saved as **Shared** from the Explorer are written here.",
+          "markdownDescription": "Logs Explorer searches to share, for example in a committed `.vscode/settings.json`. Each runs over its `window` (such as `24h`), or the Explorer's current time range when it has none. Searches saved as **Shared** from the Explorer are written here.",
           "items": {
             "type": "object",
             "required": [
