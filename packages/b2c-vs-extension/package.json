@@ -175,6 +175,87 @@
           "default": false,
           "description": "(Closed beta) Use the Logs API: tail logs through it when the instance has an API client, short code, and tenant ID, and enable the Logs Explorer for searching up to 15 days of logs. Needs the sfcc.logs OAuth scope."
         },
+        "b2c-dx.logs.savedSearches": {
+          "type": "array",
+          "default": [],
+          "markdownDescription": "(Closed beta) Logs Explorer searches to share, for example in a committed `.vscode/settings.json`. Each runs over its `window` (such as `24h`), or the Explorer's current time range when it has none. Searches saved as **Shared** from the Explorer are written here.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Name shown in the saved searches menu."
+              },
+              "search": {
+                "type": "string",
+                "description": "Words to find, or a LogCenter (LCQL) query with `lcql`."
+              },
+              "lcql": {
+                "type": "boolean",
+                "description": "Read `search` as an LCQL query."
+              },
+              "levels": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "DEBUG",
+                    "INFO",
+                    "WARN",
+                    "ERROR",
+                    "FATAL"
+                  ]
+                },
+                "description": "Severities to show. Omit to keep the current ones."
+              },
+              "filters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "category",
+                        "thread",
+                        "requestId",
+                        "sessionId",
+                        "activityId",
+                        "externalId"
+                      ]
+                    },
+                    "value": {
+                      "type": "string"
+                    },
+                    "exclude": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "window": {
+                "type": "string",
+                "pattern": "^\\d+[mhd]$",
+                "description": "Relative time range, such as `1h`, `24h`, or `7d`."
+              },
+              "from": {
+                "type": "string",
+                "description": "Fixed start (ISO 8601, UTC). Used with `to` instead of `window`."
+              },
+              "to": {
+                "type": "string",
+                "description": "Fixed end (ISO 8601, UTC)."
+              }
+            }
+          }
+        },
         "b2c-dx.features.jobsExplorer": {
           "type": "boolean",
           "default": false,
@@ -1109,6 +1190,22 @@
         "command": "b2c-dx.logs.openExplorer",
         "title": "Open Logs Explorer",
         "icon": "$(search)",
+        "category": "B2C DX - Logs"
+      },
+      {
+        "command": "b2c-dx.logs.runSavedSearch",
+        "title": "Run Saved Log Search",
+        "icon": "$(bookmark)",
+        "category": "B2C DX - Logs"
+      },
+      {
+        "command": "b2c-dx.logs.searchForLine",
+        "title": "Search Logs for This Line",
+        "category": "B2C DX - Logs"
+      },
+      {
+        "command": "b2c-dx.logs.searchForFile",
+        "title": "Search Logs for This File",
         "category": "B2C DX - Logs"
       },
       {
@@ -2237,7 +2334,19 @@
           "when": "workspaceFolderCount > 0"
         }
       ],
+      "editor/context": [
+        {
+          "command": "b2c-dx.logs.searchForLine",
+          "when": "b2c-dx.logsApiEnabled && resourceScheme == file && resourceExtname =~ /^\\.(js|ds)$/",
+          "group": "b2c-dx@1"
+        }
+      ],
       "explorer/context": [
+        {
+          "command": "b2c-dx.logs.searchForFile",
+          "when": "b2c-dx.logsApiEnabled && resourceScheme == file && !explorerResourceIsFolder && resourceExtname =~ /^\\.(js|ds)$/",
+          "group": "b2c-dx@9"
+        },
         {
           "command": "b2c-dx.webdav.download",
           "when": "resourceScheme == b2c-webdav && !explorerResourceIsFolder",
@@ -2290,6 +2399,18 @@
         {
           "command": "b2c-dx.logs.openExplorer",
           "when": "b2c-dx.logsApiEnabled"
+        },
+        {
+          "command": "b2c-dx.logs.runSavedSearch",
+          "when": "b2c-dx.logsApiEnabled"
+        },
+        {
+          "command": "b2c-dx.logs.searchForLine",
+          "when": "b2c-dx.logsApiEnabled && editorIsOpen"
+        },
+        {
+          "command": "b2c-dx.logs.searchForFile",
+          "when": "b2c-dx.logsApiEnabled && editorIsOpen"
         },
         {
           "command": "b2c-dx.isml.createTemplate",
