@@ -40,7 +40,7 @@ export default class LogsStackTrace extends LogsApiCommand<typeof LogsStackTrace
   static description = withDocs(
     t(
       'commands.logs.stackTrace.description',
-      '[CLOSED BETA] List every log entry that reported the same stack trace, to see how often and where an error occurs',
+      'List every log entry that reported the same stack trace, to see how often and where an error occurs',
     ),
     '/cli/logs.html#b2c-logs-stack-trace',
   );

@@ -103,7 +103,7 @@ export function createLogsGetRecentTool(
       idempotent: true,
       openWorld: true,
       description:
-        'Fetch recent B2C instance logs to see why something is failing: errors, exceptions, warnings, custom logs. Reads the Logs API (closed beta; last hour by default, up to 15 days) when configured, else log files. Start a log watch before actions whose entries must not be missed.',
+        'Fetch recent B2C instance logs to see why something is failing: errors, exceptions, warnings, custom logs. Reads the Logs API (B2C Commerce 27.1; last hour by default, up to 15 days) when configured, else log files. Start a log watch before actions whose entries must not be missed.',
       toolsets: ['CARTRIDGES', 'DIAGNOSTICS', 'SCAPI'],
       requiresInstance: true,
       inputSchema: {

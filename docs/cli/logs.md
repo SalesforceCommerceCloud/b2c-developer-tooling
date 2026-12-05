@@ -4,7 +4,7 @@ description: Commands for retrieving and monitoring log files on B2C Commerce in
 
 # Logs Commands
 
-Commands for retrieving and monitoring log files on B2C Commerce instances. These commands provide convenient access to instance logs without needing to manually navigate WebDAV.
+Commands for retrieving and monitoring log files on B2C Commerce instances. For a walkthrough of searching logs across the CLI, VS Code, and AI assistants, see the [Logs guide](/guide/logs). These commands provide convenient access to instance logs without needing to manually navigate WebDAV.
 
 ## Authentication
 
@@ -14,8 +14,8 @@ Logs commands need only your instance hostname. The first time, your browser ope
 
 ## Logs API
 
-::: danger CLOSED BETA
-The Logs API is a closed beta feature. Set `SFCC_LOGS_API=1` to use it. Its behavior, output, and OAuth scopes may change without notice.
+::: tip B2C COMMERCE 27.1
+The Logs API is releasing in B2C Commerce 27.1. Until then, set `SFCC_LOGS_API=1` to use it.
 :::
 
 The Logs API searches an instance's application logs on the server, up to 15 days back. With `SFCC_LOGS_API=1`, `logs get` and `logs tail` read from it when the instance has an API client, a short code, and a tenant ID, and read log files over WebDAV otherwise. The `logs search`, `logs entry`, and `logs stack-trace` commands use only the Logs API.
@@ -88,7 +88,7 @@ b2c logs get
 | `--no-normalize`                | Disable automatic path normalization                                                                                                                                                                                                                                     | `false`                |
 | `--no-color`                    | Disable colored output                                                                                                                                                                                                                                                   | `false`                |
 | `--json`                        | Output as JSON                                                                                                                                                                                                                                                           | `false`                |
-| `--source` and Logs API filters | See [Logs API](#logs-api) (closed beta)                                                                                                                                                                                                                                  | -                      |
+| `--source` and Logs API filters | See [Logs API](#logs-api)                                                                                                                                                                                                                                                | -                      |
 
 ### Examples
 
@@ -244,7 +244,7 @@ b2c logs tail
 | `--no-normalize`                | Disable automatic path normalization                                                                                                                                                                                 | `false`                |
 | `--no-color`                    | Disable colored output                                                                                                                                                                                               | `false`                |
 | `--json`                        | Output as NDJSON (newline-delimited JSON)                                                                                                                                                                            | `false`                |
-| `--source` and Logs API filters | See [Logs API](#logs-api) (closed beta)                                                                                                                                                                              | -                      |
+| `--source` and Logs API filters | See [Logs API](#logs-api)                                                                                                                                                                                            | -                      |
 
 ### Examples
 
@@ -292,7 +292,7 @@ b2c logs tail --json
 
 ## b2c logs search
 
-::: danger CLOSED BETA
+::: tip B2C COMMERCE 27.1
 Requires `SFCC_LOGS_API=1`. See [Logs API](#logs-api).
 :::
 
@@ -378,7 +378,7 @@ Entries from the Logs API have the same fields as log file entries (`timestamp`,
 
 ## b2c logs entry
 
-::: danger CLOSED BETA
+::: tip B2C COMMERCE 27.1
 Requires `SFCC_LOGS_API=1`. See [Logs API](#logs-api).
 :::
 
@@ -394,7 +394,7 @@ LogCenter links can't be looked up through the Logs API. Copy the activity or re
 
 ## b2c logs stack-trace
 
-::: danger CLOSED BETA
+::: tip B2C COMMERCE 27.1
 Requires `SFCC_LOGS_API=1`. See [Logs API](#logs-api).
 :::
 

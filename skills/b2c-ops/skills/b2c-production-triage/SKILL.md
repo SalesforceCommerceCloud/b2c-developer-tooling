@@ -29,7 +29,7 @@ every available signal.
   section `setup-and-access`; native `b2c-config`/`b2c-auth`, or the
   [authentication guide](https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/authentication.md) (`b2c docs read guide-authentication`).
 
-Metrics are a closed beta; when unavailable (not enrolled, 403/404) record an access gap and continue. The Logs API is also a closed beta (scope `sfcc.logs`; CLI needs `SFCC_LOGS_API=1`): when it answers, prefer `logs_search` for server-side search by request, session, or activity ID and for ranges up to 15 days; `logs_stack_trace` counts occurrences of one error. Without it, use the log file tools. Queries and the failure-follow workflow: `skill://mcp/b2c-mcp-logs/SKILL.md`. Prefer dedicated MCP tools; discover available names once. Read
+Metrics are a closed beta; when unavailable (not enrolled, 403/404) record an access gap and continue. The Logs API releases in B2C Commerce 27.1 (scope `sfcc.logs`; CLI needs `SFCC_LOGS_API=1`): when it answers, prefer `logs_search` for server-side search by request, session, or activity ID and for ranges up to 15 days; `logs_stack_trace` counts occurrences of one error. Without it, use the log file tools. Queries and the failure-follow workflow: `skill://mcp/b2c-mcp-logs/SKILL.md`. Prefer dedicated MCP tools; discover available names once. Read
 `skill://mcp/b2c-mcp-scapi/SKILL.md` before using `scapi_search`/`scapi_execute`, as those
 tools require. Read only the matching runbook/reference, not every linked skill.
 For any `metrics_get` question, read the matching runbook below before the first
