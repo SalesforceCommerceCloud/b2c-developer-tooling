@@ -275,6 +275,8 @@ if (both && !statusQueries.length)
 
 // --- Questions in the terminal, before any request ---------------------------------
 
+// The environment of the commands this runs. It also holds the logins typed at the prompts below, so
+// it is never printed; the non-secret site settings are read from process.env.
 const env = {...process.env};
 step(1, 'Logins and site settings');
 console.log('-- Storefront login');
@@ -311,7 +313,7 @@ const API_SETTINGS = [
 ];
 const site = {};
 for (const a of API_SETTINGS) {
-  site[a.key] = opt[a.key] ?? env[a.envName] ?? dw?.[a.dwKey];
+  site[a.key] = opt[a.key] ?? process.env[a.envName] ?? dw?.[a.dwKey];
   if (!site[a.key] && interactive) site[a.key] = (await ask(a.ask)).trim();
 }
 const missingSite = API_SETTINGS.filter((a) => !site[a.key]);
@@ -442,7 +444,7 @@ step(2, 'Inputs');
 const rows = [
   ['Phase', both ? 'ACS on, then ACS off (you switch it in Business Manager; status is checked)' : `ACS ${phase}`],
   ['Storefront', `${baseUrl}${opt['search-path'] ?? '/search'}`],
-  ['Storefront login', env.SFCC_STOREFRONT_USER ? `user ${env.SFCC_STOREFRONT_USER}, password set` : 'none'],
+  ['Storefront login', env.SFCC_STOREFRONT_USER ? 'username and password set' : 'none'],
   ['Tenant / short code', `${site['tenant-id']} / ${site['short-code']}`],
   ['Site', site['site-id']],
   ['SLAS client', `${site['slas-client-id']} (${clientType}${clientType === 'private' ? ', secret set' : ''})`],
@@ -837,7 +839,7 @@ if (!both) {
   console.log(
     `\n==================================================================================\n` +
       `Phase 1 (ACS on) is captured${retry(onFailures)}. Now turn Agentic Commerce Search OFF for ${site['site-id']}:\n` +
-      `  ${BM_PATH.replace('\n', '\n  ')}\n` +
+      `  ${BM_PATH.replaceAll('\n', '\n  ')}\n` +
       '  switch Enable Agentic Commerce Search off and save.\n' +
       `This command checks b2c search status every 30 seconds and continues with phase 2 when ACS reports\n` +
       `not serving (it gives up after ${minutes} minutes; --wait-minutes changes that). It does not change\n` +
