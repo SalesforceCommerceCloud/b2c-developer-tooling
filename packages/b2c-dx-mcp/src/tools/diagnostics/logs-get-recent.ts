@@ -38,6 +38,13 @@ import {
   resolveToolLogsSource,
   type LogsApiFilterInput,
 } from './logs-api-shared.js';
+import {
+  DEFAULT_MAX_MESSAGE_LENGTH,
+  messageLimitHint,
+  omittedHint,
+  toToolLogEntries,
+  type ToolLogEntry,
+} from './log-entry-output.js';
 
 export interface LogsGetRecentInjections {
   getRecentApiLogs?: (ctx: LogsApiContext, options?: GetRecentApiLogsOptions) => Promise<GetRecentApiLogsResult>;
@@ -46,8 +53,8 @@ export interface LogsGetRecentInjections {
 }
 
 const DEFAULT_PREFIXES = ['error', 'customerror'];
-const DEFAULT_COUNT = 50;
-const DEFAULT_MAX_MESSAGE_LENGTH = 2000;
+const DEFAULT_COUNT = 20;
+const OMITTED_MORE = 'narrow with since, level, search or prefixes, or use logs_search to page.';
 
 interface GetRecentInput extends LogsApiFilterInput {
   count?: number;
@@ -59,12 +66,11 @@ interface GetRecentInput extends LogsApiFilterInput {
   source?: LogsSource;
 }
 
-/** Entries omit `raw`; it repeats `message` with the timestamp and level already parsed out. */
-type RecentLogEntry = Omit<LogEntry, 'raw'> & {truncatedChars?: number};
-
 interface GetRecentOutput {
   count: number;
-  entries: RecentLogEntry[];
+  entries: ToolLogEntry[];
+  /** Set when long messages were shortened further to fit the output budget. */
+  messageLimit?: number;
   /** On an empty result: custom logger categories that the prefixes did not read. */
   unreadCustomLogs?: string[];
   hint?: string;
@@ -72,19 +78,10 @@ interface GetRecentOutput {
   source?: 'api' | 'webdav';
   /** Logs API: prefixes with no API equivalent, skipped. */
   unmappedPrefixes?: string[];
-  /** Logs API: more entries matched than were returned. */
+  /** More entries matched than were returned. */
   truncated?: boolean;
   /** Why `auto` read log files instead of the Logs API. */
   fallbackReason?: string;
-}
-
-function toRecentEntry({raw: _raw, ...entry}: LogEntry, maxMessageLength: number): RecentLogEntry {
-  if (maxMessageLength === 0 || entry.message.length <= maxMessageLength) return entry;
-  return {
-    ...entry,
-    message: entry.message.slice(0, maxMessageLength),
-    truncatedChars: entry.message.length - maxMessageLength,
-  };
 }
 
 export function createLogsGetRecentTool(
@@ -113,7 +110,7 @@ export function createLogsGetRecentTool(
           .describe(
             'Log prefixes. Default: ["error", "customerror"]; use ["custom-"] for custom logger files; paths may be subdirs.',
           ),
-        count: z.number().int().positive().optional().describe('Maximum entries. Default: 50.'),
+        count: z.number().int().positive().optional().describe(`Maximum entries. Default: ${DEFAULT_COUNT}.`),
         since: z
           .string()
           .optional()
@@ -132,7 +129,7 @@ export function createLogsGetRecentTool(
           .min(0)
           .optional()
           .describe(
-            `Truncate each message to this many characters; truncatedChars reports the remainder. Default: ${DEFAULT_MAX_MESSAGE_LENGTH}; 0 disables.`,
+            `Message length cap; truncatedChars has the rest. Default: ${DEFAULT_MAX_MESSAGE_LENGTH}; big results cut more (messageLimit). 0: no cap.`,
           ),
         ...logsSourceSchema,
         ...logsApiFilterSchema,
@@ -154,17 +151,24 @@ export function createLogsGetRecentTool(
               from: args.since,
               maxEntries: count,
             });
-            const output: GetRecentOutput = {
-              count: result.entries.length,
-              entries: result.entries.map((entry) => toRecentEntry(entry, maxMessageLength)),
-              source: 'api',
-            };
+            const {entries, messageLimit, omitted} = toToolLogEntries(result.entries, maxMessageLength, {
+              refs: context.serverContext?.logEntryRefs,
+            });
+            const output: GetRecentOutput = {count: entries.length, entries, source: 'api'};
+            const hints: string[] = [];
+            if (omitted) hints.push(omittedHint(omitted, OMITTED_MORE));
             if (result.unmappedPrefixes.length > 0) {
               output.unmappedPrefixes = result.unmappedPrefixes;
-              output.hint =
-                'The Logs API has no files: unmapped prefixes were skipped. Filter by logger category instead (category: ["custom.<name>"]), or use source "webdav".';
+              hints.push(
+                'The Logs API has no files: unmapped prefixes were skipped. Filter by logger category instead (category: ["custom.<name>"]), or use source "webdav".',
+              );
             }
-            if (result.truncated) output.truncated = true;
+            if (messageLimit !== undefined) {
+              output.messageLimit = messageLimit;
+              hints.push(messageLimitHint(messageLimit));
+            }
+            if (hints.length > 0) output.hint = hints.join(' ');
+            if (result.truncated || omitted) output.truncated = true;
             return output;
           } catch (error) {
             if (!(resolved.requested === 'auto' && error instanceof LogsApiRequestError && error.isUnavailable)) {
@@ -205,9 +209,22 @@ export function createLogsGetRecentTool(
           entries = filterBySearch(entries, args.search);
         }
 
-        const recent = entries.slice(0, count).map((entry) => toRecentEntry(entry, maxMessageLength));
+        const recent = toToolLogEntries(entries.slice(0, count), maxMessageLength);
 
-        if (recent.length > 0) return {count: recent.length, entries: recent, ...sourceFields};
+        if (recent.entries.length > 0) {
+          const hints = [
+            ...(recent.omitted ? [omittedHint(recent.omitted, OMITTED_MORE)] : []),
+            ...(recent.messageLimit === undefined ? [] : [messageLimitHint(recent.messageLimit)]),
+          ];
+          return {
+            count: recent.entries.length,
+            entries: recent.entries,
+            ...sourceFields,
+            ...(recent.omitted ? {truncated: true} : {}),
+            ...(recent.messageLimit === undefined ? {} : {messageLimit: recent.messageLimit}),
+            ...(hints.length > 0 ? {hint: hints.join(' ')} : {}),
+          };
+        }
 
         // Like `b2c logs get`: point to custom logger files the prefixes skipped.
         let unreadCustomLogs: string[] = [];

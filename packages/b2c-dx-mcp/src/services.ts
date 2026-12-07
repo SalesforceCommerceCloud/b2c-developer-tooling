@@ -322,9 +322,10 @@ export class Services {
 
   /**
    * Get a Logs API context (client bound to the tenant) for searching
-   * application logs. Requires shortCode, tenantId, and OAuth credentials.
+   * application logs. Requires shortCode, tenantId, and an API client (client credentials or JWT);
+   * never starts a browser sign-in.
    *
-   * @throws Error if shortCode, tenantId, or OAuth credentials are missing
+   * @throws Error if shortCode, tenantId, or API client credentials are missing
    */
   public getLogsApiContext(): LogsApiContext {
     const {shortCode, tenantId} = this.resolvedConfig.values;
@@ -340,7 +341,19 @@ export class Services {
           this.configHint(),
       );
     }
-    return {client: createLogsClient({shortCode, tenantId}, this.getOAuthStrategy()), tenantId, shortCode};
+    // API clients only (client credentials or JWT): a browser sign-in cannot get the sfcc.logs
+    // scope, so it would only open a browser for a request that then fails.
+    const scapi = this.b2cInstance?.scapiClientConfig;
+    if (scapi) return {client: createLogsClient({shortCode, tenantId}, scapi.auth), tenantId, shortCode};
+    if (!this.resolvedConfig.values.clientSecret) {
+      throw new Error(
+        'The Logs API needs an API client with a client secret (browser sign-in is not supported). ' +
+          'Without one, read log files with logs_get_recent or logs_list_files.' +
+          this.configHint(),
+      );
+    }
+    const auth = this.resolvedConfig.createOAuth({allowedMethods: ['client-credentials']});
+    return {client: createLogsClient({shortCode, tenantId}, auth), tenantId, shortCode};
   }
 
   /**

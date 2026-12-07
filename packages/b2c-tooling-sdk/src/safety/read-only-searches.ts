@@ -25,6 +25,8 @@ export const READ_ONLY_SEARCH_PATHS: readonly string[] = [
   '/experience/experiences/v1/organizations/*/slot-configurations-search',
   '/experience/experiences/v1/organizations/*/slot-search',
   '/merchant/roles/v1/organizations/*/roles/*/user-search',
+  // Logs API: the search body is the query; `*` after the organization is the log category.
+  '/observability/logs/v1/organizations/*/*/log-entries/search',
   '/operation/jobs/v1/organizations/*/job-execution-search',
   '/product/catalogs/v1/organizations/*/catalog-search',
   '/product/catalogs/v1/organizations/*/catalogs/*/categories/*/category-product-assignment-search',

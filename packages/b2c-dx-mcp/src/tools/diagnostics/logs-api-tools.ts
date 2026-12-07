@@ -7,11 +7,11 @@
 import {z} from 'zod';
 import {
   apiEntryToLogEntry,
+  LogsApiRequestError,
   getLogEntry,
   getStackTraceLogEntriesRange,
   resolveLogsWindow,
   searchLogEntriesRange,
-  type LogEntry,
   type LogsApiContext,
   type LogsApiQuery,
   type ResolvedLogsWindow,
@@ -25,6 +25,15 @@ import type {ServerContext} from '../../server-context.js';
 import {createToolAdapter, jsonResult} from '../adapter.js';
 import {MCP_SKILL_REFERENCES} from '../../skill-references.js';
 import {buildApiQuery, logsApiFilterSchema, type LogsApiFilterInput} from './logs-api-shared.js';
+import {
+  DEFAULT_MAX_MESSAGE_LENGTH,
+  messageLimitHint,
+  toToolLogEntries,
+  toToolLogEntry,
+  type ToolLogEntries,
+  type ToolLogEntry,
+} from './log-entry-output.js';
+import {LogEntryRefs} from './log-entry-refs.js';
 
 export interface LogsApiToolInjections {
   getLogEntry?: (ctx: LogsApiContext, logEntryId: string) => Promise<LogsApiEntry>;
@@ -40,31 +49,33 @@ export interface LogsApiToolInjections {
   ) => Promise<SearchLogEntriesRangeResult>;
 }
 
-const DEFAULT_COUNT = 50;
+const DEFAULT_COUNT = 20;
 const MAX_COUNT = 1000;
-const DEFAULT_MAX_MESSAGE_LENGTH = 2000;
 const TOOLSETS = ['CARTRIDGES', 'DIAGNOSTICS', 'SCAPI'] as const;
 /** Missing configuration or access: point to the logs skill's access section. */
 const ACCESS_ERROR =
-  /short code required|tenant id required|\b(401|403)\b|sfcc\.logs|invalid_(scope|client)|unauthorized|forbidden|not supported|did not recognize this organization/i;
+  /logs api unavailable|short code required|tenant id required|\b(401|403)\b|sfcc\.logs|invalid_(scope|client)|unauthorized|forbidden|not supported|did not recognize this organization/i;
 const accessReferences = (message: string) =>
   ACCESS_ERROR.test(message) ? [MCP_SKILL_REFERENCES.logsAccess] : undefined;
+const FILE_FALLBACK = 'logs_get_recent or logs_list_files';
+
+/**
+ * Runs a Logs API call; when the error means the Logs API is not configured or not available,
+ * says how to read the log files instead.
+ */
+async function withFileFallback<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const unavailable = (error instanceof LogsApiRequestError && error.isUnavailable) || ACCESS_ERROR.test(message);
+    if (!unavailable || message.includes(FILE_FALLBACK)) throw error;
+    throw new Error(`${message}\nWithout the Logs API, read log files with ${FILE_FALLBACK}.`, {cause: error});
+  }
+}
 
 const REQUIREMENTS =
   'Logs API (B2C Commerce 27.1). Needs a short code, tenant ID, and an API client with OAuth scope sfcc.logs (browser sign-in is not supported).';
-
-/** Entries omit `raw`, which repeats `message`. */
-type ApiLogEntry = Omit<LogEntry, 'raw'> & {truncatedChars?: number};
-
-function toApiEntry(apiEntry: LogsApiEntry, maxMessageLength: number): ApiLogEntry {
-  const {raw: _raw, source: _source, ...entry} = apiEntryToLogEntry(apiEntry);
-  if (maxMessageLength === 0 || entry.message.length <= maxMessageLength) return entry;
-  return {
-    ...entry,
-    message: entry.message.slice(0, maxMessageLength),
-    truncatedChars: entry.message.length - maxMessageLength,
-  };
-}
 
 const windowSchema = {
   from: z
@@ -92,7 +103,7 @@ const maxMessageLengthSchema = z
   .min(0)
   .optional()
   .describe(
-    `Truncate each message to this many characters; truncatedChars reports the remainder. Default: ${DEFAULT_MAX_MESSAGE_LENGTH}; 0 disables.`,
+    `Message length cap; truncatedChars has the rest. Default: ${DEFAULT_MAX_MESSAGE_LENGTH}; big results cut more (messageLimit). 0: no cap.`,
   );
 
 const cursorSchema = z
@@ -119,9 +130,10 @@ function rangeWindow(args: WindowInput): ResolvedLogsWindow | undefined {
 interface RangeOutput {
   cappedWindows?: Array<{from: string; to: string}>;
   count: number;
-  entries: ApiLogEntry[];
+  entries: ToolLogEntry[];
   from: string;
   hint?: string;
+  messageLimit?: number;
   nextCursor?: string;
   to: string;
   total: number;
@@ -129,14 +141,41 @@ interface RangeOutput {
   truncated: boolean;
 }
 
-function toRangeOutput(
-  result: SearchLogEntriesRangeResult,
-  window: ResolvedLogsWindow | undefined,
+interface RangeRead {
+  /** Entries asked for, when fewer were returned to fit the output budget. */
+  requested?: number;
+  result: SearchLogEntriesRangeResult;
+  shaped: ToolLogEntries;
+}
+
+/**
+ * Reads a range and shapes it for output. When the entries do not fit the output budget, reads again
+ * for only as many as fit, so `nextCursor` continues right after the last returned entry.
+ */
+async function readRange(
+  read: (maxEntries: number) => Promise<SearchLogEntriesRangeResult>,
+  maxEntries: number,
   maxMessageLength: number,
-): RangeOutput {
+  refs: LogEntryRefs,
+): Promise<RangeRead> {
+  const shape = (result: SearchLogEntriesRangeResult) =>
+    toToolLogEntries(
+      result.entries.map((entry) => apiEntryToLogEntry(entry)),
+      maxMessageLength,
+      {refs},
+    );
+  const first = await read(maxEntries);
+  const shaped = shape(first);
+  if (!shaped.omitted) return {result: first, shaped};
+  const result = await read(first.entries.length - shaped.omitted);
+  return {requested: maxEntries, result, shaped: shape(result)};
+}
+
+function toRangeOutput({requested, result, shaped}: RangeRead, window: ResolvedLogsWindow | undefined): RangeOutput {
+  const {entries, messageLimit} = shaped;
   const output: RangeOutput = {
-    count: result.entries.length,
-    entries: result.entries.map((entry) => toApiEntry(entry, maxMessageLength)),
+    count: entries.length,
+    entries,
     from: (window?.from ?? result.from).toISOString(),
     to: (window?.to ?? result.to).toISOString(),
     total: result.total,
@@ -148,6 +187,13 @@ function toRangeOutput(
   if (result.cappedWindows.length > 0) {
     output.cappedWindows = result.cappedWindows.map((w) => ({from: w.from.toISOString(), to: w.to.toISOString()}));
     hints.push('Some periods matched more than 10,000 entries in one second and were skipped; narrow the query.');
+  }
+  if (requested !== undefined) {
+    hints.push(`Returned ${entries.length} of the ${requested} entries asked for, to keep the result readable.`);
+  }
+  if (messageLimit !== undefined) {
+    output.messageLimit = messageLimit;
+    hints.push(messageLimitHint(messageLimit));
   }
   if (result.nextCursor) {
     output.nextCursor = result.nextCursor;
@@ -166,6 +212,7 @@ interface SearchInput extends LogsApiFilterInput, WindowInput {
 
 function createLogsSearchTool(
   loadServices: () => Promise<Services> | Services,
+  refs: LogEntryRefs,
   serverContext?: ServerContext,
   injections?: LogsApiToolInjections,
 ): McpTool {
@@ -179,7 +226,7 @@ function createLogsSearchTool(
       openWorld: true,
       description:
         `Search B2C application log entries on the server with the Logs API: keywords, severity, logger category, request, session, or activity ID, up to 15 days back. ${REQUIREMENTS} ` +
-        'Entries carry correlation IDs; follow up with logs_get_entry or logs_stack_trace.',
+        'Follow up by requestId, logs_stack_trace, or logs_get_entry for truncated entries.',
       toolsets: [...TOOLSETS],
       requiresInstance: false,
       usesConfigurationContext: true,
@@ -200,15 +247,18 @@ function createLogsSearchTool(
         maxMessageLength: maxMessageLengthSchema,
       },
       async execute(args, {services}) {
-        const ctx = services.getLogsApiContext();
-        const window = rangeWindow(args);
-        const result = await searchFn(ctx, buildApiQuery(args, {keywords: args.keywords, levels: args.level}), {
-          from: window?.from,
-          to: window?.to,
-          cursor: args.cursor,
-          maxEntries: args.count ?? DEFAULT_COUNT,
+        return withFileFallback(async () => {
+          const ctx = services.getLogsApiContext();
+          const window = rangeWindow(args);
+          const query = buildApiQuery(args, {keywords: args.keywords, levels: args.level});
+          const read = await readRange(
+            (maxEntries) => searchFn(ctx, query, {from: window?.from, to: window?.to, cursor: args.cursor, maxEntries}),
+            args.count ?? DEFAULT_COUNT,
+            args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH,
+            refs,
+          );
+          return toRangeOutput(read, window);
         });
-        return toRangeOutput(result, window, args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH);
       },
       formatOutput: (output) => jsonResult(output),
     },
@@ -218,16 +268,17 @@ function createLogsSearchTool(
 }
 
 interface GetEntryInput {
-  logEntryId: string;
+  ref: string;
 }
 
 function createLogsGetEntryTool(
   loadServices: () => Promise<Services> | Services,
+  refs: LogEntryRefs,
   serverContext?: ServerContext,
   injections?: LogsApiToolInjections,
 ): McpTool {
   const getFn = injections?.getLogEntry ?? getLogEntry;
-  return createToolAdapter<GetEntryInput, ApiLogEntry>(
+  return createToolAdapter<GetEntryInput, ToolLogEntry>(
     {
       name: 'logs_get_entry',
       searchHint: 'log entry details fields stack trace correlation',
@@ -235,23 +286,25 @@ function createLogsGetEntryTool(
       idempotent: true,
       openWorld: true,
       description:
-        `Get one log entry with all fields and the full message by the logEntryId from a recent logs_search, logs_get_recent, or logs_watch_poll result. ${REQUIREMENTS} ` +
+        `Get the full text of a truncated log entry by its ref, from a logs_search, logs_stack_trace, logs_get_recent, or logs_watch_poll result. ${REQUIREMENTS} ` +
         'LogCenter links cannot be resolved; search by their activity or request ID with logs_search instead.',
       toolsets: [...TOOLSETS],
       requiresInstance: false,
       usesConfigurationContext: true,
       errorSkillReferences: accessReferences,
       inputSchema: {
-        logEntryId: z.string().min(1).describe('logEntryId from a Logs API result.'),
+        ref: z.string().min(1).describe('ref of a truncated entry in a logs tool result, or a logEntryId.'),
       },
       async execute(args, {services}) {
-        if (/^https?:\/\//i.test(args.logEntryId)) {
-          throw new Error(
-            'Links cannot be looked up through the Logs API. Copy the activity or request ID from the entry and use logs_search with activityId or requestId.',
-          );
-        }
-        const ctx = services.getLogsApiContext();
-        return toApiEntry(await getFn(ctx, args.logEntryId), 0);
+        return withFileFallback(async () => {
+          if (/^https?:\/\//i.test(args.ref)) {
+            throw new Error(
+              'Links cannot be looked up through the Logs API. Copy the activity or request ID from the entry and use logs_search with activityId or requestId.',
+            );
+          }
+          const ctx = services.getLogsApiContext();
+          return toToolLogEntry(apiEntryToLogEntry(await getFn(ctx, refs.resolve(args.ref))), 0);
+        });
       },
       formatOutput: (output) => jsonResult(output),
     },
@@ -268,6 +321,7 @@ interface StackTraceInput extends WindowInput {
 
 function createLogsStackTraceTool(
   loadServices: () => Promise<Services> | Services,
+  refs: LogEntryRefs,
   serverContext?: ServerContext,
   injections?: LogsApiToolInjections,
 ): McpTool {
@@ -292,15 +346,18 @@ function createLogsStackTraceTool(
         maxMessageLength: maxMessageLengthSchema,
       },
       async execute(args, {services}) {
-        const ctx = services.getLogsApiContext();
-        const window = rangeWindow(args);
-        const result = await stackFn(ctx, args.stackTraceId, {
-          from: window?.from,
-          to: window?.to,
-          cursor: args.cursor,
-          maxEntries: args.count ?? DEFAULT_COUNT,
+        return withFileFallback(async () => {
+          const ctx = services.getLogsApiContext();
+          const window = rangeWindow(args);
+          const read = await readRange(
+            (maxEntries) =>
+              stackFn(ctx, args.stackTraceId, {from: window?.from, to: window?.to, cursor: args.cursor, maxEntries}),
+            args.count ?? DEFAULT_COUNT,
+            args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH,
+            refs,
+          );
+          return toRangeOutput(read, window);
         });
-        return toRangeOutput(result, window, args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH);
       },
       formatOutput: (output) => jsonResult(output),
     },
@@ -315,9 +372,10 @@ export function createLogsApiTools(
   serverContext?: ServerContext,
   injections?: LogsApiToolInjections,
 ): McpTool[] {
+  const refs = serverContext?.logEntryRefs ?? new LogEntryRefs();
   return [
-    createLogsSearchTool(loadServices, serverContext, injections),
-    createLogsGetEntryTool(loadServices, serverContext, injections),
-    createLogsStackTraceTool(loadServices, serverContext, injections),
+    createLogsSearchTool(loadServices, refs, serverContext, injections),
+    createLogsGetEntryTool(loadServices, refs, serverContext, injections),
+    createLogsStackTraceTool(loadServices, refs, serverContext, injections),
   ];
 }
