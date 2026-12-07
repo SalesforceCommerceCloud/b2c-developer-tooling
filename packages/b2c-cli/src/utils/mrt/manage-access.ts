@@ -454,7 +454,7 @@ export function formatManageAccessRejected(project: string, status: number, reas
   if (status === 403) {
     return [
       `Permission denied updating manage-access for storefront "${project}": ${reason}`,
-      'Ask a user with the required role to make this change. No changes were applied.',
+      'Ask a user with the required role to make this change, or request that role for your account. No changes were applied.',
     ].join('\n');
   }
   if (status >= 500) {

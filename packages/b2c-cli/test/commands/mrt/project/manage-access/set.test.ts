@@ -439,7 +439,7 @@ describe('mrt project manage-access set', () => {
 
       await expectError(
         command,
-        'Permission denied updating manage-access for storefront "sf": Only project admins may set ui_managed_at.\nAsk a user with the required role to make this change. No changes were applied.',
+        'Permission denied updating manage-access for storefront "sf": Only project admins may set ui_managed_at.\nAsk a user with the required role to make this change, or request that role for your account. No changes were applied.',
       );
       expect(log.getCalls().some((c) => String(c.args[0]).includes('permissions updated'))).to.equal(false);
     });
