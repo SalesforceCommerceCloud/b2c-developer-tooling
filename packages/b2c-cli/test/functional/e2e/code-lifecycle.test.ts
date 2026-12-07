@@ -10,7 +10,16 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {getSharedContext, hasSharedSandbox} from './shared-context.js';
-import {getSandboxId, getHostname, parseJSONOutput, runCLIWithRetry, TIMEOUTS, toString} from './test-utils.js';
+import {
+  getSandboxId,
+  getHostname,
+  parseJSONOutput,
+  runCLIWithRetry,
+  SANDBOX_READY_TIMEOUT,
+  TIMEOUTS,
+  toString,
+  waitForScapiReady,
+} from './test-utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,7 +60,7 @@ describe('Code Lifecycle E2E Tests', function () {
     } else {
       // Fallback: Create own sandbox
       console.log('No shared sandbox available, creating dedicated sandbox for Code tests...');
-      this.timeout(TIMEOUTS.ODS_OPERATION);
+      this.timeout(SANDBOX_READY_TIMEOUT);
 
       if (!process.env.TEST_REALM) {
         throw new Error('TEST_REALM required to create sandbox');
@@ -68,6 +77,7 @@ describe('Code Lifecycle E2E Tests', function () {
       serverHostname = getHostname(sandbox);
       tenantId = `${process.env.TEST_REALM}_${sandbox.instance}`;
       console.log(`  ✓ Created dedicated sandbox ${ownSandboxId} at ${serverHostname}`);
+      if (shortCode) await waitForScapiReady({hostname: serverHostname, shortCode, tenantId});
     }
 
     if (!shortCode || !tenantId) {

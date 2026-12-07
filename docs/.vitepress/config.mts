@@ -181,7 +181,9 @@ const guidesSidebar: DefaultTheme.SidebarItem[] = [
       {text: 'Account Manager', link: '/guide/account-manager'},
       {text: 'SLAS', link: '/guide/slas'},
       {text: 'Analytics Reports', link: '/guide/analytics-reports-cip-ccac'},
+      {text: 'Logs', link: '/guide/logs'},
       {text: 'Metrics', link: '/guide/metrics'},
+      {text: 'Cyberduck', link: '/guide/cyberduck'},
     ],
   },
   {

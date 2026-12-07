@@ -34,6 +34,36 @@ export interface LogEntry {
   message: string;
   /** Raw unprocessed log line */
   raw: string;
+  /** Where the entry came from. Absent on entries read from WebDAV files by older code paths. */
+  source?: 'api' | 'webdav';
+  /** Timestamp as epoch milliseconds (Logs API entries). */
+  timestampMs?: number;
+  /** Lowercase severity (Logs API entries). */
+  severity?: string;
+  /** Logger category, e.g. `custom.payments` (Logs API entries). */
+  category?: string;
+  /** Thread name, including the request context for storefront and API requests (Logs API entries). */
+  thread?: string;
+  /** Stack trace text, when the entry carries an exception (Logs API entries). */
+  stackTrace?: string;
+  /** Stack trace UUID for correlating entries of the same exception (Logs API entries). */
+  stackTraceId?: string;
+  /** Activity correlation ID, as shown in the LogCenter UI (Logs API entries). */
+  activityId?: string;
+  /** Request correlation ID (Logs API entries). */
+  requestId?: string;
+  /** Session ID (Logs API entries). */
+  sessionId?: string;
+  /** External correlation ID (Logs API entries). */
+  externalId?: string;
+  /**
+   * Opaque entry reference for fetching this entry again (Logs API entries).
+   * It differs on every response and expires with the entry's retention, so it
+   * is not a stable identity.
+   */
+  logEntryId?: string;
+  /** Additional structured fields, when the API returns any (Logs API entries). */
+  fields?: Record<string, unknown>;
 }
 
 /**

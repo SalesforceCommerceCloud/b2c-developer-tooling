@@ -9,7 +9,15 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {getSharedContext, hasSharedSandbox} from './shared-context.js';
-import {runCLI, runCLIWithRetry, sleep, TIMEOUTS, toString} from './test-utils.js';
+import {
+  runCLI,
+  runCLIWithRetry,
+  SANDBOX_READY_TIMEOUT,
+  sleep,
+  TIMEOUTS,
+  toString,
+  waitForScapiReady,
+} from './test-utils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -61,7 +69,7 @@ describe('Job Execution E2E Tests', function () {
     } else {
       // Fallback: Create own sandbox
       console.log('No shared sandbox available, creating dedicated sandbox for Job tests...');
-      this.timeout(720_000); // 12 minutes for sandbox creation
+      this.timeout(SANDBOX_READY_TIMEOUT);
 
       if (!process.env.TEST_REALM) {
         throw new Error('TEST_REALM required to create sandbox');
@@ -77,6 +85,12 @@ describe('Job Execution E2E Tests', function () {
       ownSandboxId = sandbox.id;
       serverHostname = sandbox.hostName;
       console.log(`Created dedicated sandbox ${ownSandboxId} at ${serverHostname}`);
+      if (process.env.SFCC_SHORTCODE)
+        await waitForScapiReady({
+          hostname: serverHostname,
+          shortCode: process.env.SFCC_SHORTCODE,
+          tenantId: `${process.env.TEST_REALM}_${sandbox.instance}`,
+        });
     }
 
     // Create test output directory

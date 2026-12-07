@@ -5,6 +5,9 @@
  */
 
 import type {B2CInstance} from '../../instance/index.js';
+import {mergeQueries, prefixesToQueries} from './api/prefix-map.js';
+import type {LogsApiContext, LogsApiQuery} from './api/search.js';
+import {tailLogEntries} from './api/tail.js';
 import {tailLogs} from './tail.js';
 import type {LogEntry, LogFile, TailLogsOptions, TailLogsResult} from './types.js';
 import {
@@ -29,6 +32,13 @@ export interface WatchLogsOptions extends LogWatchBufferOptions {
   pathNormalizer?: (message: string) => string;
   /** Replaces {@link tailLogs}, for tests. */
   tail?: (instance: B2CInstance, options: TailLogsOptions) => Promise<TailLogsResult>;
+  /**
+   * Tail through the Logs API instead of WebDAV log files. Prefixes are
+   * translated with {@link prefixesToQueries} and `level` is applied on the
+   * server too; `query` adds server-side filters. Prefixes with no API
+   * equivalent are reported in {@link LogWatch.unmappedPrefixes}.
+   */
+  api?: {context: LogsApiContext; query?: LogsApiQuery};
 }
 
 export interface LogWatchPoll extends LogWatchBatch<LogEntry> {
@@ -40,6 +50,8 @@ export interface LogWatchPoll extends LogWatchBatch<LogEntry> {
 
 export interface LogWatchInfo extends LogWatchStats {
   prefixes: string[];
+  /** Where entries come from. */
+  source: 'api' | 'webdav';
   /** Every file discovered since the watch started. */
   filesDiscovered: LogFile[];
 }
@@ -51,6 +63,10 @@ export interface LogWatchInfo extends LogWatchStats {
  */
 export interface LogWatch {
   readonly prefixes: string[];
+  /** Where entries come from. */
+  readonly source: 'api' | 'webdav';
+  /** Prefixes skipped because the Logs API has no equivalent (Logs API watches only). */
+  readonly unmappedPrefixes: string[];
   /** Wait up to `timeoutMs` for activity, then drain buffered entries and events. */
   poll(options?: LogWatchPollOptions): Promise<LogWatchPoll>;
   info(): LogWatchInfo;
@@ -77,34 +93,70 @@ export async function watchLogs(instance: B2CInstance, options: WatchLogsOptions
   let pendingDiscovered: LogFile[] = [];
   let rotations: LogFile[] = [];
   const buffer = new LogWatchBuffer<LogEntry>(options, () => rotations.length > 0);
-  const tail = await (options.tail ?? tailLogs)(instance, {
-    prefixes,
-    pollInterval: options.pollInterval ?? 3000,
-    lastEntries: options.lastEntries ?? 0,
-    pathNormalizer: options.pathNormalizer,
-    onEntry: (entry) => buffer.push(entry),
-    onError: (error) => buffer.pushError(error),
-    onFileDiscovered(file) {
-      if (buffer.stopped || discovered.some((known) => known.name === file.name)) return;
-      discovered.push(file);
-      pendingDiscovered.push(file);
-      buffer.lastActivityAt = Date.now();
-    },
-    onFileRotated(file) {
-      if (buffer.stopped) return;
-      rotations.push(file);
-      if (rotations.length > ROTATION_CAP) rotations = rotations.slice(-ROTATION_CAP);
-      buffer.notify();
-    },
-  });
+  let unmappedPrefixes: string[] = [];
+  let tail: TailLogsResult | {done: Promise<void>; stop: () => Promise<void>};
+  if (options.api) {
+    const extra: LogsApiQuery = {...options.api.query};
+    if (options.level?.length) extra.severity = options.level;
+    let queries: LogsApiQuery[];
+    if (options.prefixes?.length || !options.api.query) {
+      const mapping = prefixesToQueries(prefixes);
+      unmappedPrefixes = mapping.unmapped;
+      queries = mapping.queries.map((q) => mergeQueries(q, extra)).filter((q): q is LogsApiQuery => q !== undefined);
+      if (queries.length === 0) {
+        throw new Error(
+          `None of the prefixes (${prefixes.join(', ')}) select Logs API entries at the requested levels. ` +
+            'Use API filters such as category instead.',
+        );
+      }
+    } else {
+      // Only API filters given: watch every category.
+      queries = [extra];
+    }
+    tail = await tailLogEntries(options.api.context, queries, {
+      pollInterval: options.pollInterval,
+      lastEntries: options.lastEntries ?? 0,
+      pathNormalizer: options.pathNormalizer,
+      onEntry: (entry) => buffer.push(entry),
+      onError: (error) => buffer.pushError(error),
+    });
+  } else {
+    tail = await startWebDavTail();
+  }
+
+  async function startWebDavTail(): Promise<TailLogsResult> {
+    return (options.tail ?? tailLogs)(instance, {
+      prefixes,
+      pollInterval: options.pollInterval ?? 3000,
+      lastEntries: options.lastEntries ?? 0,
+      pathNormalizer: options.pathNormalizer,
+      onEntry: (entry) => buffer.push(entry),
+      onError: (error) => buffer.pushError(error),
+      onFileDiscovered(file) {
+        if (buffer.stopped || discovered.some((known) => known.name === file.name)) return;
+        discovered.push(file);
+        pendingDiscovered.push(file);
+        buffer.lastActivityAt = Date.now();
+      },
+      onFileRotated(file) {
+        if (buffer.stopped) return;
+        rotations.push(file);
+        if (rotations.length > ROTATION_CAP) rotations = rotations.slice(-ROTATION_CAP);
+        buffer.notify();
+      },
+    });
+  }
   // A tail that ends on its own (fatal poll error) stops the watch.
   tail.done.then(
     () => buffer.stop(),
     () => buffer.stop(),
   );
   let stopping: Promise<void> | undefined;
+  const source = options.api ? 'api' : 'webdav';
   return {
     prefixes,
+    source,
+    unmappedPrefixes,
     async poll(pollOptions = {}) {
       await buffer.wait(pollOptions.timeoutMs ?? 0);
       const batch = buffer.drain(pollOptions.maxEntries ?? DEFAULT_LOG_WATCH_POLL_MAX_ENTRIES);
@@ -114,7 +166,7 @@ export async function watchLogs(instance: B2CInstance, options: WatchLogsOptions
       rotations = [];
       return {...batch, filesDiscovered, filesRotated};
     },
-    info: () => ({...buffer.stats(), prefixes, filesDiscovered: [...discovered]}),
+    info: () => ({...buffer.stats(), prefixes, source, filesDiscovered: [...discovered]}),
     stop() {
       stopping ??= (async () => {
         buffer.stop();

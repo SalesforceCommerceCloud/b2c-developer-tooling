@@ -387,6 +387,20 @@ export type {
   components as MetricsComponents,
 } from './metrics.js';
 
+export {createLogsClient, LOGS_DEFAULT_SCOPES} from './logs.js';
+export type {
+  LogsClient,
+  LogsClientConfig,
+  LogsApiEntry,
+  LogsApiEntryResult,
+  LogsApiSearchRequest,
+  LogsApiTypedFilter,
+  LogsApiSeverity,
+  LogsApiError,
+  paths as LogsPaths,
+  components as LogsComponents,
+} from './logs.js';
+
 export {createGranularReplicationsClient} from './granular-replications.js';
 export type {
   GranularReplicationsClient,

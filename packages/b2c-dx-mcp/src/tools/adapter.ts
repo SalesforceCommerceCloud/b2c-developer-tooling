@@ -80,6 +80,7 @@ import {describeRemediation} from '@salesforce/b2c-tooling-sdk/errors';
 import type {McpTool, ToolContext, ToolEffects, ToolResult, Toolset} from '../utils/index.js';
 import type {Services, MrtConfig} from '../services.js';
 import type {ServerContext} from '../server-context.js';
+import type {SkillReference} from '../skill-references.js';
 import {
   createProjectContextInputSchema,
   type DirectoryResolutionInfo,
@@ -185,6 +186,12 @@ export interface ToolAdapterOptions<TInput, TOutput> extends ToolEffects {
    * Adds projectDirectory, configPath, and instanceName to the public schema.
    */
   usesConfigurationContext?: boolean;
+
+  /**
+   * Skills to point to when execution fails with this message (for example
+   * missing access). Added to the error text and as structured `skillReferences`.
+   */
+  errorSkillReferences?: (message: string) => SkillReference[] | undefined;
 
   /**
    * Execute function that performs the tool's operation.
@@ -360,6 +367,7 @@ export function createToolAdapter<TInput, TOutput>(
     requiresMrtAuth = false,
     usesProjectContext = false,
     usesConfigurationContext = false,
+    errorSkillReferences,
     execute,
     formatOutput,
   } = options;
@@ -479,7 +487,12 @@ export function createToolAdapter<TInput, TOutput>(
       } catch (error) {
         // Handle execution errors
         const message = redactAccessTokens(error instanceof Error ? error.message : String(error));
-        const result = errorResult(`Execution error: ${message}${remediationSuffix(message)}`);
+        const skillReferences = errorSkillReferences?.(message);
+        const see = skillReferences?.length
+          ? `\n\nSee ${skillReferences.map((ref) => `skills_read({uri: "${ref.uri}", section: "${ref.section}"})`).join(', ')}.`
+          : '';
+        const result = errorResult(`Execution error: ${message}${remediationSuffix(message)}${see}`);
+        if (skillReferences?.length) result.structuredContent = {skillReferences};
         return resolution ? attachResolution(result, withAuth(resolution)) : result;
       }
     },

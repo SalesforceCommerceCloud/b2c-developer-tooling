@@ -7,7 +7,11 @@
  * Log operations for B2C Commerce instances.
  *
  * This module provides functions for listing, tailing, and analyzing log files
- * on B2C Commerce instances via WebDAV.
+ * on B2C Commerce instances via WebDAV, and for searching, fetching, and
+ * tailing log entries through the SCAPI Logs API (`observability/logs/v1`).
+ *
+ * The Logs API functions are opt-in: set `SFCC_LOGS_API=1` to enable them in
+ * the CLI, MCP server, and VS Code extension (see {@link isLogsApiEnabled}).
  *
  * @module operations/logs
  *
@@ -106,6 +110,20 @@ export {
   extractPaths,
   type PathNormalizerOptions,
 } from './path-normalizer.js';
+
+// Source references (clickable stack frames)
+export {
+  findLogSourceRefs,
+  localFileToLogPath,
+  logSourceRemotePath,
+  resolveLogSourceRef,
+  type LogSourceRef,
+  type ResolvedLogSource,
+  type ResolveLogSourceOptions,
+} from './source-refs.js';
+
+// Logs API
+export * from './api/index.js';
 
 // Filtering helpers
 export {

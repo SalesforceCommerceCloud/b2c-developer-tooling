@@ -4,11 +4,16 @@
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
 import {
+  createLogsApiContext,
   listLogFiles,
+  LogsApiRequestError,
+  prefixesToQueries,
+  searchLogEntries,
+  tailLogEntries,
   tailLogs,
+  type LogsApiContext,
   type TailLogsResult,
   type LogEntry,
-  discoverAndCreateNormalizer,
 } from '@salesforce/b2c-tooling-sdk/operations/logs';
 import type {B2CInstance} from '@salesforce/b2c-tooling-sdk/instance';
 import * as vscode from 'vscode';
@@ -23,7 +28,7 @@ const CUSTOM_LOGGER_DISCOVERY_TIMEOUT_MS = 10_000;
 export class LogTailManager implements vscode.Disposable {
   private outputChannel: vscode.LogOutputChannel;
   private statusBar: vscode.StatusBarItem;
-  private tailResult: TailLogsResult | undefined;
+  private tailResult: Pick<TailLogsResult, 'done' | 'stop'> | undefined;
   private entryCount = 0;
   private lastErrorMessage: string | undefined;
   // Maps a discovered log file name to its prefix (e.g. "error", "customerror")
@@ -31,7 +36,8 @@ export class LogTailManager implements vscode.Disposable {
   // name; the prefix arrives on the LogFile in onFileDiscovered.
   private fileToPrefix = new Map<string, string>();
 
-  constructor() {
+  /** @param useLogsApi whether the Logs API may be used; checked on each start. */
+  constructor(private readonly useLogsApi: () => boolean = () => false) {
     // `{log: true}` makes this a LogOutputChannel: the same single "B2C Logs"
     // channel, but VS Code renders per-level colors (error/warn/info/debug) and
     // adds a built-in level-filter dropdown. No extra channel is created.
@@ -54,27 +60,21 @@ export class LogTailManager implements vscode.Disposable {
     const prefixes = await this.pickPrefixes(instance);
     if (!prefixes || prefixes.length === 0) return;
 
-    // Try to create a path normalizer for clickable file links
-    const workDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    let pathNormalizer: ((message: string) => string) | undefined;
-    if (workDir) {
-      try {
-        pathNormalizer = await discoverAndCreateNormalizer(workDir);
-      } catch {
-        // Path normalizer is optional
-      }
-    }
-
     this.outputChannel.clear();
     this.outputChannel.show(true);
     this.outputChannel.info(`--- Tailing logs: ${prefixes.join(', ')} ---`);
     this.entryCount = 0;
     this.fileToPrefix.clear();
 
+    const apiContext = await this.resolveApiContext(instance);
+    if (apiContext) {
+      await this.startApiTail(apiContext, prefixes);
+      return;
+    }
+
     try {
       this.tailResult = await tailLogs(instance, {
         prefixes,
-        pathNormalizer,
         onEntry: (entry) => {
           this.entryCount++;
           this.writeEntry(entry);
@@ -108,18 +108,94 @@ export class LogTailManager implements vscode.Disposable {
     }
   }
 
+  /**
+   * The Logs API context when the Logs API is enabled, the instance has an API
+   * client, short code, and tenant ID, and a one-entry search succeeds. Tail
+   * errors arrive only after the tail starts, so the probe decides up front.
+   */
+  private async resolveApiContext(instance: B2CInstance): Promise<LogsApiContext | undefined> {
+    if (!this.useLogsApi()) return undefined;
+    const context = createLogsApiContext(instance);
+    if (!context) return undefined;
+    const now = Date.now();
+    try {
+      await searchLogEntries(context, {}, {from: now - 60_000, to: now, limit: 1});
+      return context;
+    } catch (error) {
+      // Unavailable (auth, scope, not provisioned) falls back quietly; anything
+      // else is shown, and log files are still tailed.
+      const message = error instanceof Error ? error.message : String(error);
+      if (error instanceof LogsApiRequestError && error.isUnavailable) {
+        this.outputChannel.warn(`Logs API unavailable (${message}); tailing log files instead.`);
+      } else {
+        this.outputChannel.error(`Logs API check failed (${message}); tailing log files instead.`);
+      }
+      return undefined;
+    }
+  }
+
+  /** Tails through the Logs API, translating the picked file prefixes to queries. */
+  private async startApiTail(context: LogsApiContext, prefixes: string[]): Promise<void> {
+    const mapping = prefixesToQueries(prefixes);
+    if (mapping.unmapped.length > 0) {
+      this.outputChannel.warn(
+        `The Logs API has no log files, so these prefixes were skipped: ${mapping.unmapped.join(', ')}. ` +
+          'Use the Logs Explorer to filter by category.',
+      );
+    }
+    const queries = mapping.queries;
+    if (queries.length === 0) {
+      vscode.window.showErrorMessage('B2C DX: None of the selected prefixes select Logs API entries.');
+      return;
+    }
+    this.outputChannel.info('Reading from the Logs API.');
+    try {
+      const result = await tailLogEntries(context, queries, {
+        onEntry: (entry) => {
+          this.entryCount++;
+          this.writeEntry(entry);
+          this.lastErrorMessage = undefined;
+          this.updateStatusBar();
+        },
+        onError: (error) => {
+          if (error.message === this.lastErrorMessage) return;
+          this.lastErrorMessage = error.message;
+          this.outputChannel.error(error.message);
+        },
+      });
+      this.tailResult = result;
+      // The tail stops by itself on permission errors; stopTail clears tailResult first.
+      result.done
+        .then(() => {
+          if (this.tailResult !== result) return;
+          this.outputChannel.info(`--- Logs API tail stopped (${this.entryCount} entries) ---`);
+          this.tailResult = undefined;
+          this.entryCount = 0;
+          this.updateStatusBar();
+        })
+        .catch(() => {});
+      this.updateStatusBar();
+    } catch (err) {
+      this.tailResult = undefined;
+      this.updateStatusBar();
+      const message = err instanceof Error ? err.message : String(err);
+      vscode.window.showErrorMessage(`Failed to start log tailing: ${message}`);
+    }
+  }
+
   async stopTail(): Promise<void> {
     if (!this.tailResult) {
       vscode.window.showInformationMessage('B2C DX: Not currently tailing logs.');
       return;
     }
+    const tail = this.tailResult;
+    this.tailResult = undefined;
     try {
-      await this.tailResult.stop();
+      await tail.stop();
     } catch {
       // Best effort
     }
     this.outputChannel.info(`--- Stopped tailing (${this.entryCount} entries) ---`);
-    this.tailResult = undefined;
     this.entryCount = 0;
     this.fileToPrefix.clear();
     this.updateStatusBar();
@@ -203,8 +279,8 @@ export class LogTailManager implements vscode.Disposable {
     // Server event time (GMT) — the accurate time the event occurred. Leads the
     // entry so it is unambiguously the source of truth over VS Code's poll time.
     const serverTs = entry.timestamp ? `${entry.timestamp} ` : '';
-    // Path normalization is applied in the SDK before onEntry, so entry.message
-    // already carries local cartridge paths — keep it intact for clickable links.
+    // Keep the server's cartridge paths: the B2C Logs link provider links them
+    // to workspace files without rewriting the text.
     const body = entry.message.split('\n').join('\n    ');
     const line = `${serverTs}${tag}${body}`;
 
