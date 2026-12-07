@@ -17,7 +17,8 @@ import type {
 import type {B2CInstance} from '../../../instance/index.js';
 import {getLogger} from '../../../logging/logger.js';
 import {parseRelativeTime, parseSinceTime} from '../filter.js';
-import {toLogsApiError} from './errors.js';
+import {AccountManagerTokenError} from '../../../auth/errors.js';
+import {LogsApiRequestError, toLogsApiError} from './errors.js';
 
 /** How far back the Logs API retains entries. */
 export const LOGS_API_RETENTION_MS = 15 * 24 * 60 * 60 * 1000;
@@ -218,13 +219,29 @@ export function retryDelayMs(response: Response, attempt: number): number {
   return Math.min(30_000, 1000 * 2 ** attempt);
 }
 
+/**
+ * Runs a request, reporting a token request Account Manager refused for its scopes as a 403: until
+ * the instance and API client support the Logs API, Account Manager rejects `sfcc.logs` before any
+ * request is made, and callers fall back to log files on {@link LogsApiRequestError.isUnavailable}.
+ */
+async function callWithToken<R>(call: () => Promise<R>): Promise<R> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof AccountManagerTokenError && error.oauthError === 'invalid_scope') {
+      throw new LogsApiRequestError(`Logs API unavailable: ${error.message}`, {status: 403, cause: error});
+    }
+    throw error;
+  }
+}
+
 async function withRateLimitRetry<T>(
   ctx: LogsApiContext,
   signal: AbortSignal | undefined,
   call: () => Promise<{data?: T; error?: unknown; response: Response}>,
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    const {data, error, response} = await call();
+    const {data, error, response} = await callWithToken(call);
     if (response.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
       const delay = retryDelayMs(response, attempt);
       getLogger().debug({delay, attempt}, `Logs API rate limited; retrying in ${delay}ms`);
