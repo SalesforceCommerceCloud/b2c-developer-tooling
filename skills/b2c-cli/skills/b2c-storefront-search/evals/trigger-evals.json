@@ -1,0 +1,14 @@
+[
+  {"query": "Compare the product tiles on our storefront search results page with what the Shopper Search API returns for the same queries. Our dev storefront is behind the storefront password.", "should_trigger": true},
+  {"query": "Run our query list on the storefront search page and show me, side by side, what shoppers see versus what Agentic Commerce Search and native search return from the API.", "should_trigger": true},
+  {"query": "Make a nice HTML report comparing storefront search results with the Shopper Search API results for our 20 top queries.", "should_trigger": true},
+  {"query": "Does price low to high actually sort the products on our storefront search page the same way the semantic API sorts them?", "should_trigger": true},
+  {"query": "The storefront shows different products for 'jam' than the Shopper Search API. Capture both with Playwright and tell me where they diverge.", "should_trigger": true},
+  {"query": "Capture our storefront search page with Agentic Commerce Search on, wait while I switch it off in Business Manager, then capture again and give me a report comparing both with the API.", "should_trigger": true},
+  {"query": "What do shoppers lose on the search page if we turn Agentic Commerce Search off? Compare the storefront results before and after.", "should_trigger": true},
+  {"query": "Is Agentic Commerce Search actually turned on and serving results for our RefArch site, or are semantic requests still falling back to the native engine?", "should_trigger": false},
+  {"query": "Capture lexical and semantic results through the Shopper Search API and diff the facets between the two engines.", "should_trigger": false},
+  {"query": "Write Playwright end-to-end tests for the checkout flow of our Storefront Next app.", "should_trigger": false},
+  {"query": "Rebuild the product search index for my RefArch site and wait for the job to finish.", "should_trigger": false},
+  {"query": "Combine my lexical and semantic Shopper Search API captures and analyze output into one HTML report.", "should_trigger": false}
+]
