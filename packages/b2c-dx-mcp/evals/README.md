@@ -97,6 +97,8 @@ The copied configuration contains credentials. `--keep-temp` keeps it in the run
 
 Runs get a temporary `HOME`, so a Claude login that depends on settings in your home directory (for example an `apiKeyHelper`) is not visible to them. Export `ANTHROPIC_API_KEY` (or your provider's variables) in the shell before running. The same applies to instance auth: cached browser logins are not available, so the configuration needs an API client (`clientId` and `clientSecret`) with access to the tenant and the scopes the case uses.
 
+The `logs` cases (`--tag logs`) need the Logs API on the instance: a short code, a tenant ID, and the `sfcc.logs` scope. Their `results-readable` grader fails when Claude Code saved a tool result to a file instead of showing it, which happens above its MCP output limit (often 5,000 tokens). Size results to that limit; don't raise `MAX_MCP_OUTPUT_TOKENS` to pass it.
+
 ## Writing cases
 
 - Tool names in graders look like `mcp__plugin_b2c-dx-mcp_b2c-dx-mcp__<tool>`.
