@@ -222,6 +222,50 @@ describe('tools/diagnostics Logs API', () => {
       expect(options.to.getTime() - options.from.getTime()).to.equal(2 * 3_600_000);
     });
 
+    it('logs_search returns the stack trace once, within maxMessageLength', async () => {
+      const stackTrace = `TypeError: x is null\n${'\tat Product.js:65\n'.repeat(500)}`;
+      const search = sinon.stub().resolves({
+        entries: [apiEntry({message: 'Exception occurred', stackTrace})],
+        total: 1,
+        totalIsApproximate: false,
+        truncated: false,
+        cappedWindows: [],
+      });
+      const tool = findTool(tools({searchLogEntriesRange: search}), 'logs_search');
+      const json = getResultJson<{entries: Array<Record<string, unknown>>}>(
+        await tool.handler({maxMessageLength: 100}),
+      );
+      const [entry] = json.entries;
+      expect(entry).to.not.have.property('stackTrace');
+      expect(entry.stackTraceId).to.equal('st1');
+      expect(entry.message).to.have.length(100);
+      expect(entry.message).to.contain('TypeError: x is null');
+      expect(entry.truncatedChars).to.equal(`Exception occurred\n${stackTrace}`.length - 100);
+    });
+
+    it('logs_search reads again for fewer entries when a result would not fit', async () => {
+      const big = (n: number) =>
+        Array.from({length: n}, (_, i) =>
+          apiEntry({logEntryId: `log_${i}`, message: `${i} `.padEnd(3000, 'x'), thread: 'T'.repeat(400)}),
+        );
+      const search = sinon.stub().callsFake(async (_ctx, _query, options: {maxEntries: number}) => ({
+        entries: big(options.maxEntries),
+        total: 500,
+        totalIsApproximate: false,
+        truncated: true,
+        cappedWindows: [],
+        nextCursor: `c${options.maxEntries}`,
+      }));
+      const tool = findTool(tools({searchLogEntriesRange: search}), 'logs_search');
+      const json = getResultJson<{count: number; hint: string; nextCursor: string}>(await tool.handler({count: 200}));
+      expect(search.callCount).to.equal(2);
+      const fitted = search.secondCall.args[2].maxEntries;
+      expect(fitted).to.be.within(1, 199);
+      expect(json.count).to.equal(fitted);
+      expect(json.nextCursor).to.equal(`c${fitted}`);
+      expect(json.hint).to.contain(`of the 200 entries asked for`);
+    });
+
     it('logs_search pages with a cursor', async () => {
       const search = sinon.stub();
       search.onFirstCall().resolves({
@@ -285,13 +329,37 @@ describe('tools/diagnostics Logs API', () => {
     it('logs_get_entry returns the full entry and rejects links', async () => {
       const get = sinon.stub().resolves(apiEntry({message: 'x'.repeat(5000)}));
       const tool = findTool(tools({getLogEntry: get}), 'logs_get_entry');
-      const json = getResultJson<{message: string}>(await tool.handler({logEntryId: 'log_1'}));
+      const json = getResultJson<{message: string}>(await tool.handler({ref: 'log_1'}));
       expect(json.message).to.have.length(5000);
       expect(get.firstCall.args[1]).to.equal('log_1');
 
-      const link = await tool.handler({logEntryId: 'https://example.com/logcenter/search/idx/_doc/1'});
+      const link = await tool.handler({ref: 'https://example.com/logcenter/search/idx/_doc/1'});
       expect(link.isError).to.equal(true);
       expect(getResultText(link)).to.contain('activityId');
+    });
+
+    it('logs_get_entry resolves the ref of a truncated logs_search entry', async () => {
+      const search = sinon.stub().resolves({
+        entries: [apiEntry({logEntryId: 'log_long', message: 'y'.repeat(3000)}), apiEntry({message: 'short'})],
+        total: 2,
+        totalIsApproximate: false,
+        truncated: false,
+        cappedWindows: [],
+      });
+      const get = sinon.stub().resolves(apiEntry({message: 'y'.repeat(3000)}));
+      const all = tools({searchLogEntriesRange: search, getLogEntry: get});
+      const json = getResultJson<{entries: Array<Record<string, unknown>>}>(
+        await findTool(all, 'logs_search').handler({}),
+      );
+      expect(json.entries[0]).to.include({ref: 'e1'});
+      expect(json.entries[0]).to.not.have.property('logEntryId');
+      expect(json.entries[1]).to.not.have.any.keys('ref', 'logEntryId');
+
+      await findTool(all, 'logs_get_entry').handler({ref: 'e1'});
+      expect(get.firstCall.args[1]).to.equal('log_long');
+      const unknown = await findTool(all, 'logs_get_entry').handler({ref: 'e99'});
+      expect(unknown.isError).to.equal(true);
+      expect(getResultText(unknown)).to.contain('Unknown ref');
     });
 
     it('logs_stack_trace reports capped windows', async () => {
