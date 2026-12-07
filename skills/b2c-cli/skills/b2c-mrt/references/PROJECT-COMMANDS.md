@@ -216,4 +216,18 @@ Changes `ui` (`mrt` or `b2c`), `scapi` (`true`/`false`), and/or `legacy-mrt-api`
 ```bash
 b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
 b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true
+
+# Same values as a JSON body or a JSON file (any subset of ui/scapi/legacy-mrt-api, at least one).
+# Use exactly one of: the flags above, --body, or --file (-f).
+b2c mrt project manage-access set -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}'
+b2c mrt project manage-access set -p my-storefront --file manage-access.json
+
+# Non-interactive (CI, scripts, agents): --yes skips the prompt; the plan and warnings still print (omitted with --json)
+b2c mrt project manage-access set -p my-storefront --scapi true          # preview: prints the plan, changes nothing
+b2c mrt project manage-access set -p my-storefront --scapi true --yes    # apply, after the user approves the plan
+b2c mrt project manage-access set -p my-storefront --scapi true --yes --json
 ```
+
+**Agents: get approval before passing `--yes`.** These changes can block API access or make Runtime Admin read-only immediately. Run the command without `--yes` and without `--json` first; with no interactive terminal it prints the plan (environments, before -> after, `[!]` warnings) and exits without changing anything. Show the user that plan, and re-run the same command with `--yes` only after they approve that exact plan. Do not preview with `--json`: it hides the plan.
+
+Without `--yes`, the command fails (after printing the plan) when it cannot prompt, for example when output is piped, and `--json` requires `--yes` whenever something would change. The `--json` result includes `applied`, the resulting `ui`/`scapi`/`legacy-mrt-api` values, and `changes` (`key`, `from`, `to`, `changed`).

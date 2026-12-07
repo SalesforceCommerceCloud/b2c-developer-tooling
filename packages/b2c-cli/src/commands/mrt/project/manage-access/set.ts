@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {Flags, ux} from '@oclif/core';
 import {MrtCommand} from '@salesforce/b2c-tooling-sdk/cli';
 import {
@@ -10,6 +12,7 @@ import {
   setStorefrontManageAccess,
   type UiManagedAt,
 } from '@salesforce/b2c-tooling-sdk/operations/mrt';
+import {isInteractive} from '@salesforce/b2c-tooling-sdk/ux';
 import {t, withDocs} from '../../../../i18n/index.js';
 import {confirm} from '../../../../prompts.js';
 import {
@@ -17,9 +20,12 @@ import {
   formatManageAccessApplied,
   formatManageAccessPlan,
   formatResolvedSummary,
+  parseManageAccessBody,
   planManageAccessChanges,
   toManageAccessState,
   type ManageAccessChanges,
+  type ManageAccessSetResult,
+  type ManageAccessState,
 } from '../../../../utils/mrt/manage-access.js';
 
 const BOOLEAN_OPTIONS = ['true', 'false'] as const;
@@ -42,10 +48,15 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
     '/cli/mrt.html#b2c-mrt-project-manage-access-set',
   );
 
+  static enableJsonFlag = true;
+
   static examples = [
     '<%= config.bin %> <%= command.id %> -p my-storefront --ui b2c',
     '<%= config.bin %> <%= command.id %> -p my-storefront --ui b2c --scapi true --legacy-mrt-api false',
-    '<%= config.bin %> <%= command.id %> -p my-storefront --legacy-mrt-api true',
+    '<%= config.bin %> <%= command.id %> -p my-storefront --legacy-mrt-api true --yes',
+    `<%= config.bin %> <%= command.id %> -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}'`,
+    '<%= config.bin %> <%= command.id %> -p my-storefront --file manage-access.json',
+    '<%= config.bin %> <%= command.id %> -p my-storefront --scapi true --yes --json',
   ];
 
   static flags = {
@@ -62,15 +73,32 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       description: 'Allow (true) or block (false) direct MRT API read/writes for the storefront',
       options: [...BOOLEAN_OPTIONS],
     }),
+    body: Flags.string({
+      description:
+        'JSON object with the values to set, instead of --ui/--scapi/--legacy-mrt-api (e.g. \'{"ui":"b2c","scapi":true,"legacy-mrt-api":false}\')',
+    }),
+    file: Flags.string({
+      char: 'f',
+      description:
+        'Path to a JSON file with the values to set, in the same format as --body, instead of --ui/--scapi/--legacy-mrt-api',
+    }),
+    yes: Flags.boolean({
+      char: 'y',
+      description: t('commands.mrt.project.manage-access.set.yesFlag', 'Skip confirmation prompt'),
+      default: false,
+    }),
   };
 
   protected operations = {
     confirm,
     getStorefrontManageAccess,
     setStorefrontManageAccess,
+    /** Whether a confirmation prompt can be answered: TTY on stdin and stdout, and not driven by an agent. */
+    isInteractive: (): boolean => isInteractive() && Boolean(process.stdout.isTTY),
+    readFile: (path: string): string => readFileSync(path, 'utf8'),
   };
 
-  async run(): Promise<void> {
+  async run(): Promise<ManageAccessSetResult> {
     this.requireMrtCredentials();
 
     const {mrtProject: project, mrtOrigin: origin} = this.resolvedConfig.values;
@@ -81,21 +109,7 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       );
     }
 
-    const {ui, scapi, 'legacy-mrt-api': legacyMrtApi} = this.flags;
-
-    const requested: ManageAccessChanges = {};
-    if (ui !== undefined) requested.ui = ui as UiManagedAt;
-    if (scapi !== undefined) requested.scapi = parseBoolean(scapi);
-    if (legacyMrtApi !== undefined) requested['legacy-mrt-api'] = parseBoolean(legacyMrtApi);
-
-    if (Object.keys(requested).length === 0) {
-      this.error(
-        t(
-          'commands.mrt.project.manage-access.set.noChanges',
-          'Nothing to change. Provide at least one of --ui, --scapi, or --legacy-mrt-api.',
-        ),
-      );
-    }
+    const requested = this.resolveRequestedChanges();
 
     const auth = this.getMrtAuth();
     const access = await this.operations.getStorefrontManageAccess({projectSlug: project, origin}, auth);
@@ -103,27 +117,65 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
     const plan = planManageAccessChanges(before, requested);
     const changedEntries = plan.filter((e) => e.changed);
 
-    const envLines = formatEnvironments(access.environments);
-    ux.stdout(
-      [
-        formatResolvedSummary(access.slug, access.environments, access.instanceIds),
-        ...(envLines.length > 0 ? ['', ...envLines] : []),
-        '',
-        ...formatManageAccessPlan(plan),
-        '',
-      ].join('\n'),
-    );
+    const buildResult = (applied: boolean): ManageAccessSetResult => {
+      const state = Object.fromEntries(
+        plan.map((e) => [e.key, applied ? e.to : e.from]),
+      ) as unknown as ManageAccessState;
+      return {
+        project: access.slug,
+        applied,
+        ...state,
+        changes: plan,
+        environments: access.environments,
+        instances: access.instanceIds,
+      };
+    };
 
-    if (changedEntries.length === 0) {
-      return;
+    // The plan and its warnings always print, even with --yes. Under --json they
+    // are omitted; the result's `changes` carries the same before/after values.
+    if (!this.jsonEnabled()) {
+      const envLines = formatEnvironments(access.environments);
+      ux.stdout(
+        [
+          formatResolvedSummary(access.slug, access.environments, access.instanceIds),
+          ...(envLines.length > 0 ? ['', ...envLines] : []),
+          '',
+          ...formatManageAccessPlan(plan),
+          '',
+        ].join('\n'),
+      );
     }
 
-    const confirmed = await this.operations.confirm(
-      t('commands.mrt.project.manage-access.set.confirm', 'Apply these changes?'),
-    );
-    if (!confirmed) {
-      ux.stdout(t('commands.mrt.project.manage-access.set.cancelled', 'No changes applied.'));
-      return;
+    if (changedEntries.length === 0) {
+      return buildResult(false);
+    }
+
+    if (!this.flags.yes) {
+      // Fail fast instead of waiting on a prompt nobody can answer.
+      if (this.jsonEnabled()) {
+        this.error(
+          t(
+            'commands.mrt.project.manage-access.set.jsonRequiresYes',
+            'Confirmation is required to apply these changes. Re-run with --yes to apply them in --json (non-interactive) mode.',
+          ),
+        );
+      }
+      if (!this.operations.isInteractive()) {
+        this.error(
+          t(
+            'commands.mrt.project.manage-access.set.nonInteractiveRequiresYes',
+            'Confirmation is required to apply these changes, but no interactive terminal is available. Re-run with --yes to apply them without prompting.',
+          ),
+        );
+      }
+
+      const confirmed = await this.operations.confirm(
+        t('commands.mrt.project.manage-access.set.confirm', 'Apply these changes?'),
+      );
+      if (!confirmed) {
+        ux.stdout(t('commands.mrt.project.manage-access.set.cancelled', 'No changes applied.'));
+        return buildResult(false);
+      }
     }
 
     await this.operations.setStorefrontManageAccess(
@@ -137,6 +189,75 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       auth,
     );
 
-    ux.stdout(formatManageAccessApplied(access.slug, changedEntries, access.instanceIds));
+    if (!this.jsonEnabled()) {
+      ux.stdout(formatManageAccessApplied(access.slug, changedEntries, access.instanceIds));
+    }
+
+    return buildResult(true);
+  }
+
+  /**
+   * Reads the requested values from exactly one of `--body`, `--file`, or the individual value flags.
+   */
+  private resolveRequestedChanges(): ManageAccessChanges {
+    const {ui, scapi, 'legacy-mrt-api': legacyMrtApi, body, file} = this.flags;
+    const hasValueFlags = ui !== undefined || scapi !== undefined || legacyMrtApi !== undefined;
+    const sources = [body !== undefined, file !== undefined, hasValueFlags].filter(Boolean).length;
+
+    if (sources > 1) {
+      this.error(
+        t(
+          'commands.mrt.project.manage-access.set.inputsExclusive',
+          'Use only one of --body, --file, or --ui/--scapi/--legacy-mrt-api.',
+        ),
+      );
+    }
+
+    if (body !== undefined) {
+      try {
+        return parseManageAccessBody(body);
+      } catch (error) {
+        this.error((error as Error).message);
+      }
+    }
+
+    if (file !== undefined) {
+      const path = resolve(file);
+      let raw: string;
+      try {
+        raw = this.operations.readFile(path);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          this.error(t('commands.mrt.project.manage-access.set.fileNotFound', 'File not found: {{path}}', {path}));
+        }
+        this.error(
+          t('commands.mrt.project.manage-access.set.fileReadFailed', 'Could not read {{path}}: {{message}}', {
+            path,
+            message: (error as Error).message,
+          }),
+        );
+      }
+      try {
+        return parseManageAccessBody(raw, `--file ${file}`);
+      } catch (error) {
+        this.error((error as Error).message);
+      }
+    }
+
+    const requested: ManageAccessChanges = {};
+    if (ui !== undefined) requested.ui = ui as UiManagedAt;
+    if (scapi !== undefined) requested.scapi = parseBoolean(scapi);
+    if (legacyMrtApi !== undefined) requested['legacy-mrt-api'] = parseBoolean(legacyMrtApi);
+
+    if (Object.keys(requested).length === 0) {
+      this.error(
+        t(
+          'commands.mrt.project.manage-access.set.noChanges',
+          'Nothing to change. Provide at least one of --ui, --scapi, or --legacy-mrt-api, or a JSON object with --body or --file.',
+        ),
+      );
+    }
+
+    return requested;
   }
 }

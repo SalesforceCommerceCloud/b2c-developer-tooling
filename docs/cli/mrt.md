@@ -451,16 +451,35 @@ Change where a project's storefront is managed and whether SCAPI and direct (leg
 ```bash
 b2c mrt project manage-access set -p my-storefront --ui b2c
 b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
-b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true
+b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true --yes
+b2c mrt project manage-access set -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}'
+b2c mrt project manage-access set -p my-storefront --file manage-access.json
+b2c mrt project manage-access set -p my-storefront --scapi true --yes --json
 ```
 
-| Flag               | Values          | Description                                                             |
-| ------------------ | --------------- | ----------------------------------------------------------------------- |
-| `--ui`             | `mrt`, `b2c`    | Surface that manages the storefront (Runtime Admin or Business Manager) |
-| `--scapi`          | `true`, `false` | Enable or disable the SCAPI MRT Admin API                               |
-| `--legacy-mrt-api` | `true`, `false` | Allow or block direct MRT API reads/writes                              |
+| Flag               | Values          | Description                                                                     |
+| ------------------ | --------------- | ------------------------------------------------------------------------------- |
+| `--ui`             | `mrt`, `b2c`    | Surface that manages the storefront (Runtime Admin or Business Manager)         |
+| `--scapi`          | `true`, `false` | Enable or disable the SCAPI MRT Admin API                                       |
+| `--legacy-mrt-api` | `true`, `false` | Allow or block direct MRT API reads/writes                                      |
+| `--body`           | JSON object     | The values to set as JSON, instead of `--ui`, `--scapi`, and `--legacy-mrt-api` |
+| `--file`, `-f`     | File path       | A JSON file with the values to set, in the same format as `--body`              |
+| `--yes`, `-y`      |                 | Skip the confirmation prompt. The plan and warnings are still printed.          |
+| `--json`           |                 | Print the result as JSON. Requires `--yes` when something would change.         |
 
-At least one of `--ui`, `--scapi`, or `--legacy-mrt-api` is required.
+Provide the values in exactly one way: the individual flags (at least one of `--ui`, `--scapi`, or `--legacy-mrt-api`), `--body`, or `--file`. They cannot be combined. The `--body` value and the `--file` contents are a JSON object with at least one of the `ui`, `scapi`, or `legacy-mrt-api` keys, where `ui` is `"mrt"` or `"b2c"`, and `scapi` and `legacy-mrt-api` are JSON booleans (`true`/`false`). Otherwise they behave the same as the equivalent flags. For example, `manage-access.json`:
+
+```json
+{
+  "ui": "b2c",
+  "scapi": true,
+  "legacy-mrt-api": false
+}
+```
+
+Without `--yes`, the command asks for confirmation. When it cannot prompt (no interactive terminal on stdin or stdout, such as when output is piped, or when run by an AI agent), it prints the plan and then fails with an error asking you to re-run with `--yes`, instead of waiting for input. Nothing is changed by that run, so scripts and agents can use it to show the plan for review and re-run with `--yes` only after it is approved. Preview without `--json`, which omits the plan.
+
+With `--json`, the plan, warnings, and next steps are not printed. The output is a single JSON object: `project`, `applied` (whether a change was sent), the resulting `ui`, `scapi`, and `legacy-mrt-api` values, `changes` (each key with `from`, `to`, and `changed`), `environments`, and `instances`.
 
 Only trusted callers can change any of these flags. For any other caller, the MRT API rejects the update after you confirm (`Only project admins may set …`), and nothing is changed. The MRT API also rejects:
 
