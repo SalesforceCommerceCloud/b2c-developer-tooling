@@ -8,6 +8,7 @@ import {getApiErrorMessage} from '../../clients/error-utils.js';
 import {getLogger} from '../../logging/logger.js';
 import {
   SEARCH_CAPTURE_SCHEMA_VERSION,
+  type CapturedProcessedQuery,
   type CapturedRefinement,
   type SearchCapture,
   type SearchCaptureEntry,
@@ -168,6 +169,21 @@ function toSortingOptionLabels(result: ProductSearchResult): Record<string, stri
   return Object.keys(labels).length > 0 ? labels : undefined;
 }
 
+function toProcessedQuery(result: ProductSearchResult): CapturedProcessedQuery | undefined {
+  const processed = result.processedQuery;
+  if (!processed) return undefined;
+  const appliedProcessors = (processed.appliedProcessors ?? []).map((processor) =>
+    withoutUndefined({
+      processorName: processor.processorName,
+      result: processor.result,
+      refinements:
+        processor.refinements && Object.keys(processor.refinements).length > 0 ? processor.refinements : undefined,
+    }),
+  );
+  if (processed.query === undefined && appliedProcessors.length === 0) return undefined;
+  return withoutUndefined({query: processed.query, appliedProcessors});
+}
+
 function toEntry(query: string, status: number, latencyMs: number, result: ProductSearchResult): SearchCaptureEntry {
   const suggestedPhrases = (result.searchPhraseSuggestions?.suggestedPhrases ?? [])
     .map((suggestion) => suggestion.phrase)
@@ -196,6 +212,7 @@ function toEntry(query: string, status: number, latencyMs: number, result: Produ
     sortingOptionLabels: toSortingOptionLabels(result),
     selectedSortingOption: result.selectedSortingOption,
     ...(suggestedPhrases.length > 0 && {suggestedPhrases}),
+    processedQuery: toProcessedQuery(result),
   });
 }
 

@@ -191,6 +191,48 @@ describe('operations/search capture', () => {
     expect(shirt.selectedSortingOption).to.equal('price-low-to-high');
   });
 
+  it('records how the engine processed the query, including refinements it applied on its own', async () => {
+    server.use(
+      http.get(SEARCH_URL, ({request}) => {
+        const q = new URL(request.url).searchParams.get('q');
+        if (q === 'red dress')
+          return HttpResponse.json(
+            searchResult('red dress', ['p1'], {
+              processedQuery: {
+                query: 'dress',
+                appliedProcessors: [
+                  {
+                    processorName: 'Attribute Aware Search',
+                    result: 'dress',
+                    refinements: {c_color: 'red', cgid: 'dresses'},
+                  },
+                  {processorName: 'Spell Check', result: 'dress', refinements: {}},
+                ],
+              },
+            }),
+          );
+        return HttpResponse.json(searchResult(q ?? '', ['p2'], {processedQuery: {appliedProcessors: []}}));
+      }),
+    );
+
+    const capture = await captureProductSearch(client, {
+      organizationId: ORG_ID,
+      siteId: 'RefArch',
+      queries: ['red dress', 'shirt'],
+    });
+
+    const [dress, shirt] = capture.results;
+    expect(dress.processedQuery).to.deep.equal({
+      query: 'dress',
+      appliedProcessors: [
+        {processorName: 'Attribute Aware Search', result: 'dress', refinements: {c_color: 'red', cgid: 'dresses'}},
+        {processorName: 'Spell Check', result: 'dress'},
+      ],
+    });
+    // An empty processing result is not recorded.
+    expect(shirt).to.not.have.property('processedQuery');
+  });
+
   it('rejects refinements that are not attribute=value, and too many, without calling the API', async () => {
     expect(() => checkRefinements(['brand=Acme', 'c_color=red|blue', 'price=(0..50)'])).to.not.throw();
     const tooMany = Array.from({length: 10}, (_, index) => `c_attribute${index}=x`);

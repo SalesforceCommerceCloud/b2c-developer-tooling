@@ -99,7 +99,9 @@ export type {
 } from './analyze.js';
 export {SEARCH_CAPTURE_SCHEMA_VERSION} from './types.js';
 export type {
+  CapturedAppliedProcessor,
   CapturedHit,
+  CapturedProcessedQuery,
   CapturedRefinement,
   CapturedRefinementValue,
   Containment,

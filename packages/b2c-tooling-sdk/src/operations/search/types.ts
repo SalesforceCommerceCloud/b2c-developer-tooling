@@ -100,6 +100,31 @@ export interface SearchCaptureEntry {
   selectedSortingOption?: string;
   /** Phrases suggested for the query (for example spelling corrections). */
   suggestedPhrases?: string[];
+  /**
+   * How the engine processed the query, when the API reports it: the processors
+   * that ran (for example Attribute Aware Search), the query each produced, and
+   * the refinements each applied on its own, such as a `cgid` when the engine
+   * read the query as a category.
+   */
+  processedQuery?: CapturedProcessedQuery;
+}
+
+/** One query processor the engine ran on the search phrase. */
+export interface CapturedAppliedProcessor {
+  /** Name of the processor, for example `Attribute Aware Search`. */
+  processorName?: string;
+  /** The query the processor produced. */
+  result?: string;
+  /** Refinements the processor applied, by attribute ID. */
+  refinements?: Record<string, string>;
+}
+
+/** The result of query processing, as the API reports it. */
+export interface CapturedProcessedQuery {
+  /** The processed query. */
+  query?: string;
+  /** The processors that ran, in order. */
+  appliedProcessors: CapturedAppliedProcessor[];
 }
 
 /** A set of product search results captured from one site at one point in time. */
