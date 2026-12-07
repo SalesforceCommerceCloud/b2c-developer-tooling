@@ -441,8 +441,10 @@ export function formatNoWritePathError(project: string, entries: ManageAccessPla
 }
 
 /**
- * Formats the error shown when Managed Runtime rejects a `manage-access set` update.
- * The update is transactional, so the message states that nothing was applied.
+ * Formats the error shown when Managed Runtime returns an error for a `manage-access set` update.
+ * The update is transactional, so a 4xx rejection states that nothing was applied. A 5xx
+ * (for example a gateway timeout) may arrive after the update was committed, so the
+ * message says the outcome is unknown and how to check it.
  *
  * @param project - Project slug
  * @param status - HTTP status of the rejected request
@@ -453,6 +455,13 @@ export function formatManageAccessRejected(project: string, status: number, reas
     return [
       `Permission denied updating manage-access for storefront "${project}": ${reason}`,
       'Ask a user with the required role to make this change. No changes were applied.',
+    ].join('\n');
+  }
+  if (status >= 500) {
+    return [
+      `Failed to update manage-access for storefront "${project}": ${reason}`,
+      'MRT returned a server error, so the update may or may not have been applied.',
+      `Run \`b2c mrt project manage-access get -p ${project}\` to check the current state before retrying.`,
     ].join('\n');
   }
   return [

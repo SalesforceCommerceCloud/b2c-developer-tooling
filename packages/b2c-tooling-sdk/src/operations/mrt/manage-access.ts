@@ -214,15 +214,16 @@ export async function setStorefrontManageAccess(
   });
 
   // Read before narrowing: the spec declares no error responses, so `response` narrows to `never` below.
-  const {status} = response;
+  const {status, statusText} = response;
   if (error) {
-    throw new MrtManageAccessError(projectSlug, status, describeMrtError(error), error);
+    throw new MrtManageAccessError(projectSlug, status, describeMrtError(error, status, statusText), error);
   }
 }
 
 /**
- * Thrown when Managed Runtime rejects a manage-access update. The update is
- * transactional, so a rejection means none of the requested changes were applied.
+ * Thrown when Managed Runtime returns an error for a manage-access update. The
+ * update is transactional, so a 4xx rejection means none of the requested changes
+ * were applied. For a 5xx (for example a gateway timeout) the outcome is unknown.
  */
 export class MrtManageAccessError extends Error {
   /** Project slug the update was sent for. */
@@ -246,10 +247,13 @@ export class MrtManageAccessError extends Error {
 /**
  * Extracts a readable message from an MRT error body. Handles `message`,
  * `detail`, and Django REST Framework validation bodies (`non_field_errors`
- * and per-field error lists); anything else is returned as JSON.
+ * and per-field error lists). An HTML error page (for example from a gateway)
+ * is replaced by the HTTP status; anything else is returned as JSON.
  */
-function describeMrtError(error: unknown): string {
-  if (typeof error === 'string' && error) return error;
+function describeMrtError(error: unknown, status: number, statusText: string): string {
+  if (typeof error === 'string' && error) {
+    return /^\s*</.test(error) ? `HTTP ${status}${statusText ? ` ${statusText}` : ''}` : error;
+  }
 
   if (error && typeof error === 'object') {
     const body = error as Record<string, unknown>;

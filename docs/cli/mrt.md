@@ -483,12 +483,12 @@ With `--json`, the plan, warnings, and next steps are not printed. The output is
 
 A change that would leave both `scapi` and `legacy-mrt-api` set to `false` is rejected before prompting, even with `--yes`. That state leaves no write path to the storefront. The error names the resulting values (including any that were already `false`). Keep at least one of them set to `true`.
 
-You must be a project admin on the MRT project to run this command, whether you change `--ui`, `--scapi`, or `--legacy-mrt-api`. For any other caller, the MRT API rejects the update after you confirm. The error is reported as `Permission denied`, followed by the server's reason (for example `Only project admins may set ui_managed_at.`). MRT names the first field it checks, but the same rule applies to all three. The MRT API also rejects:
+You must be a project admin on the MRT project to change any of these values (`ui`, `scapi`, or `legacy-mrt-api`), whether you pass them as flags, with `--body`, or with `--file`. For any other caller, the MRT API rejects the update after you confirm. The error is reported as `Permission denied`, followed by the server's reason (for example `Only project admins may set ui_managed_at.`). MRT names the first field it checks, but the same rule applies to all three. The MRT API also rejects:
 
 - `--scapi` or `--legacy-mrt-api` for a project that does not belong to a B2C organization.
 - `--ui b2c` unless the project belongs to a B2C organization and every environment is connected to a B2C instance.
 
-All changed flags are applied together in a single, all-or-nothing request. When the MRT API rejects it (for example, an invalid transition or missing permission), none of the requested changes are applied, and the error says so.
+All changed flags are applied together in a single, all-or-nothing request. When the MRT API rejects it (for example, an invalid transition or missing permission), none of the requested changes are applied, and the error says so. If MRT returns a server error instead (such as a gateway timeout), the update may or may not have been applied; the error says so and suggests running `b2c mrt project manage-access get` to check the current state before retrying.
 
 Before prompting, the command shows the environments and B2C instances the storefront spans, the current and new value of each flag that changes, and a warning for each change. All other flags, including ones you did not pass, are listed as `(unchanged)` and are not sent. If nothing would change, the command exits without prompting.
 

@@ -454,6 +454,24 @@ describe('mrt project manage-access set', () => {
       );
     });
 
+    for (const status of [500, 502, 504]) {
+      it(`does not claim nothing was applied on a ${status}, and says how to check`, async () => {
+        const {command, set} = await createCommand({scapi: 'true', yes: true});
+        set.rejects(new MrtManageAccessError('sf', status, `HTTP ${status}`));
+
+        try {
+          await command.run();
+          expect.fail('should have thrown');
+        } catch (error) {
+          const {message} = error as Error;
+          expect(message).to.include(`Failed to update manage-access for storefront "sf": HTTP ${status}`);
+          expect(message).to.include('the update may or may not have been applied');
+          expect(message).to.include('Run `b2c mrt project manage-access get -p sf` to check the current state');
+          expect(message).not.to.include('no changes were applied');
+        }
+      });
+    }
+
     it('leaves errors that did not come from an MRT response unchanged', async () => {
       const {command, set} = await createCommand({scapi: 'true', yes: true});
       set.rejects(new Error('fetch failed'));

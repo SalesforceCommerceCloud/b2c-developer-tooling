@@ -122,6 +122,29 @@ describe('operations/mrt/manage-access setStorefrontManageAccess', () => {
     expect(error.reason).to.equal('ui_managed_at: "x" is not a valid choice.');
   });
 
+  it('replaces an HTML error page with the HTTP status', async () => {
+    server.use(
+      http.patch(
+        PROJECT_URL,
+        () =>
+          new HttpResponse('<html><body><h1>502 Bad Gateway</h1></body></html>', {
+            status: 502,
+            statusText: 'Bad Gateway',
+            headers: {'Content-Type': 'text/html'},
+          }),
+      ),
+    );
+
+    try {
+      await setStorefrontManageAccess({projectSlug: 'sf', uiManagedAt: 'b2c'}, new MockAuthStrategy());
+      expect.fail('should have thrown');
+    } catch (error) {
+      expect(error).to.be.instanceOf(MrtManageAccessError);
+      expect((error as MrtManageAccessError).status).to.equal(502);
+      expect((error as MrtManageAccessError).reason).to.equal('HTTP 502 Bad Gateway');
+    }
+  });
+
   it('falls back to the JSON body when no message can be extracted', async () => {
     const error = await rejection({code: 42}, 500);
 
