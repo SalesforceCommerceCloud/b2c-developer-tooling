@@ -65,6 +65,11 @@
       "types": "./dist/esm/security/index.d.ts",
       "default": "./dist/esm/security/index.js"
     },
+    "./security/eslint-plugin": {
+      "development": "./src/security/eslint-plugin.ts",
+      "types": "./dist/esm/security/eslint-plugin.d.ts",
+      "default": "./dist/esm/security/eslint-plugin.js"
+    },
     "./operations/code": {
       "development": "./src/operations/code/index.ts",
       "types": "./dist/esm/operations/code/index.d.ts",
