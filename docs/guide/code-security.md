@@ -111,7 +111,7 @@ res.redirect(target); // b2c-dx-disable-line open-redirect
 ```
 
 - Name several rules separated by commas or spaces: `// b2c-dx-disable-next-line open-redirect, dynamic-code`.
-- The reason after `--` is optional. When present, it appears in JSON output (`suppression.reason`) and in SARIF as the suppression's justification, so reviewers and GitHub code scanning can see why.
+- The reason after `--` is optional. When present, it appears in JSON output (`suppression.reason`), so reviewers can see why.
 
 In XML site data (`services.xml`, `preferences.xml`, and so on), use an XML comment. XML comments can't contain `--`, so separate the reason with a single hyphen:
 
@@ -120,7 +120,7 @@ In XML site data (`services.xml`, `preferences.xml`, and so on), use an XML comm
 <url>http://erp-mock.internal.example.com/orders</url>
 ```
 
-Suppressed findings are still recorded: `b2c security scan --show-suppressed` lists them, and they appear in JSON and SARIF marked as suppressed. For findings in [SFRA or SiteGenesis base cartridges](#sfra-and-sitegenesis-base-cartridges), which you don't edit, use the baseline or fix them from your own cartridge rather than adding comments to the base code.
+Suppressed findings are still recorded: `b2c security scan --show-suppressed` lists them, and they appear in JSON marked as suppressed. SARIF leaves them out by default, so they don't open GitHub code scanning alerts; with `--show-suppressed` they are included with the suppression and its reason. For findings in [SFRA or SiteGenesis base cartridges](#sfra-and-sitegenesis-base-cartridges), which you don't edit, use the baseline or fix them from your own cartridge rather than adding comments to the base code.
 
 ## Run it in CI
 
@@ -141,7 +141,7 @@ steps:
       sarif_file: security.sarif
 ```
 
-`--fail-on` sets the severity that fails the command (default `low`; `none` never fails). The scan needs no instance configuration or credentials. See [CI/CD with GitHub Actions](./ci-cd.md) for the setup action.
+`--fail-on` sets the severity that fails the command (default `low`; `none` never fails). Findings in the baseline or suppressed inline are left out of the SARIF report, so code scanning shows only open findings. The scan needs no instance configuration or credentials. See [CI/CD with GitHub Actions](./ci-cd.md) for the setup action.
 
 ## Use it with your AI assistant
 

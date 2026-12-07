@@ -102,7 +102,7 @@ export default class SecurityScan extends BaseCommand<typeof SecurityScan> {
       default: false,
     }),
     'show-suppressed': Flags.boolean({
-      description: 'Also list findings that are suppressed inline or in the baseline',
+      description: 'Also list findings that are suppressed inline or in the baseline (table and SARIF)',
       default: false,
     }),
   };
@@ -163,7 +163,16 @@ export default class SecurityScan extends BaseCommand<typeof SecurityScan> {
     if (this.jsonEnabled() || flags.format !== 'table') {
       const report =
         flags.format === 'sarif' && !this.jsonEnabled()
-          ? JSON.stringify(toSarif(result.findings, result.rules, {toolVersion: this.config.version}), null, 2)
+          ? JSON.stringify(
+              // GitHub code scanning ignores SARIF suppressions and opens every result as an alert, so
+              // accepted findings stay out unless asked for, as in the table.
+              toSarif(result.findings, result.rules, {
+                toolVersion: this.config.version,
+                includeSuppressed: flags['show-suppressed'] ?? false,
+              }),
+              null,
+              2,
+            )
           : JSON.stringify(response, null, 2);
       if (flags.output) {
         fs.writeFileSync(flags.output, report + '\n');

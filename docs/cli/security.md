@@ -40,7 +40,7 @@ b2c security scan [paths...]
 | `--baseline`                     | Baseline file of accepted findings (see [`b2c security baseline`](#b2c-security-baseline))                           | `.b2c-security-baseline.json` when it exists |
 | `--all-cartridges`               | Combine routes across every cartridge in the project, not only those on the cartridge path (see [Cartridge path](#cartridge-path)) | `false` |
 | `--exclude-reference-cartridges` | Leave out findings in SFRA and SiteGenesis reference cartridges (see [Reference cartridges](#reference-cartridges))  | `false`                                      |
-| `--show-suppressed`              | Also list findings that are suppressed inline or in the baseline                                                     | `false`                                      |
+| `--show-suppressed`              | Also list findings that are suppressed inline or in the baseline (table and SARIF)                                   | `false`                                      |
 
 ### Examples
 
@@ -80,7 +80,7 @@ cartridges/app_custom/cartridge/scripts/helpers/subscription.js
 
 A finding is **open** unless an inline comment suppresses it or it matches the baseline. The command exits with status 1 when open findings at or above `--fail-on` remain.
 
-With `--json` (or `--format json`), the result has `findings` (each with `ruleId`, `severity`, `confidence`, `category`, `cwe`, `message`, `location`, `snippet`, `remediation`, `docsUrl`, `fingerprint`, and `suppression`, `baselined`, or `referenceCartridge` when they apply), `errors` for files that could not be parsed, `rules`, `filesScanned`, `indexedEndpoints`, `hiddenReferenceFindings`, and a `summary` with counts. With `--format sarif`, the report is SARIF 2.1.0, including `security-severity` scores that GitHub code scanning uses to rank alerts.
+With `--json` (or `--format json`), the result has `findings` (each with `ruleId`, `severity`, `confidence`, `category`, `cwe`, `message`, `location`, `snippet`, `remediation`, `docsUrl`, `fingerprint`, and `suppression`, `baselined`, or `referenceCartridge` when they apply), `errors` for files that could not be parsed, `rules`, `filesScanned`, `indexedEndpoints`, `hiddenReferenceFindings`, and a `summary` with counts. With `--format sarif`, the report is SARIF 2.1.0, including `security-severity` scores that GitHub code scanning uses to rank alerts. SARIF leaves out findings that are suppressed inline or in the baseline, because GitHub code scanning opens every result as an alert; add `--show-suppressed` to include them, marked as suppressed.
 
 ### Reference cartridges
 
@@ -94,7 +94,7 @@ Files in cartridges that aren't on the path are still scanned, but their finding
 
 ### Suppressing a finding
 
-To accept a finding in code, add a comment that names the rule on the line before it, or at the end of the line. A reason after `--` is optional and appears in JSON and SARIF output.
+To accept a finding in code, add a comment that names the rule on the line before it, or at the end of the line. A reason after `--` is optional and appears in JSON output, and in SARIF with `--show-suppressed`.
 
 ```js
 // b2c-dx-disable-next-line open-redirect -- target checked by isAllowedRedirect()
