@@ -477,7 +477,7 @@ Provide the values in exactly one way: the individual flags (at least one of `--
 }
 ```
 
-Without `--yes`, the command asks for confirmation. When it cannot prompt (no interactive terminal on stdin or stdout, such as when output is piped, or when run by an AI agent), it prints the plan and then fails with an error asking you to re-run with `--yes`, instead of waiting for input.
+Without `--yes`, the command asks for confirmation. When it cannot prompt (no interactive terminal on stdin or stdout, such as when output is piped, or when run by an AI agent), it prints the plan and then fails with an error asking you to re-run with `--yes`, instead of waiting for input. Nothing is changed by that run, so scripts and agents can use it to show the plan for review and re-run with `--yes` only after it is approved. Preview without `--json`, which omits the plan.
 
 With `--json`, the plan, warnings, and next steps are not printed. The output is a single JSON object: `project`, `applied` (whether a change was sent), the resulting `ui`, `scapi`, and `legacy-mrt-api` values, `changes` (each key with `from`, `to`, and `changed`), `environments`, and `instances`.
 
