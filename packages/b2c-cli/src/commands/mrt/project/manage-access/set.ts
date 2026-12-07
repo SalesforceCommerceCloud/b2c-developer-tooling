@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {Flags, ux} from '@oclif/core';
 import {MrtCommand} from '@salesforce/b2c-tooling-sdk/cli';
 import {
@@ -53,6 +55,7 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
     '<%= config.bin %> <%= command.id %> -p my-storefront --ui b2c --scapi true --legacy-mrt-api false',
     '<%= config.bin %> <%= command.id %> -p my-storefront --legacy-mrt-api true --yes',
     `<%= config.bin %> <%= command.id %> -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}'`,
+    '<%= config.bin %> <%= command.id %> -p my-storefront --file manage-access.json',
     '<%= config.bin %> <%= command.id %> -p my-storefront --scapi true --yes --json',
   ];
 
@@ -74,6 +77,11 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       description:
         'JSON object with the values to set, instead of --ui/--scapi/--legacy-mrt-api (e.g. \'{"ui":"b2c","scapi":true,"legacy-mrt-api":false}\')',
     }),
+    file: Flags.string({
+      char: 'f',
+      description:
+        'Path to a JSON file with the values to set, in the same format as --body, instead of --ui/--scapi/--legacy-mrt-api',
+    }),
     yes: Flags.boolean({
       char: 'y',
       description: t('commands.mrt.project.manage-access.set.yesFlag', 'Skip confirmation prompt'),
@@ -87,6 +95,7 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
     setStorefrontManageAccess,
     /** Whether a confirmation prompt can be answered: TTY on stdin and stdout, and not driven by an agent. */
     isInteractive: (): boolean => isInteractive() && Boolean(process.stdout.isTTY),
+    readFile: (path: string): string => readFileSync(path, 'utf8'),
   };
 
   async run(): Promise<ManageAccessSetResult> {
@@ -188,22 +197,48 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
   }
 
   /**
-   * Reads the requested values from either `--body` or the individual value flags.
+   * Reads the requested values from exactly one of `--body`, `--file`, or the individual value flags.
    */
   private resolveRequestedChanges(): ManageAccessChanges {
-    const {ui, scapi, 'legacy-mrt-api': legacyMrtApi, body} = this.flags;
+    const {ui, scapi, 'legacy-mrt-api': legacyMrtApi, body, file} = this.flags;
+    const hasValueFlags = ui !== undefined || scapi !== undefined || legacyMrtApi !== undefined;
+    const sources = [body !== undefined, file !== undefined, hasValueFlags].filter(Boolean).length;
+
+    if (sources > 1) {
+      this.error(
+        t(
+          'commands.mrt.project.manage-access.set.inputsExclusive',
+          'Use only one of --body, --file, or --ui/--scapi/--legacy-mrt-api.',
+        ),
+      );
+    }
 
     if (body !== undefined) {
-      if (ui !== undefined || scapi !== undefined || legacyMrtApi !== undefined) {
+      try {
+        return parseManageAccessBody(body);
+      } catch (error) {
+        this.error((error as Error).message);
+      }
+    }
+
+    if (file !== undefined) {
+      const path = resolve(file);
+      let raw: string;
+      try {
+        raw = this.operations.readFile(path);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          this.error(t('commands.mrt.project.manage-access.set.fileNotFound', 'File not found: {{path}}', {path}));
+        }
         this.error(
-          t(
-            'commands.mrt.project.manage-access.set.bodyExclusive',
-            '--body cannot be combined with --ui, --scapi, or --legacy-mrt-api.',
-          ),
+          t('commands.mrt.project.manage-access.set.fileReadFailed', 'Could not read {{path}}: {{message}}', {
+            path,
+            message: (error as Error).message,
+          }),
         );
       }
       try {
-        return parseManageAccessBody(body);
+        return parseManageAccessBody(raw, `--file ${file}`);
       } catch (error) {
         this.error((error as Error).message);
       }
@@ -218,7 +253,7 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       this.error(
         t(
           'commands.mrt.project.manage-access.set.noChanges',
-          'Nothing to change. Provide at least one of --ui, --scapi, or --legacy-mrt-api, or a --body JSON object.',
+          'Nothing to change. Provide at least one of --ui, --scapi, or --legacy-mrt-api, or a JSON object with --body or --file.',
         ),
       );
     }

@@ -47,7 +47,14 @@ describe('mrt project manage-access set', () => {
       access = ACCESS,
       interactive = true,
       json = false,
-    }: {confirmed?: boolean; access?: StorefrontManageAccess; interactive?: boolean; json?: boolean} = {},
+      files = {},
+    }: {
+      confirmed?: boolean;
+      access?: StorefrontManageAccess;
+      interactive?: boolean;
+      json?: boolean;
+      files?: Record<string, string>;
+    } = {},
   ) {
     const command: any = new MrtProjectManageAccessSet([], config);
     stubParse(command, {yes: false, ...flags}, {});
@@ -66,8 +73,13 @@ describe('mrt project manage-access set', () => {
       getStorefrontManageAccess: get,
       setStorefrontManageAccess: set,
       isInteractive: () => interactive,
+      readFile: sinon.spy((path: string): string => {
+        const name = path.split('/').pop()!;
+        if (name in files) return files[name];
+        throw Object.assign(new Error(`ENOENT: no such file or directory, open '${path}'`), {code: 'ENOENT'});
+      }),
     };
-    return {command, log, stderr, confirm, get, set};
+    return {command, log, stderr, confirm, get, set, readFile: command.operations.readFile as sinon.SinonSpy};
   }
 
   async function expectError(command: any, message: string): Promise<void> {
@@ -290,10 +302,85 @@ describe('mrt project manage-access set', () => {
     it('cannot be combined with value flags', async () => {
       const {command, get} = await createCommand({body: '{"scapi":true}', ui: 'b2c'});
 
-      await expectError(command, '--body cannot be combined');
+      await expectError(command, 'Use only one of --body, --file, or --ui/--scapi/--legacy-mrt-api.');
 
       expect(get.called).to.equal(false);
     });
+  });
+
+  describe('--file', () => {
+    const BODY = '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}';
+
+    it('behaves the same as the equivalent --body', async () => {
+      const viaBody = await createCommand({body: BODY});
+      await viaBody.command.run();
+      const bodyOutput = viaBody.log.getCalls().map((c) => c.args[0]);
+      const bodyWrite = viaBody.set.firstCall.args;
+      sinon.restore();
+
+      const viaFile = await createCommand({file: 'access.json'}, {files: {'access.json': BODY}});
+      await viaFile.command.run();
+
+      expect(viaFile.readFile.firstCall.args[0]).to.match(/\/access\.json$/);
+      expect(viaFile.set.firstCall.args).to.deep.equal(bodyWrite);
+      expect(viaFile.log.getCalls().map((c) => c.args[0])).to.deep.equal(bodyOutput);
+    });
+
+    it('accepts a subset of keys', async () => {
+      const {command, set} = await createCommand(
+        {file: 'access.json', yes: true},
+        {files: {'access.json': '{"legacy-mrt-api":false}'}},
+      );
+
+      await command.run();
+
+      expect(set.firstCall.args[0]).to.include({
+        uiManagedAt: undefined,
+        scapiEnabled: undefined,
+        mrtApiEnabled: false,
+      });
+    });
+
+    it('names the file in validation errors', async () => {
+      const {command, get} = await createCommand({file: 'access.json'}, {files: {'access.json': '{}'}});
+
+      await expectError(command, 'Invalid --file access.json: provide at least one of ui, scapi, legacy-mrt-api');
+
+      expect(get.called).to.equal(false);
+    });
+
+    it('rejects a file that is not valid JSON', async () => {
+      const {command, get} = await createCommand({file: 'access.json'}, {files: {'access.json': 'ui=b2c'}});
+
+      await expectError(command, 'Invalid --file access.json: not valid JSON');
+
+      expect(get.called).to.equal(false);
+    });
+
+    it('reports a missing file', async () => {
+      const {command, get} = await createCommand({file: 'missing.json'});
+
+      await expectError(command, 'File not found:');
+
+      expect(get.called).to.equal(false);
+    });
+
+    for (const [label, flags] of [
+      ['--body', {body: BODY}],
+      ['value flags', {scapi: 'true'}],
+    ] as const) {
+      it(`cannot be combined with ${label}`, async () => {
+        const {command, get, readFile} = await createCommand(
+          {file: 'access.json', ...flags},
+          {files: {'access.json': BODY}},
+        );
+
+        await expectError(command, 'Use only one of --body, --file, or --ui/--scapi/--legacy-mrt-api.');
+
+        expect(readFile.called).to.equal(false);
+        expect(get.called).to.equal(false);
+      });
+    }
   });
 
   it('propagates API errors without reporting success', async () => {

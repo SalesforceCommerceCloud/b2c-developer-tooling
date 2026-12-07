@@ -453,6 +453,7 @@ b2c mrt project manage-access set -p my-storefront --ui b2c
 b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
 b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true --yes
 b2c mrt project manage-access set -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}'
+b2c mrt project manage-access set -p my-storefront --file manage-access.json
 b2c mrt project manage-access set -p my-storefront --scapi true --yes --json
 ```
 
@@ -462,10 +463,19 @@ b2c mrt project manage-access set -p my-storefront --scapi true --yes --json
 | `--scapi`          | `true`, `false` | Enable or disable the SCAPI MRT Admin API                                       |
 | `--legacy-mrt-api` | `true`, `false` | Allow or block direct MRT API reads/writes                                      |
 | `--body`           | JSON object     | The values to set as JSON, instead of `--ui`, `--scapi`, and `--legacy-mrt-api` |
+| `--file`, `-f`     | File path       | A JSON file with the values to set, in the same format as `--body`              |
 | `--yes`, `-y`      |                 | Skip the confirmation prompt. The plan and warnings are still printed.          |
 | `--json`           |                 | Print the result as JSON. Requires `--yes` when something would change.         |
 
-At least one of `--ui`, `--scapi`, or `--legacy-mrt-api` is required, or a `--body` object with at least one of the `ui`, `scapi`, or `legacy-mrt-api` keys. In `--body`, `ui` is `"mrt"` or `"b2c"`, and `scapi` and `legacy-mrt-api` are JSON booleans (`true`/`false`). `--body` cannot be combined with the individual flags; otherwise it behaves the same as the equivalent flags.
+Provide the values in exactly one way: the individual flags (at least one of `--ui`, `--scapi`, or `--legacy-mrt-api`), `--body`, or `--file`. They cannot be combined. The `--body` value and the `--file` contents are a JSON object with at least one of the `ui`, `scapi`, or `legacy-mrt-api` keys, where `ui` is `"mrt"` or `"b2c"`, and `scapi` and `legacy-mrt-api` are JSON booleans (`true`/`false`). Otherwise they behave the same as the equivalent flags. For example, `manage-access.json`:
+
+```json
+{
+  "ui": "b2c",
+  "scapi": true,
+  "legacy-mrt-api": false
+}
+```
 
 Without `--yes`, the command asks for confirmation. When it cannot prompt (no interactive terminal on stdin or stdout, such as when output is piped, or when run by an AI agent), it prints the plan and then fails with an error asking you to re-run with `--yes`, instead of waiting for input.
 

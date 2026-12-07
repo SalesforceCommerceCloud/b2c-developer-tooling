@@ -164,40 +164,41 @@ export function planManageAccessChanges(
 const UI_VALUES: ReadonlySet<unknown> = new Set<UiManagedAt>(['b2c', 'mrt']);
 
 /**
- * Parses the `--body` JSON payload of `manage-access set`, for example
+ * Parses the `--body` / `--file` JSON payload of `manage-access set`, for example
  * `{"ui":"b2c","scapi":true,"legacy-mrt-api":false}`.
  *
  * Every key is optional, but at least one is required. `ui` must be `"mrt"` or
  * `"b2c"`; `scapi` and `legacy-mrt-api` must be JSON booleans.
  *
- * @param raw - JSON string from `--body`
+ * @param raw - JSON string from `--body` or the `--file` contents
+ * @param source - Name of the input, used in error messages (for example `--file ./access.json`)
  * @returns The requested changes
  * @throws Error with a user-facing message when the payload is invalid
  */
-export function parseManageAccessBody(raw: string): ManageAccessChanges {
+export function parseManageAccessBody(raw: string, source = '--body'): ManageAccessChanges {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    throw new Error(`Invalid --body: not valid JSON (${(error as Error).message}).`);
+    throw new Error(`Invalid ${source}: not valid JSON (${(error as Error).message}).`);
   }
 
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Invalid --body: expected a JSON object, for example {"ui":"b2c","scapi":true}.');
+    throw new Error(`Invalid ${source}: expected a JSON object, for example {"ui":"b2c","scapi":true}.`);
   }
 
   const body = parsed as Record<string, unknown>;
   const unknownKeys = Object.keys(body).filter((key) => !(PLAN_KEYS as string[]).includes(key));
   if (unknownKeys.length > 0) {
     throw new Error(
-      `Invalid --body: unknown key(s) ${unknownKeys.map((k) => `"${k}"`).join(', ')}. Allowed keys: ${PLAN_KEYS.join(', ')}.`,
+      `Invalid ${source}: unknown key(s) ${unknownKeys.map((k) => `"${k}"`).join(', ')}. Allowed keys: ${PLAN_KEYS.join(', ')}.`,
     );
   }
 
   const changes: ManageAccessChanges = {};
   if (body.ui !== undefined) {
     if (!UI_VALUES.has(body.ui)) {
-      throw new Error(`Invalid --body: "ui" must be "mrt" or "b2c" (got ${JSON.stringify(body.ui)}).`);
+      throw new Error(`Invalid ${source}: "ui" must be "mrt" or "b2c" (got ${JSON.stringify(body.ui)}).`);
     }
     changes.ui = body.ui as UiManagedAt;
   }
@@ -205,13 +206,13 @@ export function parseManageAccessBody(raw: string): ManageAccessChanges {
     const value = body[key];
     if (value === undefined) continue;
     if (typeof value !== 'boolean') {
-      throw new TypeError(`Invalid --body: "${key}" must be true or false (got ${JSON.stringify(value)}).`);
+      throw new TypeError(`Invalid ${source}: "${key}" must be true or false (got ${JSON.stringify(value)}).`);
     }
     changes[key] = value;
   }
 
   if (Object.keys(changes).length === 0) {
-    throw new Error(`Invalid --body: provide at least one of ${PLAN_KEYS.join(', ')}.`);
+    throw new Error(`Invalid ${source}: provide at least one of ${PLAN_KEYS.join(', ')}.`);
   }
 
   return changes;
