@@ -288,7 +288,7 @@ const searchTable = (ch) =>
   ch.rows
     .map(
       (row) =>
-        `<tr><th scope="row" class="query">${esc(row.query)}</th>${COLS.map((c) => `<td class="src">${cell(ch, row, c.key)}</td>`).join('')}<td class="cmp">${compareRow(ch, row)}</td></tr>`,
+        `<tr${/class="warn"/.test(compareRow(ch, row)) ? ' class="attn"' : ''}><th scope="row" class="query">${esc(row.query)}</th>${COLS.map((c) => `<td class="src">${cell(ch, row, c.key)}</td>`).join('')}<td class="cmp">${compareRow(ch, row)}</td></tr>`,
     )
     .join('');
 
@@ -403,7 +403,10 @@ function unavailable(ch, row, key) {
 // --- Table 3: filters (facets) --------------------------------------------------------
 
 // undefined: the capture has no filter data (an older storefront capture); [] : none shown.
-const facetsOf = (r) => (ok(r) ? r.refinements : undefined);
+// Filters the site hides from shoppers (in the page's filter markup but not displayed) are left
+// out of the comparison and listed under the cell.
+const facetsOf = (r) => (ok(r) ? r.refinements?.filter((f) => !f.hidden) : undefined);
+const hiddenFacetsOf = (r) => (ok(r) ? (r.refinements ?? []).filter((f) => f.hidden) : []);
 const facetName = (f) => f.label ?? f.attributeId;
 const facetKey = (f) => (f.attributeId === 'cgid' ? 'cgid' : norm(f.attributeId));
 function sameFacet(f, list) {
@@ -416,10 +419,16 @@ function facetCell(row, key) {
   if (not) return not;
   const fs = facetsOf(row.res[key]);
   if (fs === undefined) return key === 'on' || key === 'off' ? OLD_SF : '<span class="muted">No filter data</span>';
+  const hid = hiddenFacetsOf(row.res[key]);
+  const hidNote = hid.length
+    ? `<div class="small muted">Hidden by the site: ${hid.map((f) => `${esc(facetName(f))} (${plural(f.values?.length ?? 0, 'value')})`).join(', ')}</div>`
+    : '';
   if (!fs.length)
-    return row.res[key].filtersFound === false
-      ? '<span class="muted">No filter panel found on the page</span>'
-      : '<span class="muted">No filters</span>';
+    return (
+      (row.res[key].filtersFound === false
+        ? '<span class="muted">No filter panel found on the page</span>'
+        : '<span class="muted">No filters</span>') + hidNote
+    );
   return `<ul class="plain">${fs
     .map((f) => {
       const vals = f.values ?? [];
@@ -432,7 +441,7 @@ function facetCell(row, key) {
         .join(', ');
       return `<li><b>${esc(facetName(f))}</b> <span class="muted">${plural(vals.length, 'value')}</span>${top ? `<div class="small">${top}${vals.length > 3 ? ', …' : ''}</div>` : ''}</li>`;
     })
-    .join('')}</ul>`;
+    .join('')}</ul>${hidNote}`;
 }
 
 function facetDiff(fa, fb, p) {
@@ -764,10 +773,224 @@ const rowsOf = (cellFn, cmpFn) =>
   sampleRows
     .map(
       (row) =>
-        `<tr><th scope="row" class="query">${esc(row.query)}</th>${COLS.map((c) => `<td class="src">${cellFn(row, c.key)}</td>`).join('')}<td class="cmp">${cmpFn(row)}</td></tr>`,
+        `<tr${/class="(warn|info)"/.test(cmpFn(row)) ? ' class="attn"' : ''}><th scope="row" class="query">${esc(row.query)}</th>${COLS.map((c) => `<td class="src">${cellFn(row, c.key)}</td>`).join('')}<td class="cmp">${cmpFn(row)}</td></tr>`,
     )
     .join('');
 const sfFilters = ['on', 'off'].some((k) => base.caps[k]?.results.some((r) => r.refinements !== undefined));
+
+// --- Problems identified ------------------------------------------------------
+// Plain-language findings for the merchant, built from the same comparisons as the tables: what
+// shoppers would notice, how many searches it affects, and what to check. Each links to its table.
+// `level`: high (shoppers get no or wrong results), medium (shoppers see a difference), info.
+const isZero = (r, key) => ok(r.res[key]) && r.hits[key]?.length === 0 && !r.res[key].redirected;
+const hasHits = (r, key) => (r.hits[key]?.length ?? 0) > 0;
+function actionItems() {
+  const items = [];
+  const add = (level, title, detail, next, link) => items.push({level, title, detail, next, link});
+  const rows = base.rows;
+  const have = (k) => !pending(base, k);
+
+  if (have('on') && have('off')) {
+    const lostOff = rows.filter((r) => hasHits(r, 'on') && isZero(r, 'off'));
+    if (lostOff.length)
+      add(
+        'high',
+        `${plural(lostOff.length, 'search')} ${lostOff.length === 1 ? 'finds' : 'find'} nothing on the storefront without ACS`,
+        `With ACS on these return products; with ACS off the page says no results: ${quoteList(lostOff.map((r) => r.query))}.`,
+        'Keep ACS on for these searches, or add synonyms or search redirects for them before switching ACS off.',
+        'results',
+      );
+    const lostOn = rows.filter((r) => hasHits(r, 'off') && isZero(r, 'on'));
+    if (lostOn.length)
+      add(
+        'high',
+        `${plural(lostOn.length, 'search')} ${lostOn.length === 1 ? 'finds' : 'find'} nothing on the storefront with ACS`,
+        `With ACS off these return products; with ACS on the page says no results: ${quoteList(lostOn.map((r) => r.query))}.`,
+        'Review these searches in the ACS search dashboard; they may need synonyms or product data that ACS reads.',
+        'results',
+      );
+    const fewer = rows.filter((r) => {
+      const a = r.res.on?.total;
+      const b = r.res.off?.total;
+      return ok(r.res.on) && ok(r.res.off) && a && b && b >= 20 && b >= 3 * a;
+    });
+    if (fewer.length)
+      add(
+        'medium',
+        `${plural(fewer.length, 'search')} ${fewer.length === 1 ? 'shows' : 'show'} far fewer products with ACS`,
+        `For example ${quoteList(
+          fewer.map((r) => `${r.query} (${fmt(r.res.on.total)} vs ${fmt(r.res.off.total)})`),
+          4,
+        )}.`,
+        'Check that the products shoppers expect for these searches are still found with ACS on.',
+        'results',
+      );
+  }
+  const zeroSf = rows.filter(
+    (r) => ['on', 'off'].filter(have).every((k) => isZero(r, k)) && ['sem', 'lex'].some((k) => hasHits(r, k)),
+  );
+  if (zeroSf.length)
+    add(
+      'medium',
+      `${plural(zeroSf.length, 'search')} ${zeroSf.length === 1 ? 'finds' : 'find'} nothing on the storefront but products in the API`,
+      `${quoteList(zeroSf.map((r) => r.query))}. The storefront may filter or redirect these searches.`,
+      'Check the storefront search settings for these searches (search redirects, default filters).',
+      'results',
+    );
+  const redirected = rows.filter((r) => ['on', 'off'].some((k) => r.res[k]?.redirected));
+  if (redirected.length)
+    add(
+      'info',
+      redirected.length === 1
+        ? 'A search goes to another page instead of search results'
+        : `${redirected.length} searches go to another page instead of search results`,
+      redirected
+        .map((r) => `“${esc(r.query)}” goes to <code>${esc(pathOf((r.res.on ?? r.res.off).finalUrl))}</code>`)
+        .join('; ') + '.',
+      'Confirm each redirect is intended; shoppers who type this see no product list.',
+      'results',
+    );
+
+  // Price sorts: one item per source, listing every price sort that was out of order.
+  for (const c of COLS) {
+    const bad = checks
+      .filter((ch) => ch.dir && !pending(ch, c.key))
+      .map((ch) => ({
+        ch,
+        qs: ch.rows.filter((r) => r.order[c.key] && r.order[c.key] !== ch.dir && r.order[c.key] !== 'flat'),
+      }))
+      .filter((x) => x.qs.length);
+    if (!bad.length) continue;
+    const qs = [...new Set(bad.flatMap((x) => x.qs.map((r) => r.query)))];
+    const sf = c.key === 'on' || c.key === 'off';
+    add(
+      sf ? 'high' : 'medium',
+      `Sorting by price does not put products in price order (${esc(c.short)})`,
+      `${bad.map((x) => esc(x.ch.name)).join(' and ')}: out of order on ${plural(qs.length, 'search')}, ${quoteList(qs, 4)}.`,
+      sf
+        ? 'Shoppers who sort by price see products out of order. Check that every product has a price in the active price book and that the price sort is set up for this search engine.'
+        : 'Check that every product has a price in the active price book; products without one do not sort by price.',
+      'sorting',
+    );
+  }
+  const opts = (k) => (base.caps[k] ? optionsOf(base.caps[k]) : undefined);
+  if (opts('on') && opts('off')) {
+    const changed = [...opts('off').keys()].some((id) => !opts('on').has(id)) || opts('off').size !== opts('on').size;
+    if (!changed)
+      add(
+        'medium',
+        'With ACS off the storefront still offers the ACS sort options',
+        'The sort menu did not change after ACS was switched off.',
+        'Clear the site page cache after switching ACS, then check the sort menu again.',
+        'sorting',
+      );
+  }
+
+  // Filters: default filters, filters only one phase offers, filters the site hides.
+  for (const key of ['on', 'off'].filter(have)) {
+    const rs = base.caps[key].results.filter((r) => r.searchParams);
+    const n = new Map();
+    for (const r of rs) for (const f of r.searchParams.addedRefinements ?? []) n.set(f, (n.get(f) ?? 0) + 1);
+    if (key === 'off' && have('on')) continue; // reported once, from the ACS on phase, unless only off exists
+    if (n.size)
+      add(
+        'info',
+        'The storefront applies a filter to every search by default',
+        `${[...n].map(([f, k]) => `<code>${esc(f)}</code> on ${k} of ${plural(rs.length, 'search')}`).join(', ')}. Products it excludes never show in search results, with ACS on or off.`,
+        'Confirm this default is intended. Comparisons with the Shopper Search API should use the same filter.',
+        'facets',
+      );
+  }
+  if (have('on') && have('off')) {
+    const only = (a, b) => {
+      const m = new Map();
+      for (const r of rows) {
+        const fa = facetsOf(r.res[a]);
+        const fb = facetsOf(r.res[b]);
+        if (!fa || !fb || !hasHits(r, a) || !hasHits(r, b)) continue;
+        for (const f of fa.filter((x) => !fb.some((y) => facetKey(y) === facetKey(x)))) {
+          const vals = [
+            ...new Set(
+              (f.values ?? [])
+                .map((v) => String(v.label ?? v.value ?? '').replace(/\s*\(?\d+\)?$/, ''))
+                .filter(Boolean),
+            ),
+          ].slice(0, 3);
+          const name = vals.length ? `${facetName(f)}: ${vals.join(', ')}` : facetName(f);
+          m.set(name, [...(m.get(name) ?? []), r.query]);
+        }
+      }
+      return m;
+    };
+    for (const [name, qs] of only('off', 'on'))
+      add(
+        'medium',
+        `The “${esc(name)}” filter is missing with ACS on`,
+        `Shoppers see it with ACS off but not with ACS on, on ${plural(qs.length, 'search')}: ${quoteList(qs, 4)}.`,
+        'Check that this filter is set up as a search refinement ACS returns, and that its values have products.',
+        'facets',
+      );
+    for (const [name, qs] of only('on', 'off'))
+      add(
+        'info',
+        `The “${esc(name)}” filter shows only with ACS on`,
+        `On ${plural(qs.length, 'search')}: ${quoteList(qs, 4)}.`,
+        'Nothing to fix if this is intended; shoppers lose this filter when ACS is off.',
+        'facets',
+      );
+  }
+  for (const key of ['on', 'off'].filter(have)) {
+    const m = new Map();
+    for (const r of rows)
+      for (const f of hiddenFacetsOf(r.res[key])) m.set(facetName(f), [...(m.get(facetName(f)) ?? []), r.query]);
+    for (const [name, qs] of m)
+      add(
+        'info',
+        `The page has a “${esc(name)}” filter it does not show (${esc(label[key])})`,
+        `It is in the page on ${plural(qs.length, 'search')} but hidden from shoppers, for example ${quoteList(qs, 3)}.`,
+        'Check whether the storefront template should show this filter.',
+        'facets',
+      );
+  }
+
+  // Prices: API price vs tile price.
+  for (const h of HYD) {
+    if (pending(base, h.sf) || pending(base, h.api)) continue;
+    const byRow = sampleRows.map((r) => ({query: r.query, m: pairOf(r, h) ?? []}));
+    const priced = byRow
+      .flatMap((x) => x.m)
+      .filter((x) => x.sf && typeof x.api.price === 'number' && typeof x.sf.price === 'number');
+    const diff = priced.filter((x) => Math.abs(x.api.price - x.sf.price) >= 0.005);
+    if (diff.length)
+      add(
+        'medium',
+        `${plural(diff.length, 'product')} show a different price on the page than search returns (${esc(h.sf === 'on' ? 'ACS on' : 'ACS off')})`,
+        `For example ${diff
+          .slice(0, 3)
+          .map(
+            (x) =>
+              `${esc(x.api.productName ?? x.api.productId)}: page ${money(x.sf.price)}, search ${money(x.api.price)}`,
+          )
+          .join('; ')}.`,
+        'Usually a case pack, a variant, or a promotion price on the tile; check the price books and the tile template.',
+        'prices',
+      );
+  }
+  const rank = {high: 0, medium: 1, info: 2};
+  return items.sort((a, b) => rank[a.level] - rank[b.level]);
+}
+const actions = actionItems();
+const LEVEL = {high: 'Fix first', medium: 'Look into', info: 'Good to know'};
+const actionHtml = actions.length
+  ? `<section class="actions" aria-labelledby="actions"><h2 id="actions">Problems identified</h2>
+<p class="hint">Found by comparing the searches below, most important first. Each problem says what shoppers would notice and what to check; the link opens the table with the details.</p>
+<ol class="act">${actions
+      .map(
+        (a) =>
+          `<li class="${a.level}"><span class="lvl">${LEVEL[a.level]}</span><div><b>${a.title}</b><div>${a.detail}</div><div class="next">Next step: ${esc(a.next)} <a href="#${a.link}">Details</a></div></div></li>`,
+      )
+      .join('')}</ol></section>`
+  : '<section class="actions"><h2 id="actions">Problems identified</h2><p class="hint">No problems were identified.</p></section>';
 
 // --- Page -----------------------------------------------------------------------
 
@@ -797,6 +1020,48 @@ const appliedNotes = ['on', 'off']
           .map(([f, k]) => `<code>${esc(f)}</code> (${k} of ${plural(rs.length, 'search')})`)
           .join(', ')}`
       : '';
+  })
+  .filter(Boolean);
+// Searches the storefront served as a category (a cgid the server added, a category breadcrumb or
+// banner) or redirected elsewhere, per storefront column.
+const categoryNotes = ['on', 'off']
+  .map((key) => {
+    const rs = (base.caps[key]?.results ?? []).filter((r) => r.categorySearch);
+    if (!rs.length) return '';
+    const what = (r) => {
+      const c = r.categorySearch;
+      if (c.cgid) return `category <code>${esc(c.cgid)}</code>`;
+      if (c.signs.includes('redirected')) {
+        try {
+          return `redirected to <code>${esc(new URL(r.finalUrl).pathname)}</code>`;
+        } catch {
+          return 'redirected';
+        }
+      }
+      return c.breadcrumb ? `category page (${esc(c.breadcrumb.join(' > '))})` : 'category page';
+    };
+    return `${dot(key)}<b>${esc(COLS.find((c) => c.key === key).label)}</b>: ${rs.map((r) => `<b>${esc(r.query)}</b> ${what(r)}`).join(', ')}`;
+  })
+  .filter(Boolean);
+// Filters or query changes the Shopper Search API reports it applied on its own: refinements in
+// selectedRefinements the capture did not send, and the query processors in processedQuery.
+const apiAppliedNotes = ['sem', 'lex']
+  .map((key) => {
+    const cap = base.caps[key];
+    if (!cap) return '';
+    const sent = new Set((cap.request?.refine ?? []).map((f) => String(f).split('=')[0]));
+    const items = (cap.results ?? [])
+      .map((r) => {
+        const own = Object.entries(r.selectedRefinements ?? {}).filter(([k]) => !sent.has(k));
+        const procs = r.processedQuery?.appliedProcessors ?? [];
+        const bits = [
+          ...own.map(([k, v]) => `<code>${esc(`${k}=${v}`)}</code>`),
+          ...procs.map((p) => esc(p.processorName ?? 'query processor') + (p.result ? ` → "${esc(p.result)}"` : '')),
+        ];
+        return bits.length ? `<b>${esc(r.query)}</b> ${bits.join(', ')}` : '';
+      })
+      .filter(Boolean);
+    return items.length ? `${dot(key)}<b>${esc(COLS.find((c) => c.key === key).label)}</b>: ${items.join('; ')}` : '';
   })
   .filter(Boolean);
 const head = (first) =>
@@ -845,15 +1110,27 @@ td>div{margin-bottom:3px}code{font-size:11.5px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted);margin:6px 0 10px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.tabs button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 12px;cursor:pointer}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
-tr.sum>*{background:var(--bg);border-top:2px solid var(--line)}s{color:var(--muted)}a{color:var(--info)}
+tr.sum>*{background:var(--bg);border-bottom:2px solid var(--line)}s{color:var(--muted)}a{color:var(--info)}
 footer{color:var(--muted);font-size:12px;margin-top:24px}
+.actions{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 18px 12px;margin:18px 0}
+ol.act{list-style:none;margin:0;padding:0}ol.act>li{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13.5px}
+ol.act>li:first-child{border-top:0}ol.act .next{color:var(--muted);margin-top:3px}
+.lvl{flex:0 0 96px;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;text-align:center;height:fit-content}
+li.high .lvl{background:var(--warn-bg);color:var(--bad)}li.medium .lvl{background:var(--warn-bg);color:var(--warn)}li.info .lvl{background:var(--info-bg);color:var(--info)}
+details.sec>summary{list-style:none;cursor:pointer}details.sec>summary h2{display:inline-block}details.sec>summary::before{content:"▸ ";color:var(--muted)}details.sec[open]>summary::before{content:"▾ "}
+body.attn-only tbody tr:not(.attn):not(.sum){display:none}.switch{cursor:pointer}
 </style></head><body><div class="wrap">
 <h1>${esc(title)}</h1>
 <p class="lead">The same searches on the storefront search page with Agentic Commerce Search (ACS) switched on and switched off, next to the Shopper Search API answering with ACS and with native search. This page shows how the results differ. It does not judge which is better.</p>
 <p class="meta">${sfCap?.request?.baseUrl ? `Storefront <b>${esc(sfCap.request.baseUrl)}</b> · ` : ''}${siteId ? `Site <b>${esc(siteId)}</b> · ` : ''}Captured <b>${esc(when)}</b> · ${plural(base.rows.length, 'search')} · up to ${esc(anyCap?.request?.limit ?? '')} products each</p>
+${actionHtml}
 ${appliedNotes.length ? `<p class="notice">Filters the storefront applies without a URL parameter, read from the page's own search links: ${appliedNotes.join('; ')}. The API columns are captured without them, so results and totals can differ for that reason alone.</p>` : ''}
+${categoryNotes.length ? `<p class="notice">Searches the storefront served as a category or redirected: ${categoryNotes.join('; ')}. The API columns search the phrase across the whole catalog, so these rows can differ for that reason alone.</p>` : ''}
+${apiAppliedNotes.length ? `<p class="notice">Filters or query changes the Shopper Search API reported applying on its own: ${apiAppliedNotes.join('; ')}.</p>` : ''}
 ${missing.length ? `<p class="notice">Not captured yet: ${missing.map((c) => `${dot(c.key)}<b>${esc(c.label)}</b>`).join(', ')}. Those cells are empty until the capture is added and the report is built again.</p>` : ''}
 
+
+<p class="meta"><label class="switch"><input type="checkbox" id="attn"> Show only searches with a difference to look at</label></p>
 <p class="meta">Tables: <a href="#results">1. Search results</a> · <a href="#sorting">2. Sorting</a> · <a href="#facets">3. Filters</a> · <a href="#variants">4. Products and variants</a> · <a href="#prices">5. Prices</a></p>
 
 <h2 id="results">1. Search results</h2>
@@ -871,27 +1148,28 @@ ${checks.map((ch, i) => `<table class="t1" data-t="${i}"${i ? ' hidden' : ''}>${
   )
   .join('')}${optionsRow()}</tbody></table>
 
-<h2 id="facets">3. Filters (facets)</h2>
+<details class="sec" id="facets" open><summary><h2>3. Filters (facets)</h2></summary>
 <p class="hint">The filters each source offers for the search, with the number of values and the first three (with the product count where the source shows one). Filters are matched by attribute ID, or by name.${sampleNote}${sfFilters ? '' : ' The storefront captures in this folder were taken before filters were read; capture them again to fill the storefront columns.'}</p>
-<table>${colgroup}${head('Search')}<tbody>${rowsOf(facetCell, facetCompare)}${facetSummary()}</tbody></table>
+<table>${colgroup}${head('Search')}<tbody>${facetSummary()}${rowsOf(facetCell, facetCompare)}</tbody></table></details>
 
-<h2 id="variants">4. Products and variants: API vs storefront</h2>
+<details class="sec" id="variants" open><summary><h2>4. Products and variants: API vs storefront</h2></summary>
 <p class="hint">Which product the API returns and which tile the page shows for it. Each storefront phase is compared with the API on the same engine: ACS on with API · ACS, ACS off with API · Native. API products are matched to tiles by ID, by ID without the variation group prefix, by the represented product, and last by name, across all products on the page.${sampleNote}</p>
-<table>${colgroup}${head('Search')}<tbody>${rowsOf(
+<table>${colgroup}${head('Search')}<tbody>${hydSummary('variant')}${rowsOf(
   (r, k) => detailCell(r, k, 'variant'),
   (r) => hydCompare(r, variantPoints),
-)}${hydSummary('variant')}</tbody></table>
+)}</tbody></table></details>
 
-<h2 id="prices">5. Prices: API vs storefront</h2>
+<details class="sec" id="prices" open><summary><h2>5. Prices: API vs storefront</h2></summary>
 <p class="hint">The price the API returns next to the price the tile shows for the same product, matched as in table 4. Storefront tiles can show a price range (lowest – highest variant) and a struck-through list price; the API returns one price.${sampleNote}</p>
-<table>${colgroup}${head('Search')}<tbody>${rowsOf(
+<table>${colgroup}${head('Search')}<tbody>${hydSummary('price')}${rowsOf(
   (r, k) => detailCell(r, k, 'price'),
   (r) => hydCompare(r, pricePoints),
-)}${hydSummary('price')}</tbody></table>
+)}</tbody></table></details>
 
 <footer>Generated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC from ${esc(files.join(', '))}. The capture files are only read, never changed.</footer>
 </div>
 <script>
+document.getElementById('attn').addEventListener('change',e=>document.body.classList.toggle('attn-only',e.target.checked));
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));
   document.querySelectorAll('table.t1').forEach(t=>t.hidden=t.dataset.t!==b.dataset.t);

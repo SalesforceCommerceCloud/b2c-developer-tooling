@@ -688,6 +688,8 @@ async function runPhase(phase) {
     );
   }
   appliedParams(phase);
+  categorySearches(phase);
+  if (withApi) apiApplied();
   return failures;
 }
 
@@ -706,7 +708,7 @@ function appliedParams(phase) {
   for (const r of read) {
     const {added, addedRefinements = []} = r.searchParams;
     const other = Object.entries(added)
-      .filter(([k]) => !/^pref[nv]\d+$|^pm(in|ax)$/.test(k))
+      .filter(([k]) => !/^pref[nv]\d+$|^pm(in|ax)$|^cgid$/.test(k))
       .map(([k, v]) => `${k}=${v}`);
     for (const x of [...addedRefinements.map((f) => `refine ${f}`), ...other.map((f) => `param ${f}`)])
       counts.set(x, (counts.get(x) ?? 0) + 1);
@@ -727,6 +729,77 @@ function appliedParams(phase) {
   if (net)
     console.log(
       `  Browser requests: ${net.requests}, storefront search calls ${net.searchCalls ?? 0}, Shopper API ${net.scapiRequests}, Cimulate ${net.cimulateRequests} (storefront-acs-${phase}-network.json).`,
+    );
+}
+
+// Searches the storefront served as a category or sent elsewhere: a category ID (cgid) the
+// server added, a category breadcrumb or banner, or a search redirect.
+function categorySearches(phase) {
+  step('7b', `[ACS ${phase}] Searches served as a category or redirected`);
+  const results = readJson(`storefront-acs-${phase}.json`)?.results ?? [];
+  const found = results.filter((r) => r.categorySearch);
+  if (!found.length) {
+    console.log(`  None of ${results.length} searches: each was served as a search for its phrase.`);
+    return;
+  }
+  for (const r of found) {
+    const c = r.categorySearch;
+    const what = c.cgid
+      ? `category ${c.cgid}`
+      : c.signs.includes('redirected')
+        ? `redirected to ${new URL(r.finalUrl).pathname}`
+        : 'category page';
+    console.log(
+      `  ${String(r.query).padEnd(32)} ${what}${c.breadcrumb ? ` (breadcrumb: ${c.breadcrumb.join(' > ')})` : ''} · signs: ${c.signs.join(', ')}`,
+    );
+  }
+  const cats = found.filter((r) => r.categorySearch.cgid);
+  if (cats.length)
+    console.log(
+      '  To search the API the same way, capture these with --refine cgid=<id> next to the phrase, or browse the\n' +
+        '  category with --categories-file.',
+    );
+}
+
+// Filters or query changes the Shopper Search API reports it applied on its own: refinements in
+// selectedRefinements that the capture did not send, and the query processors that ran.
+function apiApplied() {
+  step('7c', 'Filters and query changes the Shopper Search API applied on its own');
+  let any = false;
+  for (const mode of ['semantic', 'lexical']) {
+    const c = readJson(`scapi-${mode}-${limit}.json`);
+    if (!c) continue;
+    const sent = new Set((c.request?.refine ?? []).map((f) => f.split('=')[0]));
+    const lines = [];
+    for (const r of c.results ?? []) {
+      const own = Object.entries(r.selectedRefinements ?? {}).filter(([k]) => !sent.has(k));
+      const procs = r.processedQuery?.appliedProcessors ?? [];
+      if (!own.length && !procs.length) continue;
+      const bits = [
+        ...(own.length ? [`applied ${own.map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
+        ...procs.map(
+          (p) =>
+            `${p.processorName ?? 'processor'}${p.result ? ` -> "${p.result}"` : ''}${
+              p.refinements
+                ? ` (${Object.entries(p.refinements)
+                    .map(([k, v]) => `${k}=${v}`)
+                    .join(', ')})`
+                : ''
+            }`,
+        ),
+      ];
+      lines.push(`  ${String(r.query).padEnd(32)} ${bits.join('; ')}`);
+    }
+    any ||= lines.length > 0;
+    console.log(
+      `  ${mode === 'semantic' ? 'API with ACS' : 'API with native search'}:${lines.length ? '' : ' nothing reported'}`,
+    );
+    for (const l of lines) console.log(l);
+  }
+  if (!any)
+    console.log(
+      '  The API reported no filter or query change of its own (selectedRefinements and processedQuery). It may\n' +
+        '  still interpret a query inside the engine without reporting it.',
     );
 }
 

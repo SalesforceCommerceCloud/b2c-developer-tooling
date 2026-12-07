@@ -91,6 +91,10 @@ Optional:
   --timeout <ms>           Navigation timeout (default 45000)
   --headed                 Show the browser
 
+Each result records searchParams (what the server applied, read from the page's "more results"
+and sort links) and, when the search was served as a category or redirected, categorySearch
+(cgid, breadcrumb, and the signs found).
+
 Environment:
   SFCC_STOREFRONT_USER, SFCC_STOREFRONT_PASSWORD   Storefront Basic auth (optional)`;
 
@@ -248,9 +252,34 @@ function readResultsPage(sel) {
 
   // Filters: each value links to the same search with one more refinement. The attribute and
   // value are the prefnN/prefvN pair (or pmin/pmax, cgid) that the current URL does not have.
+  // The refinements already applied count as "here" too, including those the server adds without
+  // a URL parameter (such as a default isRecipe=false): SFRA repeats them in every filter link,
+  // where they would otherwise be read as the value of that link. They come from the page's
+  // search state and its "more results" or sort link, both built from the server's search model.
   const here = new URLSearchParams(location.search);
   const hereRefs = new Set();
-  for (const [k, v] of here) if (/^prefn\d+$/.test(k)) hereRefs.add(`${v}=${here.get(`prefv${k.slice(5)}`)}`);
+  const addRefs = (params) => {
+    for (const [k, v] of params)
+      if (/^prefn\d+$/.test(k))
+        for (const one of (params.get(`prefv${k.slice(5)}`) ?? '').split('|')) hereRefs.add(`${v}=${one}`);
+  };
+  addRefs(here);
+  const appliedUrl = document.querySelector('.page[data-querystring]')?.getAttribute('data-querystring') ?? undefined;
+  if (appliedUrl) addRefs(new URLSearchParams(appliedUrl));
+  const modelUrl =
+    document
+      .querySelector(
+        '.show-more [data-url], .grid-footer [data-url], [data-url*="Search-UpdateGrid"], [data-url*="Search-ShowAjax"]',
+      )
+      ?.getAttribute('data-url') ??
+    [...document.querySelectorAll(sel.sort)].map((o) => o.value || o.getAttribute('data-url')).find(Boolean);
+  if (modelUrl) {
+    try {
+      addRefs(new URL(modelUrl, location.href).searchParams);
+    } catch {
+      // not a URL; nothing to add
+    }
+  }
   const refineOf = (href) => {
     let url;
     try {
@@ -292,24 +321,48 @@ function readResultsPage(sel) {
     const head = group?.querySelector('.card-header h2, .card-header button, .card-header, h2, h3, legend, .title');
     return text(head).replace(/^(refine by|filter by)\s*/i, '') || undefined;
   };
+  // Whether the site hides a filter value from shoppers: an element between the value and the
+  // filter container that is not displayed (display none, hidden, visibility hidden). The container
+  // itself and what is above it are left out, since a closed filter drawer hides everything.
+  const hiddenBy = (el, box) => {
+    for (let node = el; node && node !== box; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (node.hidden || style.display === 'none' || style.visibility === 'hidden')
+        return (
+          node.tagName.toLowerCase() +
+          (node.id ? `#${node.id}` : '') +
+          [...node.classList].map((c) => `.${c}`).join('')
+        ).slice(0, 120);
+    }
+    return undefined;
+  };
   const groups = new Map();
   const containers = [...document.querySelectorAll(sel.refinements)];
   for (const box of containers.filter((el) => !containers.some((o) => o !== el && o.contains(el)))) {
     for (const el of box.querySelectorAll('[data-href], a[href]')) {
       const ref = refineOf(el.getAttribute('data-href') ?? el.getAttribute('href'));
       if (!ref) continue;
-      const group = groups.get(ref.attributeId) ?? {
+      // One group per filter card: a card can mix attributes (Product Type values on
+      // manufacturerSKU next to a Recipe value on isRecipe); those values keep their own attributeId.
+      const card = el.closest('.card.refinement, .refinement, [class*="refinement-"]');
+      const key = card && box.contains(card) && card !== box ? card : ref.attributeId;
+      const group = groups.get(key) ?? {
         attributeId: ref.attributeId,
         values: [],
       };
       group.label ??= groupLabelOf(el);
-      groups.set(ref.attributeId, group);
-      if (group.values.some((v) => v.value === ref.value)) continue;
+      groups.set(key, group);
+      if (group.values.some((v) => v.value === ref.value && (v.attributeId ?? group.attributeId) === ref.attributeId))
+        continue;
       const countText =
         text(el.querySelector('.count, .refinement-count')) || text(el).match(/\(\s*([\d,]+)\s*\)\s*$/)?.[1];
       const hitCount = toNumber(countText);
       const label = labelOf(el);
+      const hidden = hiddenBy(el, box);
+      if (hidden) group.hiddenBy ??= hidden;
+      else group.shown = true;
       group.values.push({
+        ...(ref.attributeId !== group.attributeId && {attributeId: ref.attributeId}),
         value: ref.value,
         ...(label && {label}),
         ...(hitCount !== undefined && {hitCount}),
@@ -353,14 +406,33 @@ function readResultsPage(sel) {
     .map((o) => o.value)
     .filter((v) => v && /[?&](q|cgid)=/.test(v));
 
+  // Signs of a category page: SFRA's page wrapper names the controller and the query string it
+  // was rendered for, and category pages (or searches the server scoped to a category) show a
+  // breadcrumb trail.
+  const pageEl = document.querySelector('.page[data-action], [data-action^="Search-"]');
+  const breadcrumb = [
+    ...document.querySelectorAll('.breadcrumb li, .breadcrumb .breadcrumb-item, nav[aria-label*="readcrumb" i] li'),
+  ]
+    .map((li) => text(li))
+    .filter(Boolean);
+  const category = {
+    action: pageEl?.getAttribute('data-action') ?? undefined,
+    querystring: pageEl?.getAttribute('data-querystring') ?? undefined,
+    breadcrumb: [...new Set(breadcrumb)],
+    banner: Boolean(document.querySelector('.category-banner, .category-tile-banner, .category-header')),
+  };
+
   return {
     hits,
     total,
+    category,
     moreUrl: moreUrl ?? undefined,
     sortUrls,
     refinements: [...groups.values()].map((g) => ({
       attributeId: g.attributeId,
       ...(g.label && {label: g.label}),
+      // Hidden from shoppers by the site: every value sits in an element that is not displayed.
+      ...(!g.shown && g.hiddenBy && {hidden: true, hiddenBy: g.hiddenBy}),
       values: g.values,
     })),
     filtersFound: containers.length > 0,
@@ -494,6 +566,43 @@ function searchParamsOf(read, requested) {
   };
 }
 
+// Whether the storefront served the search as a category: a category ID (cgid) in the final URL,
+// in the query string the page was rendered for, or in the links the server built from its
+// search model; a search redirect to another page; or a category breadcrumb or banner on the
+// page. Each sign is listed, so a reader can tell a redirect from a scoped search.
+function categoryOf(read, requested, finalUrl, searchParams) {
+  const signs = [];
+  let cgid;
+  const take = (id, sign) => {
+    if (!id) return;
+    cgid ??= id;
+    signs.push(sign);
+  };
+  const asked = new URL(requested);
+  const final = new URL(finalUrl);
+  if (!asked.searchParams.has('cgid')) {
+    take(final.searchParams.get('cgid'), 'final-url');
+    const qs = read.category?.querystring;
+    if (qs) take(new URLSearchParams(qs).get('cgid'), 'page-querystring');
+    take(searchParams?.added?.cgid, `${searchParams?.source}-url`);
+  }
+  if (final.pathname !== asked.pathname) signs.push('redirected');
+  if (final.searchParams.get(args['query-param']) === null && asked.searchParams.has(args['query-param']))
+    signs.push('query-dropped');
+  // The first breadcrumb item is usually Home, and some sites show a "Search results" item; any
+  // other trail on a search page means a category scope.
+  const trail = (read.category?.breadcrumb ?? []).filter((x) => !/^home$|search/i.test(x));
+  if (trail.length) signs.push('breadcrumb');
+  if (read.category?.banner) signs.push('category-banner');
+  if (!signs.length) return undefined;
+  return {
+    ...(cgid && {cgid}),
+    signs,
+    ...(trail.length && {breadcrumb: trail}),
+    ...(read.category?.action && {action: read.category.action}),
+  };
+}
+
 const selectors = {
   tile: args['tile-selector'],
   exclude: args['exclude-selector'],
@@ -585,6 +694,8 @@ async function capturePage(page, query, sort, {light, screenshot, network}) {
     if (read.selectedSortingOption) entry.selectedSortingOption = read.selectedSortingOption;
     const applied = searchParamsOf(read, url.href);
     if (applied) entry.searchParams = applied;
+    const category = categoryOf(read, url.href, entry.finalUrl, applied);
+    if (category) entry.categorySearch = category;
     if (entry.status === 401)
       entry.error = 'HTTP 401: storefront password missing or wrong (SFCC_STOREFRONT_USER / SFCC_STOREFRONT_PASSWORD)';
     else if (entry.status >= 400) entry.error = `HTTP ${entry.status}`;

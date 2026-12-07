@@ -115,7 +115,7 @@ When it finishes, check the "Failed searches per file" lists it printed, and hav
 
 ## Step 7: Hand back
 
-Open the report (`open storefront-acs-report.html`) and summarize it from the captures, reading it as `b2c-cli:b2c-storefront-search` "Reading the report" describes: the search parameters the storefront applied (step 7a of the output and the notice under the report heading; suggest the matching `--refine` for the API captures), the overlap numbers per pair and order, queries with zero results or redirects, price order problems, total count gaps, filters only one side offers, variant and price differences between the API and the tiles, and likely causes as things to check. Do not declare a pass or fail. List the files written, and say what is left, if anything.
+Open the report (`open storefront-acs-report.html`) and summarize it from the captures, reading it as `b2c-cli:b2c-storefront-search` "Reading the report" describes: the search parameters the storefront applied (step 7a of the output and the notice under the report heading; suggest the matching `--refine` for the API captures), the searches served as a category or redirected (step 7b), the filters or query changes the API reported applying on its own (step 7c), the overlap numbers per pair and order, queries with zero results or redirects, price order problems, total count gaps, filters only one side offers, variant and price differences between the API and the tiles, and likely causes as things to check. Do not declare a pass or fail. List the files written, and say what is left, if anything.
 
 To run again later, the same command reuses `storefront-test.json`; only the logins are asked for again. Add `--phase on` or `--phase off` to redo one phase.
 
