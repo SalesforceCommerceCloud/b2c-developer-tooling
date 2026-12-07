@@ -15,16 +15,21 @@ import {Histogram} from './Histogram.js';
 import {appendPage} from './pages.js';
 import {knownValues} from './lcql.js';
 import {LogList} from './LogList.js';
+import {applyQuery} from './saved-searches.js';
+import {SavedSearchMenu} from './SavedSearchMenu.js';
 import {SearchBox} from './SearchBox.js';
 import {formatLoadedEdge} from './time.js';
 import {TimeRangePicker, type TimeRange} from './TimeRangePicker.js';
 import type {
   ExplorerFilter,
   ExplorerFilterField,
+  ExplorerInstanceOption,
   ExplorerResults,
   ExplorerRow,
   ExplorerSearchForm,
   LcqlSuggestion,
+  LogSearchQuery,
+  SavedLogSearch,
 } from './protocol.js';
 
 const COUNTS = [100, 200, 500, 1000, 2000];
@@ -37,6 +42,10 @@ type MoreStatus = {kind: 'error'; message: string} | {kind: 'idle'} | {kind: 'lo
 export function LogsExplorer() {
   const [form, setForm] = useState<ExplorerSearchForm>(() => ({...DEFAULT_FORM, ...savedForm()}));
   const [instance, setInstance] = useState<string>();
+  const [instanceKey, setInstanceKey] = useState('');
+  const [instances, setInstances] = useState<ExplorerInstanceOption[]>([]);
+  const [saved, setSaved] = useState<SavedLogSearch[]>([]);
+  const [recent, setRecent] = useState<LogSearchQuery[]>([]);
   const [suggestions, setSuggestions] = useState<LcqlSuggestion[]>([]);
   const [results, setResults] = useState<ExplorerResults>();
   const [status, setStatus] = useState<Status>({kind: 'idle'});
@@ -47,6 +56,7 @@ export function LogsExplorer() {
   const [chart, setChart] = useState(true);
   const [now, setNow] = useState(Date.now());
   const searchRef = useRef<HTMLInputElement>(null);
+  const instanceKeyRef = useRef<string>();
   const formRef = useRef(form);
   formRef.current = form;
 
@@ -63,11 +73,30 @@ export function LogsExplorer() {
     if (run) search(next);
   };
 
+  /** Replaces the search with a saved or recent one and runs it. */
+  const applySearch = (query: LogSearchQuery) => {
+    const next = applyQuery(formRef.current, query);
+    setForm(next);
+    search(next);
+  };
+
   useHostMessages((message) => {
     switch (message.type) {
       case 'context':
         setInstance(message.instance);
+        setInstanceKey(message.instanceKey);
+        // Another instance was picked: search it with the same form.
+        if (instanceKeyRef.current !== undefined && instanceKeyRef.current !== message.instanceKey) search();
+        instanceKeyRef.current = message.instanceKey;
+        setInstances(message.instances);
         setSuggestions(message.lcql);
+        break;
+      case 'library':
+        setSaved(message.saved);
+        setRecent(message.recent);
+        break;
+      case 'apply':
+        applySearch(message.query);
         break;
       case 'loading':
         setStatus({kind: 'loading'});
@@ -158,6 +187,13 @@ export function LogsExplorer() {
             {status.kind === 'loading' ? <Spinner size="md" /> : <span className="ic ic-search" aria-hidden />}
             Search
           </button>
+          <SavedSearchMenu
+            saved={saved}
+            recent={recent}
+            onApply={applySearch}
+            onSave={() => postToHost({type: 'saveSearch', form: formRef.current})}
+            onDelete={(id) => postToHost({type: 'deleteSearch', id})}
+          />
         </div>
         <FilterBar
           levels={form.levels ?? []}
@@ -181,7 +217,29 @@ export function LogsExplorer() {
         <div className="lx-status">
           <StatusLine status={status} results={results} onClearStackTrace={() => search()} />
           <span className="lx-spacer" />
-          {instance ? (
+          {instances.length > 1 ? (
+            <label
+              className="lx-option lx-instance"
+              title="Instance to search. Changing it does not change the workspace's active instance."
+            >
+              Instance
+              <select
+                className="select"
+                value={instanceKey}
+                onChange={(e) => {
+                  postToHost({type: 'selectInstance', key: e.currentTarget.value});
+                }}
+              >
+                {instances.map((option) => (
+                  <option key={option.key} value={option.key} title={option.description}>
+                    {option.key === '' && instance && instanceKey === ''
+                      ? `${option.label}: ${instance}`
+                      : option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : instance ? (
             <span className="lx-instance" title="Instance">
               {instance}
             </span>
@@ -252,6 +310,10 @@ export function LogsExplorer() {
             onClose={() => setSelectedKey(undefined)}
             onOpen={(row) => postToHost({type: 'openEntry', row})}
             onCopy={(text) => postToHost({type: 'copy', text})}
+            onOpenSource={(ref) =>
+              postToHost({type: 'openSource', remotePath: ref.remotePath, line: ref.line, column: ref.column})
+            }
+            onPeekFrames={(row) => postToHost({type: 'peekFrames', row})}
             onFilter={addFilter}
             onStackTrace={(stackTraceId) => postToHost({type: 'stackTrace', stackTraceId, form: formRef.current})}
           />

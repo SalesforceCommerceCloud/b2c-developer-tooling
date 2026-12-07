@@ -172,11 +172,11 @@ Instance logs need only your instance hostname; you'll be asked to sign in the f
 
 </ExamplePrompt>
 
-### Logs API (closed beta) {#logs-api}
+### Logs API {#logs-api}
 
 **Toolsets:** `CARTRIDGES`, `DIAGNOSTICS`, `SCAPI`
 
-Search application logs on the server, up to 15 days back, with the [Logs API](/cli/logs#logs-api). The Logs API is in closed beta until 27.1. It needs a short code, tenant ID, and an API client with the OAuth scope `sfcc.logs`; browser sign-in is not supported.
+Search application logs on the server, up to 15 days back, with the [Logs API](/cli/logs#logs-api). The Logs API is releasing in B2C Commerce 27.1. It needs a short code, tenant ID, and an API client with the OAuth scope `sfcc.logs`; browser sign-in is not supported.
 
 `logs_get_recent` and `logs_watch` read from the Logs API when the instance has an API client, short code, and tenant ID, and read log files otherwise. They accept a `source` input (`auto`, `api`, or `webdav`) and server-side filters (`category`, `excludeCategory`, `thread`, `requestId`, `sessionId`, `activityId`, `externalId`, `advanced`), and report the `source` they used.
 

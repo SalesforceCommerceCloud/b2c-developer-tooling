@@ -739,7 +739,7 @@ importers:
         specifier: workspace:*
         version: link:../b2c-tooling-sdk
       '@tanstack/react-virtual':
-        specifier: ^3.14.31
+        specifier: 3.14.31
         version: 3.14.31(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react:
         specifier: 18.3.1

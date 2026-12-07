@@ -83,12 +83,12 @@ describe('tools/diagnostics Logs API', () => {
   });
 
   describe('registration', () => {
-    it('always registers the Logs API tools, marked closed beta', () => {
+    it('always registers the Logs API tools, noting the 27.1 release', () => {
       const services = createServices(createInstance(true));
       const tools = createDiagnosticsTools(() => services, serverContext);
       const names = tools.map((t) => t.name);
       expect(names).to.include.members(['logs_search', 'logs_get_entry', 'logs_stack_trace']);
-      expect(tools.find((t) => t.name === 'logs_search')!.description).to.include('CLOSED BETA');
+      expect(tools.find((t) => t.name === 'logs_search')!.description).to.include('27.1');
     });
 
     it('lists source and API filter inputs on logs_get_recent', () => {
