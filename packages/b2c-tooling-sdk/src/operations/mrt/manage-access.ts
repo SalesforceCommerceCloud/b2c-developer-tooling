@@ -208,16 +208,64 @@ export async function setStorefrontManageAccess(
   logger.debug({projectSlug, body}, '[MRT] Updating storefront manage-access');
 
   const client = createMrtClient({origin: origin || DEFAULT_MRT_ORIGIN}, auth);
-  const {error} = await client.PATCH('/api/projects/{project_slug}/', {
+  const {error, response} = await client.PATCH('/api/projects/{project_slug}/', {
     params: {path: {project_slug: projectSlug}},
     body,
   });
 
+  // Read before narrowing: the spec declares no error responses, so `response` narrows to `never` below.
+  const {status} = response;
   if (error) {
-    const message =
-      typeof error === 'object' && error !== null && 'message' in error
-        ? String((error as {message: unknown}).message)
-        : JSON.stringify(error);
-    throw new Error(`Failed to update manage-access for ${projectSlug}: ${message}`);
+    throw new MrtManageAccessError(projectSlug, status, describeMrtError(error), error);
   }
+}
+
+/**
+ * Thrown when Managed Runtime rejects a manage-access update. The update is
+ * transactional, so a rejection means none of the requested changes were applied.
+ */
+export class MrtManageAccessError extends Error {
+  /** Project slug the update was sent for. */
+  readonly projectSlug: string;
+
+  /** Server-provided reason, extracted from the error body. */
+  readonly reason: string;
+
+  /** HTTP status of the rejected request (for example 400 or 403). */
+  readonly status: number;
+
+  constructor(projectSlug: string, status: number, reason: string, body?: unknown) {
+    super(`Failed to update manage-access for ${projectSlug}: ${reason}`, {cause: body});
+    this.name = 'MrtManageAccessError';
+    this.projectSlug = projectSlug;
+    this.status = status;
+    this.reason = reason;
+  }
+}
+
+/**
+ * Extracts a readable message from an MRT error body. Handles `message`,
+ * `detail`, and Django REST Framework validation bodies (`non_field_errors`
+ * and per-field error lists); anything else is returned as JSON.
+ */
+function describeMrtError(error: unknown): string {
+  if (typeof error === 'string' && error) return error;
+
+  if (error && typeof error === 'object') {
+    const body = error as Record<string, unknown>;
+    if (typeof body.message === 'string' && body.message) return body.message;
+    if (typeof body.detail === 'string' && body.detail) return body.detail;
+
+    const messages: string[] = [];
+    for (const [key, value] of Object.entries(body)) {
+      const texts = (Array.isArray(value) ? value : [value]).filter(
+        (v): v is string => typeof v === 'string' && v.length > 0,
+      );
+      if (texts.length === 0) continue;
+      messages.push(key === 'non_field_errors' ? texts.join(' ') : `${key}: ${texts.join(' ')}`);
+    }
+    if (messages.length > 0) return messages.join('; ');
+  }
+
+  return JSON.stringify(error);
 }

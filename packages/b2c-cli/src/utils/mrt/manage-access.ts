@@ -411,3 +411,52 @@ export function formatManageAccessApplied(
 
   return lines.join('\n');
 }
+
+/**
+ * Returns true when applying the plan would leave the storefront with no write path:
+ * both `scapi` and `legacy-mrt-api` end up `false`. Unknown (`null`) values do not count.
+ */
+export function hasNoWritePath(entries: ManageAccessPlanEntry[]): boolean {
+  const resulting = (key: 'legacy-mrt-api' | 'scapi') => entries.find((e) => e.key === key)?.to;
+  return resulting('scapi') === false && resulting('legacy-mrt-api') === false;
+}
+
+/**
+ * Formats the error shown when `manage-access set` is blocked because the result
+ * would leave the storefront with no write path.
+ *
+ * @param project - Project slug
+ * @param entries - Plan from {@link planManageAccessChanges}
+ */
+export function formatNoWritePathError(project: string, entries: ManageAccessPlanEntry[]): string {
+  const describe = (key: 'legacy-mrt-api' | 'scapi') => {
+    const entry = entries.find((e) => e.key === key);
+    return entry && !entry.changed ? `${key}=false (already false)` : `${key}=false`;
+  };
+  return [
+    `Cannot apply: the resulting state for storefront "${project}" would be ${describe('scapi')} and ${describe('legacy-mrt-api')}.`,
+    'That leaves no write path to the storefront: neither the SCAPI MRT Admin API nor the direct MRT API could update it.',
+    'Keep at least one of --scapi or --legacy-mrt-api set to true. No changes were applied.',
+  ].join('\n');
+}
+
+/**
+ * Formats the error shown when Managed Runtime rejects a `manage-access set` update.
+ * The update is transactional, so the message states that nothing was applied.
+ *
+ * @param project - Project slug
+ * @param status - HTTP status of the rejected request
+ * @param reason - Server-provided reason
+ */
+export function formatManageAccessRejected(project: string, status: number, reason: string): string {
+  if (status === 403) {
+    return [
+      `Permission denied updating manage-access for storefront "${project}": ${reason}`,
+      'Ask a user with the required role to make this change. No changes were applied.',
+    ].join('\n');
+  }
+  return [
+    `Failed to update manage-access for storefront "${project}": ${reason}`,
+    'The update is all-or-nothing, so no changes were applied.',
+  ].join('\n');
+}

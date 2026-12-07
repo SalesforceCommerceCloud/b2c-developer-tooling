@@ -9,7 +9,7 @@ import {http, HttpResponse} from 'msw';
 import {setupServer} from 'msw/node';
 import {DEFAULT_MRT_ORIGIN} from '../../../src/clients/mrt.js';
 import {MockAuthStrategy} from '../../helpers/mock-auth.js';
-import {setStorefrontManageAccess} from '../../../src/operations/mrt/manage-access.js';
+import {MrtManageAccessError, setStorefrontManageAccess} from '../../../src/operations/mrt/manage-access.js';
 
 const PROJECT_URL = `${DEFAULT_MRT_ORIGIN}/api/projects/:projectSlug/`;
 
@@ -78,5 +78,53 @@ describe('operations/mrt/manage-access setStorefrontManageAccess', () => {
     } catch (error) {
       expect((error as Error).message).to.equal('Failed to update manage-access for sf: Permission denied');
     }
+  });
+
+  async function rejection(body: unknown, status: number): Promise<MrtManageAccessError> {
+    server.use(http.patch(PROJECT_URL, () => HttpResponse.json(body as object, {status})));
+    try {
+      await setStorefrontManageAccess({projectSlug: 'sf', uiManagedAt: 'b2c'}, new MockAuthStrategy());
+    } catch (error) {
+      expect(error).to.be.instanceOf(MrtManageAccessError);
+      return error as MrtManageAccessError;
+    }
+    return expect.fail('should have thrown');
+  }
+
+  it('reads `detail` and keeps the HTTP status', async () => {
+    const error = await rejection({detail: 'Only project admins may set ui_managed_at.'}, 403);
+
+    expect(error.status).to.equal(403);
+    expect(error.reason).to.equal('Only project admins may set ui_managed_at.');
+    expect(error.message).to.equal('Failed to update manage-access for sf: Only project admins may set ui_managed_at.');
+    expect(error.projectSlug).to.equal('sf');
+  });
+
+  it('reads `non_field_errors` validation bodies', async () => {
+    const error = await rejection(
+      {
+        non_field_errors: [
+          'is_mrt_api_enabled and is_scapi_enabled cannot both be false: doing so would block all API write paths for this project.',
+        ],
+      },
+      400,
+    );
+
+    expect(error.status).to.equal(400);
+    expect(error.reason).to.equal(
+      'is_mrt_api_enabled and is_scapi_enabled cannot both be false: doing so would block all API write paths for this project.',
+    );
+  });
+
+  it('names the field for per-field validation errors', async () => {
+    const error = await rejection({ui_managed_at: ['"x" is not a valid choice.']}, 400);
+
+    expect(error.reason).to.equal('ui_managed_at: "x" is not a valid choice.');
+  });
+
+  it('falls back to the JSON body when no message can be extracted', async () => {
+    const error = await rejection({code: 42}, 500);
+
+    expect(error.reason).to.equal('{"code":42}');
   });
 });

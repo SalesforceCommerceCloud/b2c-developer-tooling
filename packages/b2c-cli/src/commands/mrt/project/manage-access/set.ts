@@ -9,6 +9,7 @@ import {Flags, ux} from '@oclif/core';
 import {MrtCommand} from '@salesforce/b2c-tooling-sdk/cli';
 import {
   getStorefrontManageAccess,
+  MrtManageAccessError,
   setStorefrontManageAccess,
   type UiManagedAt,
 } from '@salesforce/b2c-tooling-sdk/operations/mrt';
@@ -19,7 +20,10 @@ import {
   formatEnvironments,
   formatManageAccessApplied,
   formatManageAccessPlan,
+  formatManageAccessRejected,
+  formatNoWritePathError,
   formatResolvedSummary,
+  hasNoWritePath,
   parseManageAccessBody,
   planManageAccessChanges,
   toManageAccessState,
@@ -117,6 +121,11 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
     const plan = planManageAccessChanges(before, requested);
     const changedEntries = plan.filter((e) => e.changed);
 
+    // Block before prompting: MRT rejects this state, and the error should name the full result.
+    if (changedEntries.length > 0 && hasNoWritePath(plan)) {
+      this.error(formatNoWritePathError(access.slug, plan));
+    }
+
     const buildResult = (applied: boolean): ManageAccessSetResult => {
       const state = Object.fromEntries(
         plan.map((e) => [e.key, applied ? e.to : e.from]),
@@ -178,16 +187,25 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       }
     }
 
-    await this.operations.setStorefrontManageAccess(
-      {
-        projectSlug: project,
-        origin,
-        uiManagedAt: changedEntries.some((e) => e.key === 'ui') ? requested.ui : undefined,
-        scapiEnabled: changedEntries.some((e) => e.key === 'scapi') ? requested.scapi : undefined,
-        mrtApiEnabled: changedEntries.some((e) => e.key === 'legacy-mrt-api') ? requested['legacy-mrt-api'] : undefined,
-      },
-      auth,
-    );
+    try {
+      await this.operations.setStorefrontManageAccess(
+        {
+          projectSlug: project,
+          origin,
+          uiManagedAt: changedEntries.some((e) => e.key === 'ui') ? requested.ui : undefined,
+          scapiEnabled: changedEntries.some((e) => e.key === 'scapi') ? requested.scapi : undefined,
+          mrtApiEnabled: changedEntries.some((e) => e.key === 'legacy-mrt-api')
+            ? requested['legacy-mrt-api']
+            : undefined,
+        },
+        auth,
+      );
+    } catch (error) {
+      if (error instanceof MrtManageAccessError) {
+        this.error(formatManageAccessRejected(access.slug, error.status, error.reason));
+      }
+      throw error;
+    }
 
     if (!this.jsonEnabled()) {
       ux.stdout(formatManageAccessApplied(access.slug, changedEntries, access.instanceIds));
