@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-05T21:19:10.189Z",
+  "generatedAt": "2026-12-07T21:06:34.468Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -359,7 +359,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/code-security.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/code-security.md",
-      "headings": "Run a scan • Triage findings • Routes, overlays, and the cartridge path • SFRA and SiteGenesis base cartridges • Adopt scanning on an existing codebase • Suppress findings • Run it in CI • Use it with your AI assistant • Use it from Node.js • Limitations",
+      "headings": "Run a scan • Triage findings • Routes, overlays, and the cartridge path • SFRA and SiteGenesis base cartridges • Adopt scanning on an existing codebase • Suppress findings • Run it in CI • Use it in ESLint or oxlint • Use it with your AI assistant • Use it from Node.js • Limitations",
       "preview": "Find and fix security problems in B2C Commerce storefront code (SFRA, SiteGenesis, and custom cartridges) with b2c security scan, in the terminal, in CI with SARIF, and with your AI assistant."
     },
     {

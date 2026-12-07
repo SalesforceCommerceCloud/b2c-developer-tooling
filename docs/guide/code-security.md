@@ -143,6 +143,28 @@ steps:
 
 `--fail-on` sets the severity that fails the command (default `low`; `none` never fails). Findings in the baseline or suppressed inline are left out of the SARIF report, so code scanning shows only open findings. The scan needs no instance configuration or credentials. See [CI/CD with GitHub Actions](./ci-cd.md) for the setup action.
 
+## Use it in ESLint or oxlint
+
+The rules for cartridge JavaScript are also an ESLint plugin, so findings show up in your editor's ESLint integration and in an existing lint step. Install the SDK as a dev dependency (`npm install --save-dev @salesforce/b2c-tooling-sdk`), then add the plugin's `recommended` config:
+
+```javascript
+// eslint.config.mjs
+import b2cSecurity from '@salesforce/b2c-tooling-sdk/security/eslint-plugin';
+
+export default [{files: ['cartridges/**/*.js'], ...b2cSecurity.configs.recommended}];
+```
+
+`recommended` turns on every rule: errors for critical and high severity, warnings below. Rules are named `b2c-security/<rule-id>`, so you can set them one at a time instead. In oxlint, load the same plugin as a JS plugin:
+
+```json
+{
+  "jsPlugins": ["@salesforce/b2c-tooling-sdk/security/eslint-plugin"],
+  "rules": {"b2c-security/open-redirect": "error", "b2c-security/dynamic-code": "error"}
+}
+```
+
+In a linter the rules see one file at a time. Run `b2c security scan` as well for `sfra-replace-drops-middleware`, which needs the project index, and for the site data rules. Linters don't read `b2c-dx-disable-next-line` comments or the baseline; suppress there with `// eslint-disable-next-line b2c-security/<rule-id>` (oxlint reads the same comments).
+
 ## Use it with your AI assistant
 
 The [B2C DX MCP server](../mcp/) gives your assistant a `security_scan` tool (in the `CARTRIDGES` and `STOREFRONTNEXT` toolsets) that runs the same scan and returns structured findings. Paired with `project_inspect`, which shows everything that runs for a route across the cartridge path, the assistant can triage each finding against your code and apply the fix. See [Project code and security](../mcp/toolsets.md#project). Ask, for example:
