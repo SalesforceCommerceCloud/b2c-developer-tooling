@@ -318,12 +318,23 @@ describe('tools/diagnostics Logs API', () => {
       });
     });
 
+    it('logs_search names the log file tools when the Logs API is unavailable', async () => {
+      const search = sinon
+        .stub()
+        .rejects(new LogsApiRequestError('Logs API unavailable: Failed to get access token: 400', {status: 403}));
+      const tool = findTool(tools({searchLogEntriesRange: search}), 'logs_search');
+      const result = await tool.handler({keywords: 'timeout'});
+      expect(result.isError).to.equal(true);
+      expect(getResultText(result)).to.contain('read log files with logs_get_recent or logs_list_files');
+    });
+
     it('logs_search points query errors nowhere', async () => {
       const search = sinon.stub().rejects(new Error('Logs API request failed (400): unknown field "foo"'));
       const tool = findTool(tools({searchLogEntriesRange: search}), 'logs_search');
       const result = await tool.handler({advanced: 'foo:bar'});
       expect(result.isError).to.equal(true);
       expect(getResultText(result)).to.not.contain('skill://');
+      expect(getResultText(result)).to.not.contain('logs_list_files');
     });
 
     it('logs_get_entry returns the full entry and rejects links', async () => {

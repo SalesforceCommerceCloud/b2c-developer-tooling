@@ -7,6 +7,7 @@
 import {z} from 'zod';
 import {
   apiEntryToLogEntry,
+  LogsApiRequestError,
   getLogEntry,
   getStackTraceLogEntriesRange,
   resolveLogsWindow,
@@ -53,9 +54,25 @@ const MAX_COUNT = 1000;
 const TOOLSETS = ['CARTRIDGES', 'DIAGNOSTICS', 'SCAPI'] as const;
 /** Missing configuration or access: point to the logs skill's access section. */
 const ACCESS_ERROR =
-  /short code required|tenant id required|\b(401|403)\b|sfcc\.logs|invalid_(scope|client)|unauthorized|forbidden|not supported|did not recognize this organization/i;
+  /logs api unavailable|short code required|tenant id required|\b(401|403)\b|sfcc\.logs|invalid_(scope|client)|unauthorized|forbidden|not supported|did not recognize this organization/i;
 const accessReferences = (message: string) =>
   ACCESS_ERROR.test(message) ? [MCP_SKILL_REFERENCES.logsAccess] : undefined;
+const FILE_FALLBACK = 'logs_get_recent or logs_list_files';
+
+/**
+ * Runs a Logs API call; when the error means the Logs API is not configured or not available,
+ * says how to read the log files instead.
+ */
+async function withFileFallback<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const unavailable = (error instanceof LogsApiRequestError && error.isUnavailable) || ACCESS_ERROR.test(message);
+    if (!unavailable || message.includes(FILE_FALLBACK)) throw error;
+    throw new Error(`${message}\nWithout the Logs API, read log files with ${FILE_FALLBACK}.`, {cause: error});
+  }
+}
 
 const REQUIREMENTS =
   'Logs API (B2C Commerce 27.1). Needs a short code, tenant ID, and an API client with OAuth scope sfcc.logs (browser sign-in is not supported).';
@@ -230,16 +247,18 @@ function createLogsSearchTool(
         maxMessageLength: maxMessageLengthSchema,
       },
       async execute(args, {services}) {
-        const ctx = services.getLogsApiContext();
-        const window = rangeWindow(args);
-        const query = buildApiQuery(args, {keywords: args.keywords, levels: args.level});
-        const read = await readRange(
-          (maxEntries) => searchFn(ctx, query, {from: window?.from, to: window?.to, cursor: args.cursor, maxEntries}),
-          args.count ?? DEFAULT_COUNT,
-          args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH,
-          refs,
-        );
-        return toRangeOutput(read, window);
+        return withFileFallback(async () => {
+          const ctx = services.getLogsApiContext();
+          const window = rangeWindow(args);
+          const query = buildApiQuery(args, {keywords: args.keywords, levels: args.level});
+          const read = await readRange(
+            (maxEntries) => searchFn(ctx, query, {from: window?.from, to: window?.to, cursor: args.cursor, maxEntries}),
+            args.count ?? DEFAULT_COUNT,
+            args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH,
+            refs,
+          );
+          return toRangeOutput(read, window);
+        });
       },
       formatOutput: (output) => jsonResult(output),
     },
@@ -277,13 +296,15 @@ function createLogsGetEntryTool(
         ref: z.string().min(1).describe('ref of a truncated entry in a logs tool result, or a logEntryId.'),
       },
       async execute(args, {services}) {
-        if (/^https?:\/\//i.test(args.ref)) {
-          throw new Error(
-            'Links cannot be looked up through the Logs API. Copy the activity or request ID from the entry and use logs_search with activityId or requestId.',
-          );
-        }
-        const ctx = services.getLogsApiContext();
-        return toToolLogEntry(apiEntryToLogEntry(await getFn(ctx, refs.resolve(args.ref))), 0);
+        return withFileFallback(async () => {
+          if (/^https?:\/\//i.test(args.ref)) {
+            throw new Error(
+              'Links cannot be looked up through the Logs API. Copy the activity or request ID from the entry and use logs_search with activityId or requestId.',
+            );
+          }
+          const ctx = services.getLogsApiContext();
+          return toToolLogEntry(apiEntryToLogEntry(await getFn(ctx, refs.resolve(args.ref))), 0);
+        });
       },
       formatOutput: (output) => jsonResult(output),
     },
@@ -325,16 +346,18 @@ function createLogsStackTraceTool(
         maxMessageLength: maxMessageLengthSchema,
       },
       async execute(args, {services}) {
-        const ctx = services.getLogsApiContext();
-        const window = rangeWindow(args);
-        const read = await readRange(
-          (maxEntries) =>
-            stackFn(ctx, args.stackTraceId, {from: window?.from, to: window?.to, cursor: args.cursor, maxEntries}),
-          args.count ?? DEFAULT_COUNT,
-          args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH,
-          refs,
-        );
-        return toRangeOutput(read, window);
+        return withFileFallback(async () => {
+          const ctx = services.getLogsApiContext();
+          const window = rangeWindow(args);
+          const read = await readRange(
+            (maxEntries) =>
+              stackFn(ctx, args.stackTraceId, {from: window?.from, to: window?.to, cursor: args.cursor, maxEntries}),
+            args.count ?? DEFAULT_COUNT,
+            args.maxMessageLength ?? DEFAULT_MAX_MESSAGE_LENGTH,
+            refs,
+          );
+          return toRangeOutput(read, window);
+        });
       },
       formatOutput: (output) => jsonResult(output),
     },

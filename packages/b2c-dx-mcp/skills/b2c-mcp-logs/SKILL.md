@@ -133,7 +133,14 @@ is not supported. Check what is configured with `config_inspect`;
 [MCP configuration](skill://mcp/b2c-mcp-config/SKILL.md) explains where values
 come from.
 
-A 401 or 403 usually means the client lacks `sfcc.logs` or the tenant; a 404
-can mean the instance does not have the API yet. With `source: "auto"`, the
-file tools fall back to log files on these errors. An empty result is not proof
+Without such a client, or before the instance has the Logs API, read log files
+instead: `logs_get_recent` and `logs_watch` (with `source: "auto"`) and
+`logs_list_files` work with WebDAV access (Basic auth, an API client, or browser
+sign-in). `logs_search`, `logs_get_entry`, and `logs_stack_trace` return an
+error that says so.
+
+A 401 or 403, or a token request refused for `sfcc.logs`, usually means the
+client lacks the scope or the tenant; a 404 can mean the instance does not have
+the API yet. With `source: "auto"`, the file tools fall back to log files on
+these errors. An empty result is not proof
 that nothing was logged: check the window, filters, and the fallback reason.
