@@ -188,6 +188,11 @@ export function isFallbackTrigger(error: unknown): boolean {
  * callers chasing the wrong cause. The OCAPI error is rethrown (type
  * preserved) with the SCAPI rejection appended to its message and attached as
  * `scapiError`.
+ *
+ * When SCAPI was rejected because the API client lacks the required scopes
+ * (`invalid_scope`), that is the fix to make, so its message leads and the
+ * OCAPI failure follows. Callers that show only the first line (status bars,
+ * notifications) then name the missing scope instead of the OCAPI fallback.
  */
 export async function runOcapiFallback<T>(scapiError: unknown, ocapi: () => Promise<T>): Promise<T> {
   try {
@@ -195,7 +200,9 @@ export async function runOcapiFallback<T>(scapiError: unknown, ocapi: () => Prom
   } catch (ocapiError) {
     const scapiMessage = scapiError instanceof Error ? scapiError.message : String(scapiError);
     if (ocapiError instanceof Error) {
-      ocapiError.message = `${ocapiError.message}\nThe SCAPI attempt was rejected first: ${scapiMessage}\nThe SCAPI error is usually the actionable one; retry with the SCAPI backend only (--api-backend scapi, or api-backend "scapi" in config / SFCC_API_BACKEND=scapi) to see only it.`;
+      ocapiError.message = isInvalidScopeError(scapiError)
+        ? `${scapiMessage}\nThe OCAPI fallback also failed: ${ocapiError.message}`
+        : `${ocapiError.message}\nThe SCAPI attempt was rejected first: ${scapiMessage}\nThe SCAPI error is usually the actionable one; retry with the SCAPI backend only (--api-backend scapi, or api-backend "scapi" in config / SFCC_API_BACKEND=scapi) to see only it.`;
       (ocapiError as Error & {scapiError?: unknown}).scapiError = scapiError;
     }
     throw ocapiError;
