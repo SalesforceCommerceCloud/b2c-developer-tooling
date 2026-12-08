@@ -99,7 +99,7 @@ export const DW_JSON_FIELDS: Record<string, JsonSchema> = {
   'default-client': {
     type: 'boolean',
     description:
-      "Sign in through the browser with the built-in client wherever browser sign-in is accepted (today, WebDAV), and use the configured API client's client credentials or JWT for other requests. Env: `SFCC_DEFAULT_CLIENT`.",
+      "Sign in through the browser with the built-in client for WebDAV, Account Manager, sandbox, and SLAS Admin requests, and use the configured API client's client credentials or JWT for OCAPI and SCAPI. Env: `SFCC_DEFAULT_CLIENT`.",
   },
   'account-manager-host': {
     type: 'string',

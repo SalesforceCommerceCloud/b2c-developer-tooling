@@ -109,7 +109,7 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
     }),
     'default-client': Flags.boolean({
       description:
-        'Use browser sign-in with the built-in client; instance commands keep the configured client for OCAPI and SCAPI (env: SFCC_DEFAULT_CLIENT)',
+        'Use browser sign-in with the built-in client where accepted; OCAPI and SCAPI keep the configured client secret or JWT (env: SFCC_DEFAULT_CLIENT)',
       env: 'SFCC_DEFAULT_CLIENT',
       default: false,
       helpGroup: 'AUTH',
@@ -149,9 +149,17 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
     }),
   };
 
-  /** Whether browser sign-in uses the built-in client (`--default-client` or SFCC_DEFAULT_CLIENT). */
-  protected get useDefaultClient(): boolean {
+  /** Whether `--default-client` (or SFCC_DEFAULT_CLIENT) is set. */
+  protected get defaultClientFlag(): boolean {
     return (this.flags as Record<string, unknown> | undefined)?.['default-client'] === true;
+  }
+
+  /**
+   * Whether browser sign-in uses the built-in client: `--default-client`, SFCC_DEFAULT_CLIENT,
+   * or dw.json `default-client` (unless a client given on the command line overrides it).
+   */
+  protected get useDefaultClient(): boolean {
+    return this.defaultClientFlag || this.resolvedConfig?.values.defaultClient === true;
   }
 
   public override async init(): Promise<void> {
@@ -215,6 +223,9 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
     | ImplicitOAuthStrategy
     | StatefulOAuthStrategy
     | UserAuthStrategy {
+    if (this.useDefaultClient && !this.acceptsDefaultClient() && !this.hasDefaultClientApiCredentials()) {
+      this.error(this.defaultClientNoApiAccessMessage(), {code: ERROR_CODE.VALIDATION});
+    }
     const config = this.resolvedConfig.values;
     const accountManagerHost = this.accountManagerHost;
     const requiredScopes = config.scopes ?? [];
@@ -376,15 +387,38 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
   }
 
   /**
-   * Drops the configured OAuth client (from any source, including env vars and dw.json) and
-   * selects browser sign-in, so the built-in public client is used. Instance settings such as
-   * the server stay as configured. Client flags on the command line contradict the flag.
-   * Instance commands override this to keep the client for OCAPI and SCAPI.
+   * Whether this command's API accepts tokens from the built-in client, so `default-client`
+   * signs it in with that client (Account Manager, sandbox, and SLAS Admin commands).
+   * OCAPI and SCAPI don't accept them yet.
+   */
+  protected acceptsDefaultClient(): boolean {
+    return this.getDefaultClientId('user') !== undefined;
+  }
+
+  /**
+   * Applies `default-client`. For APIs that accept the built-in client, drops the configured
+   * OAuth client (from any source, including env vars and dw.json) and selects browser sign-in
+   * with the built-in client; client flags on the command line contradict `--default-client`
+   * and override dw.json `default-client`. For other APIs, keeps the configured client's
+   * client credentials and JWT; instance commands sign WebDAV in with the built-in client
+   * (see `createInstanceFromConfig`).
    */
   protected applyDefaultClient(): void {
+    const values = this.resolvedConfig.values;
+    if (!this.acceptsDefaultClient()) {
+      values.defaultClient = true;
+      values.authMethods = (values.authMethods ?? this.getDefaultAuthMethods()).filter(
+        (method) => method !== 'user' && method !== 'implicit',
+      );
+      return;
+    }
     const conflict = DEFAULT_CLIENT_CONFLICTS.find((flag) =>
       this._rawArgv.some((arg) => arg === flag || arg.startsWith(`${flag}=`)),
     );
+    if (conflict && !this.defaultClientFlag) {
+      values.defaultClient = false;
+      return;
+    }
     if (conflict) {
       this.error(
         t('error.defaultClientConflict', '{{flag}} cannot also be provided when using --default-client', {
@@ -393,7 +427,7 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
         {code: ERROR_CODE.VALIDATION},
       );
     }
-    const values = this.resolvedConfig.values;
+    values.defaultClient = true;
     delete values.clientId;
     delete values.clientSecret;
     delete values.clientAuthMethod;
@@ -427,9 +461,8 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
    * or if a default client ID is available for browser flows.
    */
   protected hasOAuthCredentials(): boolean {
-    if (this.useDefaultClient || this.resolvedConfig.hasOAuthConfig() || this.getDefaultClientId() !== undefined) {
-      return true;
-    }
+    if (this.useDefaultClient) return this.acceptsDefaultClient() || this.hasDefaultClientApiCredentials();
+    if (this.resolvedConfig.hasOAuthConfig() || this.getDefaultClientId() !== undefined) return true;
     const clientId = this.resolvedConfig.values.clientId;
     return clientId ? findAuthSession(clientId) !== null : listAuthSessions().length > 0;
   }
@@ -441,6 +474,21 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
   protected hasFullOAuthCredentials(): boolean {
     const config = this.resolvedConfig.values;
     return Boolean(config.clientId && config.clientSecret);
+  }
+
+  /**
+   * Under `default-client`, whether OCAPI and SCAPI calls have the configured client's
+   * client credentials, JWT, or a stored client-credentials session.
+   */
+  protected hasDefaultClientApiCredentials(): boolean {
+    const {authMethods = [], clientId, clientSecret, jwtCertPath, jwtKeyPath} = this.resolvedConfig.values;
+    if (!clientId) return false;
+    return authMethods.some(
+      (method) =>
+        (method === 'client-credentials' &&
+          (Boolean(clientSecret) || findAuthSession(clientId)?.flow === 'client-credentials')) ||
+        (method === 'jwt' && Boolean(jwtCertPath && jwtKeyPath)),
+    );
   }
 
   /** Error message for OCAPI or SCAPI calls under `default-client` without client credentials or JWT. */

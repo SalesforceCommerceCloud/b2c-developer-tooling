@@ -469,7 +469,7 @@ The built-in client has no OCAPI or SCAPI access, so those calls keep using the 
 
 With this configuration, `b2c code deploy --activate` uploads the cartridges as you and activates the code version with the API client, and `b2c job import` uploads the archive as you and runs the import job with the API client. Without a client secret or JWT, commands that call OCAPI or SCAPI fail. Run `b2c auth status` or `b2c setup inspect` to see which credentials each kind of request uses.
 
-In `dw.json`, `default-client` applies to instance commands only. `--default-client` on sandbox and Account Manager commands signs them in with the built-in client as before.
+Sandbox, Account Manager, and SLAS Admin commands accept the built-in client, so `default-client` signs them in with it too. A client ID, secret, or JWT given on the command line overrides `default-client` from `dw.json` for these commands; with `--default-client`, it's an error. `b2c auth token` ignores `default-client` in `dw.json`, so scripts keep getting the configured client's token; pass `--default-client` to get a token from the built-in client.
 
 ::: warning
 Avoid `--auth-methods basic` on commands that also call APIs, such as `code deploy --activate`: it disables the API client for those calls too.

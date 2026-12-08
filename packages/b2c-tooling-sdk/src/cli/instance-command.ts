@@ -10,8 +10,7 @@ import {ERROR_CODE} from './base-command.js';
 import {loadConfig, extractInstanceFlags} from './config.js';
 import type {ResolvedB2CConfig} from '../config/index.js';
 import type {B2CInstance} from '../instance/index.js';
-import {defaultClientApiMethods} from '../auth/instance-auth.js';
-import {findAuthSession, listAuthSessions} from '../auth/session-store.js';
+import {listAuthSessions} from '../auth/session-store.js';
 import {getDefaultPublicClientId} from '../defaults.js';
 import {createScriptsBackend, WebDavScriptsBackend, type ScriptsBackend} from '../operations/code/index.js';
 import {t} from '../i18n/index.js';
@@ -338,35 +337,6 @@ export abstract class InstanceCommand<T extends typeof Command> extends OAuthCom
       this.resolvedConfig.hasOAuthConfig() ||
       this.useDefaultClient ||
       this.canUseDefaultWebDavClient()
-    );
-  }
-
-  /** Also honors the instance's dw.json `default-client` setting. */
-  protected override get useDefaultClient(): boolean {
-    return super.useDefaultClient || this.resolvedConfig?.values.defaultClient === true;
-  }
-
-  /**
-   * Keeps the configured API client for OCAPI and SCAPI, limited to client
-   * credentials and JWT, while WebDAV signs in through the built-in client
-   * (see `createInstanceFromConfig`). Client flags on the command line select
-   * that API client, so they don't conflict with `--default-client`.
-   */
-  protected override applyDefaultClient(): void {
-    const values = this.resolvedConfig.values;
-    values.defaultClient = true;
-    values.authMethods = defaultClientApiMethods(values.authMethods);
-  }
-
-  /** Whether OCAPI and SCAPI calls have client credentials, JWT, or a stored client-credentials session under `default-client`. */
-  private hasDefaultClientApiCredentials(): boolean {
-    const {authMethods = [], clientId, clientSecret, jwtCertPath, jwtKeyPath} = this.resolvedConfig.values;
-    if (!clientId) return false;
-    return authMethods.some(
-      (method) =>
-        (method === 'client-credentials' &&
-          (Boolean(clientSecret) || findAuthSession(clientId)?.flow === 'client-credentials')) ||
-        (method === 'jwt' && Boolean(jwtCertPath && jwtKeyPath)),
     );
   }
 

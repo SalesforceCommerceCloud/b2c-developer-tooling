@@ -114,8 +114,8 @@ const DEFAULT_API_METHODS: AuthMethod[] = ['client-credentials', 'jwt', 'user'];
 /**
  * The API methods `default-client` leaves to the configured client: client
  * credentials and JWT, in `authMethods` order. Browser sign-in goes through the
- * built-in client, which only WebDAV accepts today; when SCAPI Admin APIs
- * accept browser sign-in, `default-client` should route SCAPI there too.
+ * built-in client, which OCAPI and SCAPI don't accept yet; when SCAPI Admin APIs
+ * accept it, `default-client` should route SCAPI there too.
  */
 export function defaultClientApiMethods(authMethods: AuthMethod[] | undefined): AuthMethod[] {
   return (authMethods ?? DEFAULT_API_METHODS).filter((m) => m === 'client-credentials' || m === 'jwt');

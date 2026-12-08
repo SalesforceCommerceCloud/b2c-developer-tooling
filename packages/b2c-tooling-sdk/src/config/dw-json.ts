@@ -72,9 +72,9 @@ export interface DwJsonConfig {
    */
   userAuth?: boolean;
   /**
-   * Use the built-in public client for browser sign-in, wherever browser
-   * sign-in is accepted (today, WebDAV). Other requests keep using the
-   * configured API client's client credentials or JWT.
+   * Use the built-in public client for browser sign-in wherever it's accepted
+   * (WebDAV, Account Manager, sandbox, SLAS Admin). OCAPI and SCAPI keep using
+   * the configured API client's client credentials or JWT.
    */
   defaultClient?: boolean;
   /** Account Manager hostname for OAuth */
