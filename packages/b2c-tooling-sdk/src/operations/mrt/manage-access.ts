@@ -214,8 +214,9 @@ export async function setStorefrontManageAccess(
   });
 
   // Read before narrowing: the spec declares no error responses, so `response` narrows to `never` below.
-  const {status, statusText} = response;
-  if (error) {
+  // Also check `ok`: openapi-fetch returns `error: undefined` for an error response with an empty body.
+  const {ok, status, statusText} = response;
+  if (error || !ok) {
     throw new MrtManageAccessError(projectSlug, status, describeMrtError(error, status, statusText), error);
   }
 }
@@ -248,11 +249,16 @@ export class MrtManageAccessError extends Error {
  * Extracts a readable message from an MRT error body. Handles `message`,
  * `detail`, and Django REST Framework validation bodies (`non_field_errors`
  * and per-field error lists). An HTML error page (for example from a gateway)
- * is replaced by the HTTP status; anything else is returned as JSON.
+ * or an empty body is replaced by the HTTP status; anything else is returned as JSON.
  */
 function describeMrtError(error: unknown, status: number, statusText: string): string {
-  if (typeof error === 'string' && error) {
-    return /^\s*</.test(error) ? `HTTP ${status}${statusText ? ` ${statusText}` : ''}` : error;
+  const statusLine = `HTTP ${status}${statusText ? ` ${statusText}` : ''}`;
+  if (error === undefined || error === null || (typeof error === 'string' && !error.trim())) {
+    return statusLine;
+  }
+
+  if (typeof error === 'string') {
+    return /^\s*</.test(error) ? statusLine : error;
   }
 
   if (error && typeof error === 'object') {

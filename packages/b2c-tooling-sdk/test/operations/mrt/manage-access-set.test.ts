@@ -145,6 +145,24 @@ describe('operations/mrt/manage-access setStorefrontManageAccess', () => {
     }
   });
 
+  for (const [label, init] of [
+    ['a 4xx', {status: 403, statusText: 'Forbidden'}],
+    ['a 5xx', {status: 504, statusText: 'Gateway Timeout'}],
+  ] as const) {
+    it(`throws on ${label} with an empty body instead of reporting success`, async () => {
+      server.use(http.patch(PROJECT_URL, () => new HttpResponse(null, {...init, headers: {'Content-Length': '0'}})));
+
+      try {
+        await setStorefrontManageAccess({projectSlug: 'sf', uiManagedAt: 'b2c'}, new MockAuthStrategy());
+        expect.fail('should have thrown');
+      } catch (error) {
+        expect(error).to.be.instanceOf(MrtManageAccessError);
+        expect((error as MrtManageAccessError).status).to.equal(init.status);
+        expect((error as MrtManageAccessError).reason).to.equal(`HTTP ${init.status} ${init.statusText}`);
+      }
+    });
+  }
+
   it('falls back to the JSON body when no message can be extracted', async () => {
     const error = await rejection({code: 42}, 500);
 
