@@ -262,6 +262,11 @@ describe('config/EnvSource', () => {
       expect(result!.config.selfSigned).to.be.undefined;
     });
 
+    it('parses SFCC_DEFAULT_CLIENT=true as boolean defaultClient', () => {
+      const source = new EnvSource({SFCC_DEFAULT_CLIENT: 'true'});
+      expect(source.load({})!.config.defaultClient).to.equal(true);
+    });
+
     it('parses SFCC_SELFSIGNED=true as boolean true', () => {
       const source = new EnvSource({SFCC_SELFSIGNED: 'true'});
       const result = source.load({});

@@ -123,11 +123,16 @@ export default class AuthLogin extends BaseCommand<typeof AuthLogin> {
     const accountManagerHost = this.resolvedConfig.values.accountManagerHost ?? DEFAULT_ACCOUNT_MANAGER_HOST;
     const {scopes, selfSignedApi} = this.resolvedConfig.values;
     if (this.flags['default-client']) this.rejectDefaultClientConflicts();
-    const method = this.flags['default-client'] ? 'user' : this.selectMethod();
+    // dw.json `default-client` signs WebDAV in with the built-in client, so sign in with it too,
+    // unless a client is given on the command line.
+    const useDefaultClient =
+      this.flags['default-client'] ||
+      (this.resolvedConfig.values.defaultClient === true && !this.hasCommandLineClient());
+    const method = useDefaultClient ? 'user' : this.selectMethod();
     // Without a configured client, sign in with the built-in client that WebDAV, sandbox, and
     // Account Manager commands use, so they don't prompt again. --default-client ignores a
     // configured client from any source.
-    const configuredClientId = this.flags['default-client'] ? undefined : this.resolvedConfig.values.clientId;
+    const configuredClientId = useDefaultClient ? undefined : this.resolvedConfig.values.clientId;
     const clientId =
       configuredClientId ??
       (method === 'implicit'
@@ -173,6 +178,14 @@ export default class AuthLogin extends BaseCommand<typeof AuthLogin> {
         }),
       );
     }
+  }
+
+  /** Whether a client ID is given on the command line, as an argument or `--client-id`. */
+  private hasCommandLineClient(): boolean {
+    return (
+      this.args.clientId !== undefined ||
+      this.argv.some((arg) => arg === '--client-id' || arg.startsWith('--client-id='))
+    );
   }
 
   /**
