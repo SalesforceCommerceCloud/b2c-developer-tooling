@@ -1,5 +1,22 @@
 # @salesforce/b2c-tooling-sdk
 
+## 2.19.0
+
+### Minor Changes
+
+- [#899](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/899) [`d4489bd`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/d4489bd364d9bb80d021b29c57cbed479c4cab63) - `--default-client` (and the new `"default-client": true` `dw.json` setting) now signs you in with the built-in client wherever it's accepted (WebDAV, Account Manager, sandbox, SLAS Admin) while OCAPI and SCAPI keep using your API client's secret or JWT, so commands like `code deploy --activate`, `job import`, and `logs search` work instead of failing. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#884](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/884) [`2f17953`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/2f17953f34f7ab1945026660da4bb2b75a52d02b) - Default the Managed Runtime SSR function to Node.js 26 (`SSRFunctionNodeVersion: '26.x'`) when deploying a bundle. Previously bundles defaulted to Node.js 24. To stay on an earlier runtime, pass `--node-version 24.x` to `b2c mrt bundle deploy`/`save`/`upload-v2`, or set `SSRFunctionNodeVersion` in your project's `config.server.{ts,js}`. (Thanks [@o-olaosebikan](https://github.com/o-olaosebikan)!)
+
+### Patch Changes
+
+- [#899](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/899) [`d4489bd`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/d4489bd364d9bb80d021b29c57cbed479c4cab63) - `b2c auth status`, `b2c setup inspect`, and the MCP `config_inspect` tool now report the credentials each API will use in your `auth-methods` order, instead of always showing client credentials first. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#897](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/897) [`ab5dede`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ab5dede9f42ffc8b1bc1359d57a965b59ae7dd8d) - Updated dependencies to their latest patch releases, including security fixes in undici (TLS certificate validation on cross-origin redirects) and js-yaml. (Thanks [@clavery](https://github.com/clavery)!)
+
+- Updated dependencies [[`d4489bd`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/d4489bd364d9bb80d021b29c57cbed479c4cab63)]:
+  - @salesforce/b2c-agent-plugins@1.16.4
+
 ## 2.18.0
 
 ### Minor Changes

@@ -1,5 +1,13 @@
 # Change Log
 
+## 1.12.1
+
+### Patch Changes
+
+- Updated dependencies [[`d4489bd`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/d4489bd364d9bb80d021b29c57cbed479c4cab63), [`d4489bd`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/d4489bd364d9bb80d021b29c57cbed479c4cab63), [`ab5dede`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ab5dede9f42ffc8b1bc1359d57a965b59ae7dd8d), [`2f17953`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/2f17953f34f7ab1945026660da4bb2b75a52d02b)]:
+  - @salesforce/b2c-tooling-sdk@2.19.0
+  - @salesforce/b2c-script-types@26.9.0
+
 ## 1.12.0
 
 ### Minor Changes
