@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {expect} from 'chai';
@@ -12,6 +12,7 @@ import {Config, Parser} from '@oclif/core';
 import {OAuthCommand} from '@salesforce/b2c-tooling-sdk/cli';
 import {
   ImplicitOAuthStrategy,
+  OAuthStrategy,
   PkceOAuthStrategy,
   PkceWithImplicitFallbackStrategy,
   StatefulOAuthStrategy,
@@ -246,29 +247,81 @@ describe('cli/oauth-command', () => {
       }
     });
 
-    it('uses the built-in client in commands without a default client of their own', async () => {
+    it('keeps the configured client credentials in commands whose API rejects the built-in client', async () => {
       stubParse(command, {'client-id': 'env-client', 'client-secret': 'env-secret', 'default-client': true});
       await command.init();
 
       expect(command.testHasOAuthCredentials()).to.be.true;
-      const strategy = command.testGetOAuthStrategy();
-      expect(strategy).to.be.instanceOf(PkceWithImplicitFallbackStrategy);
-      const pkceConfig = (strategy as unknown as {config: {clientId: string}}).config;
-      expect(pkceConfig.clientId).to.equal(DEFAULT_PUBLIC_CLIENT_ID);
+      expect(command.testGetOAuthStrategy()).to.be.instanceOf(OAuthStrategy);
+    });
+
+    it('fails clearly in those commands without client credentials or JWT', async () => {
+      stubParse(command, {'client-id': 'env-client', 'default-client': true});
+      await command.init();
+
+      expect(command.testHasOAuthCredentials()).to.be.false;
+      expect(() => command.testGetOAuthStrategy()).to.throw(/can't access/);
     });
 
     it('uses the built-in client for the Account Manager host', async () => {
-      stubParse(command, {
+      const commandWithDefault = new TestOAuthCommandWithDefault([], config);
+      stubParse(commandWithDefault, {
         'client-id': 'env-client',
         'account-manager-host': 'account.example.com',
         'default-client': true,
       });
-      await command.init();
+      await commandWithDefault.init();
 
-      const strategy = command.testGetOAuthStrategy();
+      const strategy = commandWithDefault.testGetOAuthStrategy();
       const pkceConfig = (strategy as unknown as {config: {clientId: string; accountManagerHost: string}}).config;
       expect(pkceConfig.clientId).to.equal(getDefaultPublicClientId('account.example.com'));
       expect(pkceConfig.accountManagerHost).to.equal('account.example.com');
+    });
+
+    describe('in dw.json', () => {
+      let dir: string;
+      let file: string;
+
+      beforeEach(() => {
+        dir = mkdtempSync(join(tmpdir(), 'oauth-default-client-'));
+        file = join(dir, 'dw.json');
+        writeFileSync(
+          file,
+          JSON.stringify({'client-id': 'project-client', 'client-secret': 'project-secret', 'default-client': true}),
+        );
+      });
+
+      afterEach(() => {
+        rmSync(dir, {recursive: true, force: true});
+      });
+
+      it('signs in with the built-in client where the API accepts it', async () => {
+        const commandWithDefault = new TestOAuthCommandWithDefault([], config);
+        stubParse(commandWithDefault, {config: file});
+        await commandWithDefault.init();
+
+        const strategy = commandWithDefault.testGetOAuthStrategy();
+        expect(strategy).to.be.instanceOf(PkceWithImplicitFallbackStrategy);
+        expect((strategy as unknown as {config: {clientId: string}}).config.clientId).to.equal(
+          DEFAULT_PUBLIC_CLIENT_ID,
+        );
+      });
+
+      it('gives way to a client on the command line', async () => {
+        const commandWithDefault = new TestOAuthCommandWithDefault(['--client-id', 'cli-client'], config);
+        stubParse(commandWithDefault, {config: file, 'client-id': 'cli-client'});
+        await commandWithDefault.init();
+
+        const strategy = commandWithDefault.testGetOAuthStrategy();
+        expect((strategy as unknown as {config: {clientId: string}}).config.clientId).to.equal('cli-client');
+      });
+
+      it('keeps the configured client credentials elsewhere', async () => {
+        stubParse(command, {config: file});
+        await command.init();
+
+        expect(command.testGetOAuthStrategy()).to.be.instanceOf(OAuthStrategy);
+      });
     });
   });
 

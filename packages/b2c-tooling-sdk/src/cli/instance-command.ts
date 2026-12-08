@@ -278,8 +278,8 @@ export abstract class InstanceCommand<T extends typeof Command> extends OAuthCom
       // Keep it lazy so Basic-only WebDAV commands never resolve OAuth.
       this._instance = this.resolvedConfig.createB2CInstance({
         oauthStrategy: () => {
-          // OCAPI and SCAPI calls reach this; WebDAV with the built-in client uses its own fallback.
-          if (this.useDefaultClient) {
+          // OCAPI and SCAPI calls reach this; WebDAV with the built-in client uses its own strategy.
+          if (this.useDefaultClient && !this.hasDefaultClientApiCredentials()) {
             throw new Error(this.defaultClientNoApiAccessMessage());
           }
           return this.getOAuthStrategy();
@@ -310,7 +310,7 @@ export abstract class InstanceCommand<T extends typeof Command> extends OAuthCom
   protected override hasOAuthCredentials(): boolean {
     if (!this.supportsDefaultWebDavClient()) return super.hasOAuthCredentials();
     // The built-in client has no OCAPI or SCAPI access.
-    if (this.useDefaultClient) return false;
+    if (this.useDefaultClient) return this.hasDefaultClientApiCredentials();
     if (this.resolvedConfig.hasOAuthConfig()) return true;
     const sessions = listAuthSessions();
     return sessions.length === 1 && sessions[0].clientId !== getDefaultPublicClientId(this.accountManagerHost);
@@ -335,6 +335,7 @@ export abstract class InstanceCommand<T extends typeof Command> extends OAuthCom
     return (
       this.resolvedConfig.hasBasicAuthConfig() ||
       this.resolvedConfig.hasOAuthConfig() ||
+      this.useDefaultClient ||
       this.canUseDefaultWebDavClient()
     );
   }

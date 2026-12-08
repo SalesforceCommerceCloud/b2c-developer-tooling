@@ -12,6 +12,7 @@
  * @module config/mapping
  */
 import type {AuthConfig, AuthMethod, AuthStrategy} from '../auth/types.js';
+import {defaultClientApiMethods} from '../auth/instance-auth.js';
 import {createUserAuthStrategy} from '../auth/oauth-pkce-fallback.js';
 import {getDefaultPublicClientId} from '../defaults.js';
 import {B2CInstance, type InstanceConfig} from '../instance/index.js';
@@ -201,6 +202,7 @@ export function mapDwJsonToNormalizedConfig(json: DwJsonConfig): NormalizedConfi
     scapiSchemas: json.scapiSchemas,
     instanceName: json.name,
     authMethods,
+    defaultClient: json.defaultClient,
     accountManagerHost: json.accountManagerHost,
     clientAuthMethod: json.clientAuthMethod,
     mrtProject: json.mrtProject,
@@ -372,6 +374,9 @@ export function mapNormalizedConfigToDwJson(config: Partial<NormalizedConfig>, n
   }
   if (config.certificatePassphrase !== undefined) {
     result.certificatePassphrase = config.certificatePassphrase;
+  }
+  if (config.defaultClient !== undefined) {
+    result.defaultClient = config.defaultClient;
   }
   if (config.selfSigned !== undefined) {
     result.selfSigned = config.selfSigned;
@@ -639,6 +644,7 @@ export function mergeConfigsWithProtection(
       // TLS/mTLS options
       certificate: overrides.certificate ?? base.certificate,
       certificatePassphrase: overrides.certificatePassphrase ?? base.certificatePassphrase,
+      defaultClient: overrides.defaultClient ?? base.defaultClient,
       selfSigned: overrides.selfSigned ?? base.selfSigned,
       selfSignedApi: overrides.selfSignedApi ?? base.selfSignedApi,
       // API backend
@@ -791,17 +797,27 @@ export function createInstanceFromConfig(config: NormalizedConfig, options?: Cre
     };
   }
 
-  let webdavFallbackStrategy: AuthStrategy | (() => AuthStrategy) | undefined = options?.webdavFallbackStrategy;
-  if (!webdavFallbackStrategy && options?.defaultWebDavClient) {
-    webdavFallbackStrategy = () =>
-      createUserAuthStrategy({
-        clientId: getDefaultPublicClientId(config.accountManagerHost),
-        accountManagerHost: config.accountManagerHost,
-        redirectUri: options.redirectUri,
-        openBrowser: options.openBrowser,
-        selfSignedApi: config.selfSignedApi,
-      });
+  const builtInSignIn = (): AuthStrategy =>
+    createUserAuthStrategy({
+      clientId: getDefaultPublicClientId(config.accountManagerHost),
+      accountManagerHost: config.accountManagerHost,
+      redirectUri: options?.redirectUri,
+      openBrowser: options?.openBrowser,
+      selfSignedApi: config.selfSignedApi,
+    });
+
+  if (config.defaultClient) {
+    // `default-client`: WebDAV signs in through the built-in client whatever else is
+    // configured; API calls use the configured client's client credentials or JWT.
+    authConfig.authMethods = defaultClientApiMethods(config.authMethods);
+    return new B2CInstance(instanceConfig, authConfig, {
+      oauthStrategy: options?.oauthStrategy,
+      webdavStrategy: options?.webdavFallbackStrategy ?? builtInSignIn,
+    });
   }
+
+  let webdavFallbackStrategy: AuthStrategy | (() => AuthStrategy) | undefined = options?.webdavFallbackStrategy;
+  if (!webdavFallbackStrategy && options?.defaultWebDavClient) webdavFallbackStrategy = builtInSignIn;
 
   return new B2CInstance(instanceConfig, authConfig, {oauthStrategy: options?.oauthStrategy, webdavFallbackStrategy});
 }

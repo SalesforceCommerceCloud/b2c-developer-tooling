@@ -79,6 +79,8 @@ export interface InstanceAuthConfig {
   authMethods?: AuthMethod[];
   clientId?: string;
   clientSecret?: string;
+  /** Use the built-in client for browser sign-in (dw.json `default-client`). */
+  defaultClient?: boolean;
   jwtCertPath?: string;
   jwtKeyPath?: string;
   password?: string;
@@ -104,6 +106,31 @@ export interface DescribeInstanceAuthOptions {
 
 function allows(methods: AuthMethod[] | undefined, method: AuthMethod): boolean {
   return !methods || methods.includes(method);
+}
+
+/** API methods tried when `authMethods` isn't set, in the commands' default order. */
+const DEFAULT_API_METHODS: AuthMethod[] = ['client-credentials', 'jwt', 'user'];
+
+/**
+ * The API methods `default-client` leaves to the configured client: client
+ * credentials and JWT, in `authMethods` order. Browser sign-in goes through the
+ * built-in client, which OCAPI and SCAPI don't accept yet; when SCAPI Admin APIs
+ * accept it, `default-client` should route SCAPI there too.
+ */
+export function defaultClientApiMethods(authMethods: AuthMethod[] | undefined): AuthMethod[] {
+  return (authMethods ?? DEFAULT_API_METHODS).filter((m) => m === 'client-credentials' || m === 'jwt');
+}
+
+/** The first method in `order` that the configured client can use. */
+function firstConfiguredMethod(config: InstanceAuthConfig, order: AuthMethod[]): InstanceAuthPath {
+  for (const method of order) {
+    if (method === 'client-credentials' && config.clientSecret) {
+      return {method: 'client-credentials', clientId: config.clientId};
+    }
+    if (method === 'jwt' && config.jwtCertPath && config.jwtKeyPath) return {method: 'jwt', clientId: config.clientId};
+    if (method === 'user') return {method: 'user', clientId: config.clientId};
+  }
+  return {method: 'none'};
 }
 
 function summarizeSession(session: AuthSession, builtInClientId: string): Omit<InstanceAuthSession, 'usedFor'> {
@@ -142,36 +169,47 @@ export function describeInstanceAuth(
 ): InstanceAuthSummary {
   const sessions = options.sessions ?? listAuthSessions();
   const builtInClientId = getDefaultPublicClientId(config.accountManagerHost ?? DEFAULT_ACCOUNT_MANAGER_HOST);
-  const methods = config.authMethods;
+  const builtInSignIn: InstanceAuthPath = {method: 'user', clientId: builtInClientId, builtInClient: true};
+  // With `default-client`, the configured client only serves client credentials and JWT.
+  const methods = config.defaultClient ? defaultClientApiMethods(config.authMethods) : config.authMethods;
 
-  // API client: configured credentials, else (CLI) the only stored session that isn't the built-in client's.
+  // API client: configured credentials in `authMethods` order (the order the
+  // commands use), else (CLI) the only stored session that isn't the built-in client's.
   let api: InstanceAuthPath = {method: 'none'};
+  let scapi: InstanceAuthPath = {method: 'none'};
   if (config.clientId) {
-    if (config.clientSecret && allows(methods, 'client-credentials')) {
-      api = {method: 'client-credentials', clientId: config.clientId};
-    } else if (config.jwtCertPath && config.jwtKeyPath && allows(methods, 'jwt')) {
-      api = {method: 'jwt', clientId: config.clientId};
-    } else if (allows(methods, 'user')) {
-      api = {method: 'user', clientId: config.clientId};
+    api = firstConfiguredMethod(config, methods ?? DEFAULT_API_METHODS);
+    // SCAPI Admin APIs don't accept browser-login tokens yet, so they skip `user`
+    // and take the first client-credentials or JWT method in the same order.
+    if (config.shortCode && config.tenantId) {
+      scapi = firstConfiguredMethod(
+        config,
+        (methods ?? DEFAULT_API_METHODS).filter((m) => m !== 'user'),
+      );
     }
-  } else if (options.reuseUnconfiguredSession && sessions.length === 1 && sessions[0].clientId !== builtInClientId) {
+  } else if (
+    !config.defaultClient &&
+    options.reuseUnconfiguredSession &&
+    sessions.length === 1 &&
+    sessions[0].clientId !== builtInClientId
+  ) {
     const [only] = sessions;
     api = {method: only.flow === 'client-credentials' ? 'client-credentials' : 'user', clientId: only.clientId};
+    if (config.shortCode && config.tenantId && api.method === 'client-credentials') scapi = {...api};
   }
-  if (api.clientId) api.builtInClient = api.clientId === builtInClientId;
-
-  // SCAPI Admin APIs don't accept browser-login tokens yet.
-  const scapiReady =
-    config.shortCode && config.tenantId && (api.method === 'client-credentials' || api.method === 'jwt');
-  const scapi: InstanceAuthPath = scapiReady ? {...api} : {method: 'none'};
+  for (const path of [api, scapi]) {
+    if (path.clientId) path.builtInClient = path.clientId === builtInClientId;
+  }
 
   let webdav: InstanceAuthPath = {method: 'none'};
-  if (config.username && config.password && allows(methods, 'basic')) {
+  if (config.defaultClient) {
+    webdav = {...builtInSignIn};
+  } else if (config.username && config.password && allows(methods, 'basic')) {
     webdav = {method: 'basic'};
   } else if (api.method !== 'none') {
     webdav = {...api};
   } else if (options.defaultWebDavClient && allows(methods, 'user')) {
-    webdav = {method: 'user', clientId: builtInClientId, builtInClient: true};
+    webdav = {...builtInSignIn};
   }
 
   const used: InstanceAuthSession[] = [];
