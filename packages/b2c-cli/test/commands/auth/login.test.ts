@@ -92,15 +92,14 @@ describe('auth login', () => {
     try {
       const file = join(dir, 'dw.json');
       writeFileSync(file, JSON.stringify({'client-id': 'project-client', 'default-client': true}));
-      for (const args of [
-        ['--config', file],
-        ['--config', file, '--client-id', 'flag-client'],
-      ]) {
+      const login = async (args: string[]) => {
         const command = createCommand(args);
         await command.init();
         sinon.stub(command, 'log');
         await command.run();
-      }
+      };
+      await login(['--config', file]);
+      await login(['--config', file, '--client-id', 'flag-client']);
     } finally {
       rmSync(dir, {recursive: true, force: true});
     }
