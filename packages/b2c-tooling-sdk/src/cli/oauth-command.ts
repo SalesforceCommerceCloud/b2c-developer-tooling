@@ -495,7 +495,7 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
   protected defaultClientNoApiAccessMessage(): string {
     return t(
       'error.defaultClientNoApiAccess',
-      "This command calls OCAPI or SCAPI, which the built-in client used by default-client can't access. Configure an API client with a client secret or JWT for these calls, or run without default-client.",
+      "This command calls APIs (OCAPI, SCAPI, or CIP) that the built-in client used by default-client can't access. Configure an API client with a client secret or JWT for these calls, or run without default-client.",
     );
   }
 

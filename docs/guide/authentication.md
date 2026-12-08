@@ -454,7 +454,7 @@ b2c auth login --default-client
 b2c webdav ls --root temp --server my-sandbox.dx.commercecloud.salesforce.com --default-client
 ```
 
-The built-in client has no OCAPI or SCAPI access, so those calls keep using the configured API client's client credentials or JWT. This lets you upload code as yourself while an API client with a secret handles the API calls:
+The built-in client has no OCAPI, SCAPI, or CIP access, so those calls keep using the configured API client's client credentials or JWT. This lets you upload code as yourself while an API client with a secret handles the API calls:
 
 ```json
 {
