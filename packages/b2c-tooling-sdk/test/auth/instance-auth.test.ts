@@ -89,6 +89,47 @@ describe('auth/instance-auth', () => {
     expect(summary.ocapi.method).to.equal('user');
   });
 
+  it('follows the authMethods order, with SCAPI skipping browser sign-in', () => {
+    const summary = describeInstanceAuth(
+      {
+        clientId: 'my-client',
+        clientSecret: 's',
+        shortCode: 'abc',
+        tenantId: 'zzxy_prd',
+        authMethods: ['user', 'client-credentials'],
+      },
+      {sessions: []},
+    );
+    expect(summary.webdav).to.deep.equal({method: 'user', clientId: 'my-client', builtInClient: false});
+    expect(summary.ocapi).to.deep.equal({method: 'user', clientId: 'my-client', builtInClient: false});
+    expect(summary.scapi).to.deep.equal({method: 'client-credentials', clientId: 'my-client', builtInClient: false});
+  });
+
+  it('prefers JWT over client credentials when listed first', () => {
+    const summary = describeInstanceAuth(
+      {
+        clientId: 'my-client',
+        clientSecret: 's',
+        jwtCertPath: 'cert.pem',
+        jwtKeyPath: 'key.pem',
+        shortCode: 'abc',
+        tenantId: 'zzxy_prd',
+        authMethods: ['jwt', 'client-credentials'],
+      },
+      {sessions: []},
+    );
+    expect(summary.ocapi.method).to.equal('jwt');
+    expect(summary.scapi.method).to.equal('jwt');
+  });
+
+  it('reports no SCAPI access when authMethods allows only browser sign-in', () => {
+    const summary = describeInstanceAuth(
+      {clientId: 'my-client', clientSecret: 's', shortCode: 'abc', tenantId: 'zzxy_prd', authMethods: ['user']},
+      {sessions: []},
+    );
+    expect(summary.scapi).to.deep.equal({method: 'none'});
+  });
+
   it('uses the API client for SCAPI with a stateless flow and tenant', () => {
     const summary = describeInstanceAuth(
       {clientId: 'my-client', clientSecret: 's', shortCode: 'abc', tenantId: 'zzxy_prd'},
