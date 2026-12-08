@@ -7,7 +7,7 @@
 import {expect} from 'chai';
 import sinon from 'sinon';
 import {Config, ux} from '@oclif/core';
-import type {StorefrontManageAccess} from '@salesforce/b2c-tooling-sdk/operations/mrt';
+import {MrtManageAccessError, type StorefrontManageAccess} from '@salesforce/b2c-tooling-sdk/operations/mrt';
 import MrtProjectManageAccessSet from '../../../../../src/commands/mrt/project/manage-access/set.js';
 import {isolateConfig, restoreConfig} from '@salesforce/b2c-tooling-sdk/test-utils';
 import {stubParse} from '../../../../helpers/stub-parse.js';
@@ -173,7 +173,7 @@ describe('mrt project manage-access set', () => {
     it('skips the prompt but still prints the plan and warnings before applying', async () => {
       const {command, log, confirm, set} = await createCommand(
         {'legacy-mrt-api': 'false', yes: true},
-        {interactive: false},
+        {interactive: false, access: {...ACCESS, scapiEnabled: true}},
       );
 
       await command.run();
@@ -329,7 +329,7 @@ describe('mrt project manage-access set', () => {
     it('accepts a subset of keys', async () => {
       const {command, set} = await createCommand(
         {file: 'access.json', yes: true},
-        {files: {'access.json': '{"legacy-mrt-api":false}'}},
+        {files: {'access.json': '{"legacy-mrt-api":false}'}, access: {...ACCESS, scapiEnabled: true}},
       );
 
       await command.run();
@@ -394,5 +394,94 @@ describe('mrt project manage-access set', () => {
       expect((error as Error).message).to.include('Permission denied');
     }
     expect(log.getCalls().some((c) => String(c.args[0]).includes('permissions updated'))).to.equal(false);
+  });
+
+  describe('no write path', () => {
+    it('rejects a change that turns off the last write path, before prompting or calling the API', async () => {
+      const {command, log, confirm, set} = await createCommand({'legacy-mrt-api': 'false'});
+
+      await expectError(
+        command,
+        'Cannot apply: the resulting state for storefront "sf" would be scapi=false (already false) and legacy-mrt-api=false.',
+      );
+      await expectError(command, 'neither the SCAPI MRT Admin API nor the direct MRT API could update it');
+      expect(confirm.called).to.equal(false);
+      expect(set.called).to.equal(false);
+      expect(log.called).to.equal(false);
+    });
+
+    it('rejects turning both off at once, even with --yes and --json', async () => {
+      const {command, set} = await createCommand(
+        {scapi: 'false', 'legacy-mrt-api': 'false', yes: true},
+        {access: {...ACCESS, scapiEnabled: true}, json: true},
+      );
+
+      await expectError(command, 'would be scapi=false and legacy-mrt-api=false.');
+      expect(set.called).to.equal(false);
+    });
+
+    it('allows turning one off while the other stays on', async () => {
+      const {command, set} = await createCommand(
+        {scapi: 'false', yes: true},
+        {access: {...ACCESS, scapiEnabled: true, mrtApiEnabled: true}},
+      );
+
+      await command.run();
+
+      expect(set.firstCall.args[0]).to.include({scapiEnabled: false});
+    });
+  });
+
+  describe('MRT rejections', () => {
+    it('names the role from MRT on a permission error and states nothing was applied', async () => {
+      const {command, log, set} = await createCommand({ui: 'b2c', yes: true});
+      set.rejects(new MrtManageAccessError('sf', 403, 'Only project admins may set ui_managed_at.'));
+
+      await expectError(
+        command,
+        'Permission denied updating manage-access for storefront "sf": Only project admins may set ui_managed_at.\nAsk a user with the required role to make this change, or request that role for your account. No changes were applied.',
+      );
+      expect(log.getCalls().some((c) => String(c.args[0]).includes('permissions updated'))).to.equal(false);
+    });
+
+    it('states nothing was applied on any other MRT rejection', async () => {
+      const {command, set} = await createCommand({scapi: 'true', yes: true});
+      set.rejects(new MrtManageAccessError('sf', 400, 'Some validation failed.'));
+
+      await expectError(
+        command,
+        'Failed to update manage-access for storefront "sf": Some validation failed.\nThe update is all-or-nothing, so no changes were applied.',
+      );
+    });
+
+    for (const status of [500, 502, 504]) {
+      it(`does not claim nothing was applied on a ${status}, and says how to check`, async () => {
+        const {command, set} = await createCommand({scapi: 'true', yes: true});
+        set.rejects(new MrtManageAccessError('sf', status, `HTTP ${status}`));
+
+        try {
+          await command.run();
+          expect.fail('should have thrown');
+        } catch (error) {
+          const {message} = error as Error;
+          expect(message).to.include(`Failed to update manage-access for storefront "sf": HTTP ${status}`);
+          expect(message).to.include('the update may or may not have been applied');
+          expect(message).to.include('Run `b2c mrt project manage-access get -p sf` to check the current state');
+          expect(message).not.to.include('no changes were applied');
+        }
+      });
+    }
+
+    it('leaves errors that did not come from an MRT response unchanged', async () => {
+      const {command, set} = await createCommand({scapi: 'true', yes: true});
+      set.rejects(new Error('fetch failed'));
+
+      try {
+        await command.run();
+        expect.fail('should have thrown');
+      } catch (error) {
+        expect((error as Error).message).to.equal('fetch failed');
+      }
+    });
   });
 });

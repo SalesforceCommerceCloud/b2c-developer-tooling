@@ -481,7 +481,7 @@ export type {
 } from './b2c-config.js';
 
 // Storefront manage-access operations
-export {getStorefrontManageAccess, setStorefrontManageAccess} from './manage-access.js';
+export {getStorefrontManageAccess, MrtManageAccessError, setStorefrontManageAccess} from './manage-access.js';
 export type {
   GetStorefrontManageAccessOptions,
   SetStorefrontManageAccessOptions,
