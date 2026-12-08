@@ -130,6 +130,45 @@ describe('auth/instance-auth', () => {
     expect(summary.scapi).to.deep.equal({method: 'none'});
   });
 
+  describe('defaultClient', () => {
+    it('signs in to WebDAV with the built-in client and keeps client credentials for APIs', () => {
+      const summary = describeInstanceAuth(
+        {
+          username: 'u',
+          password: 'p',
+          clientId: 'my-client',
+          clientSecret: 's',
+          shortCode: 'abc',
+          tenantId: 'zzxy_prd',
+          authMethods: ['user', 'client-credentials'],
+          defaultClient: true,
+        },
+        {sessions: [session(DEFAULT_PUBLIC_CLIENT_ID)]},
+      );
+      expect(summary.webdav).to.deep.equal({method: 'user', clientId: DEFAULT_PUBLIC_CLIENT_ID, builtInClient: true});
+      expect(summary.ocapi).to.deep.equal({method: 'client-credentials', clientId: 'my-client', builtInClient: false});
+      expect(summary.scapi).to.deep.equal({method: 'client-credentials', clientId: 'my-client', builtInClient: false});
+      expect(summary.sessions.map((s) => s.usedFor)).to.deep.equal([['webdav']]);
+    });
+
+    it('reports no API access for a client without a secret or JWT', () => {
+      const summary = describeInstanceAuth(
+        {clientId: 'my-public', defaultClient: true},
+        {sessions: [session('my-public')], reuseUnconfiguredSession: true},
+      );
+      expect(summary.ocapi).to.deep.equal({method: 'none'});
+      expect(summary.webdav.builtInClient).to.equal(true);
+    });
+
+    it('does not reuse another stored session for API calls', () => {
+      const summary = describeInstanceAuth(
+        {defaultClient: true},
+        {sessions: [session('cli-login', {flow: 'client-credentials'})], reuseUnconfiguredSession: true},
+      );
+      expect(summary.ocapi).to.deep.equal({method: 'none'});
+    });
+  });
+
   it('uses the API client for SCAPI with a stateless flow and tenant', () => {
     const summary = describeInstanceAuth(
       {clientId: 'my-client', clientSecret: 's', shortCode: 'abc', tenantId: 'zzxy_prd'},

@@ -96,6 +96,11 @@ export const DW_JSON_FIELDS: Record<string, JsonSchema> = {
     type: 'boolean',
     description: 'Shorthand for `"auth-methods": ["user"]` (browser login). Do not combine with `auth-methods`.',
   },
+  'default-client': {
+    type: 'boolean',
+    description:
+      "Sign in through the browser with the built-in client wherever browser sign-in is accepted (today, WebDAV), and use the configured API client's client credentials or JWT for other requests. Env: `SFCC_DEFAULT_CLIENT`.",
+  },
   'account-manager-host': {
     type: 'string',
     description: 'Account Manager hostname override. Env: `SFCC_ACCOUNT_MANAGER_HOST`.',

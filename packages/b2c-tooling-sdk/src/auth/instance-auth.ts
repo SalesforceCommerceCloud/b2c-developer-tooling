@@ -79,6 +79,8 @@ export interface InstanceAuthConfig {
   authMethods?: AuthMethod[];
   clientId?: string;
   clientSecret?: string;
+  /** Use the built-in client for browser sign-in (dw.json `default-client`). */
+  defaultClient?: boolean;
   jwtCertPath?: string;
   jwtKeyPath?: string;
   password?: string;
@@ -108,6 +110,16 @@ function allows(methods: AuthMethod[] | undefined, method: AuthMethod): boolean 
 
 /** API methods tried when `authMethods` isn't set, in the commands' default order. */
 const DEFAULT_API_METHODS: AuthMethod[] = ['client-credentials', 'jwt', 'user'];
+
+/**
+ * The API methods `default-client` leaves to the configured client: client
+ * credentials and JWT, in `authMethods` order. Browser sign-in goes through the
+ * built-in client, which only WebDAV accepts today; when SCAPI Admin APIs
+ * accept browser sign-in, `default-client` should route SCAPI there too.
+ */
+export function defaultClientApiMethods(authMethods: AuthMethod[] | undefined): AuthMethod[] {
+  return (authMethods ?? DEFAULT_API_METHODS).filter((m) => m === 'client-credentials' || m === 'jwt');
+}
 
 /** The first method in `order` that the configured client can use. */
 function firstConfiguredMethod(config: InstanceAuthConfig, order: AuthMethod[]): InstanceAuthPath {
@@ -157,7 +169,9 @@ export function describeInstanceAuth(
 ): InstanceAuthSummary {
   const sessions = options.sessions ?? listAuthSessions();
   const builtInClientId = getDefaultPublicClientId(config.accountManagerHost ?? DEFAULT_ACCOUNT_MANAGER_HOST);
-  const methods = config.authMethods;
+  const builtInSignIn: InstanceAuthPath = {method: 'user', clientId: builtInClientId, builtInClient: true};
+  // With `default-client`, the configured client only serves client credentials and JWT.
+  const methods = config.defaultClient ? defaultClientApiMethods(config.authMethods) : config.authMethods;
 
   // API client: configured credentials in `authMethods` order (the order the
   // commands use), else (CLI) the only stored session that isn't the built-in client's.
@@ -173,7 +187,12 @@ export function describeInstanceAuth(
         (methods ?? DEFAULT_API_METHODS).filter((m) => m !== 'user'),
       );
     }
-  } else if (options.reuseUnconfiguredSession && sessions.length === 1 && sessions[0].clientId !== builtInClientId) {
+  } else if (
+    !config.defaultClient &&
+    options.reuseUnconfiguredSession &&
+    sessions.length === 1 &&
+    sessions[0].clientId !== builtInClientId
+  ) {
     const [only] = sessions;
     api = {method: only.flow === 'client-credentials' ? 'client-credentials' : 'user', clientId: only.clientId};
     if (config.shortCode && config.tenantId && api.method === 'client-credentials') scapi = {...api};
@@ -183,12 +202,14 @@ export function describeInstanceAuth(
   }
 
   let webdav: InstanceAuthPath = {method: 'none'};
-  if (config.username && config.password && allows(methods, 'basic')) {
+  if (config.defaultClient) {
+    webdav = {...builtInSignIn};
+  } else if (config.username && config.password && allows(methods, 'basic')) {
     webdav = {method: 'basic'};
   } else if (api.method !== 'none') {
     webdav = {...api};
   } else if (options.defaultWebDavClient && allows(methods, 'user')) {
-    webdav = {method: 'user', clientId: builtInClientId, builtInClient: true};
+    webdav = {...builtInSignIn};
   }
 
   const used: InstanceAuthSession[] = [];

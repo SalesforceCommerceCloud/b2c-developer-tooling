@@ -333,6 +333,7 @@ The schema accepts every supported spelling (kebab-case, camelCase, and legacy a
 | `jwt-passphrase`<br>`SFCC_JWT_PASSPHRASE`             | Passphrase for an encrypted private key.                                                                                            |
 | `auth-methods`<br>`SFCC_AUTH_METHODS`                 | Ordered JSON array or comma-separated environment value; see [authentication methods](#overriding-authentication-behavior).         |
 | `user-auth`                                           | Set `true` to sign in with your Account Manager account in the browser. Don't combine with `auth-methods`. CLI flag: `--user-auth`. |
+| `default-client`<br>`SFCC_DEFAULT_CLIENT`             | Set `true` to sign in to WebDAV with the [built-in client](/guide/authentication#which-credentials-webdav-uses).                    |
 | `account-manager-host`<br>`SFCC_ACCOUNT_MANAGER_HOST` | Account Manager hostname override.                                                                                                  |
 
 ### Client Authentication Method {#client-authentication-method}

@@ -109,7 +109,7 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
     }),
     'default-client': Flags.boolean({
       description:
-        'Use browser sign-in with the built-in client, ignoring any configured OAuth client (env: SFCC_DEFAULT_CLIENT)',
+        'Use browser sign-in with the built-in client; instance commands keep the configured client for OCAPI and SCAPI (env: SFCC_DEFAULT_CLIENT)',
       env: 'SFCC_DEFAULT_CLIENT',
       default: false,
       helpGroup: 'AUTH',
@@ -149,7 +149,7 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
     }),
   };
 
-  /** Whether `--default-client` (or SFCC_DEFAULT_CLIENT) replaces any configured OAuth client. */
+  /** Whether browser sign-in uses the built-in client (`--default-client` or SFCC_DEFAULT_CLIENT). */
   protected get useDefaultClient(): boolean {
     return (this.flags as Record<string, unknown> | undefined)?.['default-client'] === true;
   }
@@ -379,8 +379,9 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
    * Drops the configured OAuth client (from any source, including env vars and dw.json) and
    * selects browser sign-in, so the built-in public client is used. Instance settings such as
    * the server stay as configured. Client flags on the command line contradict the flag.
+   * Instance commands override this to keep the client for OCAPI and SCAPI.
    */
-  private applyDefaultClient(): void {
+  protected applyDefaultClient(): void {
     const conflict = DEFAULT_CLIENT_CONFLICTS.find((flag) =>
       this._rawArgv.some((arg) => arg === flag || arg.startsWith(`${flag}=`)),
     );
@@ -442,11 +443,11 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
     return Boolean(config.clientId && config.clientSecret);
   }
 
-  /** Error message for OCAPI or SCAPI calls attempted with the built-in client (`--default-client`). */
+  /** Error message for OCAPI or SCAPI calls under `default-client` without client credentials or JWT. */
   protected defaultClientNoApiAccessMessage(): string {
     return t(
       'error.defaultClientNoApiAccess',
-      "This command calls OCAPI or SCAPI, which the built-in client used by --default-client can't access. Run it without --default-client and with an API client configured.",
+      "This command calls OCAPI or SCAPI, which the built-in client used by default-client can't access. Configure an API client with a client secret or JWT for these calls, or run without default-client.",
     );
   }
 

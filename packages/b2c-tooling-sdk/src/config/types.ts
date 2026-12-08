@@ -209,6 +209,12 @@ export interface NormalizedConfig {
   certificate?: string;
   /** Passphrase for the certificate */
   certificatePassphrase?: string;
+  /**
+   * Use the built-in public client for browser sign-in, wherever browser
+   * sign-in is accepted (today, WebDAV). Other requests keep using the
+   * configured API client's client credentials or JWT.
+   */
+  defaultClient?: boolean;
   /** Whether to skip SSL/TLS certificate verification (self-signed certs) */
   selfSigned?: boolean;
   /**
