@@ -4,7 +4,7 @@
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
 import {expect} from 'chai';
-import {ImplicitOAuthStrategy, PkceOAuthStrategy} from '../../src/auth/index.js';
+import {ImplicitOAuthStrategy, PkceOAuthStrategy, ScopeNotGrantedError} from '../../src/auth/index.js';
 import {createFallbackBackend} from '../../src/clients/scapi-fallback-backend.js';
 import {
   assertOcapiCompatibilityAllowed,
@@ -156,6 +156,38 @@ describe('createFallbackBackend', () => {
       await backend.doRead();
       await backend.doWrite('payload');
       expect(ocapiWriteCalls).to.equal(1);
+    });
+
+    it('leads with the missing-scope error when the OCAPI fallback also fails', async () => {
+      const scopeError = new ScopeNotGrantedError({
+        clientId: 'my-client',
+        candidates: [['sfcc.sites.rw'], ['sfcc.sites']],
+        baseScopes: ['SALESFORCE_COMMERCE_API:abcd_001'],
+      });
+      const scapi = makeBackend('scapi', {
+        doRead: async () => {
+          throw scopeError;
+        },
+      });
+      const ocapi = makeBackend('ocapi', {
+        doRead: async () => {
+          throw new Error("Failed to get site X: Access to resource isn't allowed for the current client.");
+        },
+      });
+
+      try {
+        await createFallbackBackend<TestBackend>(scapi, ocapi, 'test').doRead();
+        expect.fail('should have thrown');
+      } catch (error) {
+        const e = error as Error & {scapiError?: unknown};
+        const [firstLine, ...rest] = e.message.split('\n');
+        expect(firstLine).to.equal(scopeError.message);
+        expect(firstLine).to.include('sfcc.sites.rw or sfcc.sites');
+        expect(rest.join('\n')).to.include(
+          "The OCAPI fallback also failed: Failed to get site X: Access to resource isn't allowed",
+        );
+        expect(e.scapiError).to.equal(scopeError);
+      }
     });
   });
 

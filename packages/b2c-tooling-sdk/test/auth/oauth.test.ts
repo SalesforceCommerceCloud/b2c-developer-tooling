@@ -7,7 +7,12 @@
 import {expect} from 'chai';
 import {http, HttpResponse} from 'msw';
 import {setupServer} from 'msw/node';
-import {AccountManagerTokenError, OAuthStrategy, decodeJWT} from '@salesforce/b2c-tooling-sdk/auth';
+import {
+  AccountManagerTokenError,
+  OAuthStrategy,
+  ScopeNotGrantedError,
+  decodeJWT,
+} from '@salesforce/b2c-tooling-sdk/auth';
 
 const AM_HOST = 'account.demandware.com';
 const AM_URL = `https://${AM_HOST}/dwsso/oauth2/access_token`;
@@ -678,7 +683,7 @@ describe('auth/oauth', () => {
         expect(amCallCount).to.equal(1);
       });
 
-      it('throws the last invalid_scope when all candidates fail', async () => {
+      it('throws ScopeNotGrantedError naming the scopes when all candidates fail', async () => {
         server.use(
           http.post(AM_URL, async () => {
             return HttpResponse.json({error: 'invalid_scope'}, {status: 400});
@@ -694,7 +699,14 @@ describe('auth/oauth', () => {
           await strategy.getAccessTokenForCascade([['sfcc.jobs.rw'], ['sfcc.jobs']]);
           expect.fail('should have thrown');
         } catch (error) {
-          expect((error as Error).message).to.include('invalid_scope');
+          expect(error).to.be.instanceOf(ScopeNotGrantedError);
+          const e = error as ScopeNotGrantedError;
+          // Still recognized as invalid_scope by fallback detection.
+          expect(e.message).to.include('invalid_scope');
+          expect(e.message).to.include('test-client-cascade-4');
+          expect(e.message).to.include('Add sfcc.jobs.rw or sfcc.jobs');
+          expect(e.candidates).to.deep.equal([['sfcc.jobs.rw'], ['sfcc.jobs']]);
+          expect((e.cause as Error).message).to.include('Failed to get access token: 400');
         }
       });
 
