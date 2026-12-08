@@ -1,4 +1,5 @@
 {
+  "b2c-cli/b2c-acs-intake-validation": "Validate an ACS discovery questionnaire: fill gaps, confirm critical answers, flag blockers.",
   "b2c-cli/b2c-am": "Account Manager API clients, users, roles, and orgs; onboard developers or provision CI clients.",
   "b2c-cli/b2c-bm-users-roles": "Business Manager users, access roles, permissions, and per-user access keys on an instance.",
   "b2c-cli/b2c-cap": "Operate Commerce App Packages: validate, package, install, uninstall, list, and pull apps.",

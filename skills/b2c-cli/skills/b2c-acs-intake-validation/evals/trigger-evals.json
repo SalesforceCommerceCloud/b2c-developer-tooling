@@ -1,0 +1,14 @@
+[
+  {"query": "The partner sent back the Agentic Commerce Search discovery questionnaire. Can you check it and tell me what's missing before we start onboarding?", "should_trigger": true},
+  {"query": "Validate this ACS discovery questionnaire and walk me through filling in the blanks.", "should_trigger": true},
+  {"query": "Here's the exported discovery doc as a .docx. Double-check the critical answers like realm ID, site ID, activity data, and product slicing with me.", "should_trigger": true},
+  {"query": "Is this customer intake form complete enough to start Agentic Commerce Search onboarding, or are there blockers?", "should_trigger": true},
+  {"query": "Go through the discovery questionnaire section by section, ask me for anything still showing placeholder text, and give me a final completed version.", "should_trigger": true},
+  {"query": "The customer left the catalog data and current-state search sections of the intake doc blank. Help me figure out where to find those answers in Business Manager.", "should_trigger": true},
+  {"query": "Run /b2c-acs-intake-validation on the questionnaire I saved to ~/acs-intake/my-site/intake-original.docx.", "should_trigger": true},
+  {"query": "Check whether Agentic Commerce Search is serving on my site and compare it with native search.", "should_trigger": false},
+  {"query": "Export my master catalog from the sandbox so I can send it to the onboarding team.", "should_trigger": false},
+  {"query": "Extend my sandbox so it doesn't expire next week.", "should_trigger": false},
+  {"query": "List the sites on my staging instance and their locales.", "should_trigger": false},
+  {"query": "Write a form in my SFRA cartridge that collects the shopper's shipping address.", "should_trigger": false}
+]
