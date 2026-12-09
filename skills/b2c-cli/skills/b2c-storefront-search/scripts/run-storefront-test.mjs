@@ -63,6 +63,7 @@ const OPTIONS = {
   headed: {type: 'boolean'},
   'no-screenshots': {type: 'boolean'},
   'skip-api': {type: 'boolean'},
+  'storefront-only': {type: 'boolean'},
   force: {type: 'boolean'},
   yes: {type: 'boolean', short: 'y'},
   help: {type: 'boolean', short: 'h'},
@@ -120,6 +121,9 @@ Search queries (the test cases), one of:
   --headed                 Show the browser while it searches
   --no-screenshots         Skip the screenshot per query
   --skip-api               Phase on: do not capture the Shopper Search API
+  --storefront-only        Test the storefront only, ACS on and off, without the Shopper Search API:
+                           no API captures and no b2c search status; you confirm each ACS switch
+                           (Enter), and the sort menu shows that the page changed
   --force                  Continue when a check does not match the phase (no waiting)
   -y, --yes                Do not ask for confirmation
 
@@ -191,7 +195,10 @@ function ask(question, {hidden = false} = {}) {
         w(line);
       } else pendingLines.push(line);
     });
+    const self = reader;
     reader.on('close', () => {
+      // Closed by closeAsk (between questions) is not the end of the input.
+      if (self.closedOnPurpose) return;
       readerClosed = true;
       if (waiting) waiting('');
     });
@@ -205,12 +212,16 @@ function ask(question, {hidden = false} = {}) {
     reader.setPrompt(question);
     reader.prompt();
     muted = hidden;
+    // An empty line typed before this question (a pasted answer ending in a line break, or Enter
+    // pressed twice) is not an answer to it.
+    while (pendingLines.length && !pendingLines[0].trim()) pendingLines.shift();
     if (pendingLines.length) done(pendingLines.shift());
     else if (readerClosed) done('');
     else waiting = done;
   });
 }
 const closeAsk = () => {
+  if (reader) reader.closedOnPurpose = true;
   reader?.close();
   reader = undefined;
 };
@@ -270,8 +281,6 @@ const sortQueries = (() => {
 const sortQueriesFile = 'storefront-sort-queries.txt';
 if (sortQueries) writeFileSync(sortQueriesFile, `${sortQueries.join('\n')}\n`);
 const statusQueries = opt['status-query'] ?? queries.filter((q) => q.split(/\s+/).length > 1).slice(0, 2);
-if (both && !statusQueries.length)
-  fail('Both phases need a multi-word query to watch the ACS switch: add one, or pass --status-query.', 2);
 
 // --- Questions in the terminal, before any request ---------------------------------
 
@@ -302,7 +311,9 @@ if (env.SFCC_STOREFRONT_USER && env.SFCC_STOREFRONT_PASSWORD) {
 }
 
 // The Shopper Search API settings `b2c search` needs: option > SFCC_* > dw.json > asked for.
-console.log('-- Shopper Search API (b2c search status and capture)');
+// None of them set means a storefront-only run: in a terminal the command asks first, since
+// whether SCAPI is worth comparing depends on how the storefront is built.
+console.log('-- Shopper Search API (SCAPI), optional');
 const dwFile = 'dw.json';
 const dw = existsSync(dwFile) ? JSON.parse(readFileSync(dwFile, 'utf8')) : undefined;
 const API_SETTINGS = [
@@ -312,18 +323,45 @@ const API_SETTINGS = [
   {key: 'slas-client-id', envName: 'SFCC_SLAS_CLIENT_ID', dwKey: 'slasClientId', ask: 'SLAS client ID: '},
 ];
 const site = {};
-for (const a of API_SETTINGS) {
-  site[a.key] = opt[a.key] ?? process.env[a.envName] ?? dw?.[a.dwKey];
-  if (!site[a.key] && interactive) site[a.key] = (await ask(a.ask)).trim();
+for (const a of API_SETTINGS) site[a.key] = opt[a.key] ?? process.env[a.envName] ?? dw?.[a.dwKey];
+const SCAPI_WHY =
+  '   Whether comparing SCAPI makes sense depends on how the storefront is built:\n' +
+  '   - PWA Kit and other headless storefronts call SCAPI from the browser, so SCAPI shows what the\n' +
+  '     page asks for, and the SCAPI columns explain the page.\n' +
+  '   - SFRA and SiteGenesis build the page on the server and do not call SCAPI. SCAPI is then a\n' +
+  '     separate channel (apps, headless clients); comparing it says little about the page shoppers see.\n' +
+  '   Not sure? Open the search page with the browser developer tools: requests to\n' +
+  '   .../shopper-search/... mean the page calls SCAPI.';
+let storefrontOnly = Boolean(opt['storefront-only']);
+if (!storefrontOnly && !API_SETTINGS.some((a) => site[a.key])) {
+  if (interactive) {
+    console.log(`   No SCAPI settings are set.\n${SCAPI_WHY}`);
+    storefrontOnly = !/^y/i.test(
+      (await ask('   Compare with SCAPI too (needs tenant, short code, site, SLAS client)? [y/N] ')).trim(),
+    );
+  } else storefrontOnly = true;
 }
-const missingSite = API_SETTINGS.filter((a) => !site[a.key]);
+if (storefrontOnly) {
+  console.log(
+    '   Storefront only: ACS on and off on the search page; no SCAPI captures and no b2c search status.\n' +
+      '   You confirm each ACS switch in Business Manager here, and the sort menu shows the page changed.',
+  );
+} else {
+  console.log(SCAPI_WHY);
+  for (const a of API_SETTINGS) if (!site[a.key] && interactive) site[a.key] = (await ask(a.ask)).trim();
+}
+if (both && !storefrontOnly && !statusQueries.length)
+  fail('Both phases need a multi-word query to watch the ACS switch: add one, or pass --status-query.', 2);
+const missingSite = storefrontOnly ? [] : API_SETTINGS.filter((a) => !site[a.key]);
 if (missingSite.length)
   fail(
     `Missing ${missingSite.map((a) => `--${a.key}`).join(', ')}. Put them in --config, dw.json, or SFCC_* variables,\n` +
       'or run this in a terminal to be asked for them.',
     2,
   );
-if (!dw) {
+if (storefrontOnly) {
+  // Nothing to write or check: no b2c search command runs.
+} else if (!dw) {
   writeFileSync(
     dwFile,
     `${JSON.stringify(Object.fromEntries(API_SETTINGS.map((a) => [a.dwKey, site[a.key]])), null, 2)}\n`,
@@ -334,8 +372,8 @@ if (!dw) {
   if (differs.length)
     console.log(`WARN: using ${differs.map((a) => `--${a.key} ${site[a.key]}`).join(', ')} instead of ${dwFile}.`);
 }
-let clientType = opt['slas-client-type']?.toLowerCase();
-if (clientType && clientType !== 'public' && clientType !== 'private')
+let clientType = storefrontOnly ? 'none' : opt['slas-client-type']?.toLowerCase();
+if (clientType && clientType !== 'public' && clientType !== 'private' && clientType !== 'none')
   fail('--slas-client-type is private or public.', 2);
 if (!clientType) clientType = env.SFCC_SLAS_CLIENT_SECRET ? 'private' : undefined;
 if (!clientType && interactive)
@@ -349,7 +387,8 @@ if (clientType === 'private' && !env.SFCC_SLAS_CLIENT_SECRET) {
   if (!env.SFCC_SLAS_CLIENT_SECRET) fail('The SLAS client secret is needed for a private client.', 2);
   console.log('Secret kept in memory for this run only.');
 }
-if (clientType === 'public') delete env.SFCC_SLAS_CLIENT_SECRET;
+if (clientType !== 'private') delete env.SFCC_SLAS_CLIENT_SECRET;
+const siteName = site['site-id'] ?? 'the site';
 // Passed as flags so a dw.json or instance config elsewhere cannot point at another site.
 const siteFlags = [
   ...API_SETTINGS.flatMap((a) => [`--${a.key}`, site[a.key]]),
@@ -442,13 +481,23 @@ const SORTS = [
 
 step(2, 'Inputs');
 const rows = [
-  ['Phase', both ? 'ACS on, then ACS off (you switch it in Business Manager; status is checked)' : `ACS ${phase}`],
+  [
+    'Phase',
+    both
+      ? `ACS on, then ACS off (you switch it in Business Manager; ${storefrontOnly ? 'you confirm each switch here' : 'status is checked'})`
+      : `ACS ${phase}`,
+  ],
+  ...(storefrontOnly ? [['SCAPI', 'not compared (storefront only)']] : []),
   ['Storefront', `${baseUrl}${opt['search-path'] ?? '/search'}`],
   ['Storefront login', env.SFCC_STOREFRONT_USER ? 'username and password set' : 'none'],
-  ['Tenant / short code', `${site['tenant-id']} / ${site['short-code']}`],
-  ['Site', site['site-id']],
-  ['SLAS client', `${site['slas-client-id']} (${clientType}${clientType === 'private' ? ', secret set' : ''})`],
-  ...(opt.locale || opt.currency
+  ...(storefrontOnly
+    ? []
+    : [
+        ['Tenant / short code', `${site['tenant-id']} / ${site['short-code']}`],
+        ['Site', site['site-id']],
+        ['SLAS client', `${site['slas-client-id']} (${clientType}${clientType === 'private' ? ', secret set' : ''})`],
+      ]),
+  ...(!storefrontOnly && (opt.locale || opt.currency)
     ? [['Locale / currency', `${opt.locale ?? 'site default'} / ${opt.currency ?? 'site default'}`]]
     : []),
   ['Queries', `${queries.length}, ${querySource}`],
@@ -460,13 +509,17 @@ const rows = [
       ? `${sortQueries.length} (sorts, filters, variants, prices): ${sortQueries.join(' | ')}`
       : 'all queries (sorts, filters, variants, prices)',
   ],
-  ['Status queries', statusQueries.join(' | ') || '(none: status check skipped)'],
-  [
-    'API captures',
-    phase !== 'off' && !opt['skip-api']
-      ? `ACS and native, default order for all queries and 3 sorts for ${sortQueries ? 'the sample' : 'all queries'} (with ACS on)`
-      : 'none',
-  ],
+  ...(storefrontOnly ? [] : [['Status queries', statusQueries.join(' | ') || '(none: status check skipped)']]),
+  ...(storefrontOnly
+    ? []
+    : [
+        [
+          'API captures',
+          phase !== 'off' && !opt['skip-api']
+            ? `ACS and native, default order for all queries and 3 sorts for ${sortQueries ? 'the sample' : 'all queries'} (with ACS on)`
+            : 'none',
+        ],
+      ]),
   ['b2c CLI', b2c.join(' ')],
   ['Report', opt.report],
 ];
@@ -500,7 +553,15 @@ function acsStatus() {
 }
 
 // One check: stops the run when ACS is not in the state the phase needs (unless --force).
-function checkState(phase) {
+async function checkState(phase) {
+  if (storefrontOnly) {
+    console.log(
+      `Storefront only: b2c search status is not run. Check in Business Manager that Agentic Commerce Search\n` +
+        `is ${phase === 'on' ? 'ON' : 'OFF'} for ${siteName}:\n${BM_PATH}`,
+    );
+    if (interactive && !opt.force) await ask(`Press Enter when ACS is ${phase} (Ctrl-C stops). `);
+    return;
+  }
   if (!statusQueries.length) {
     console.log('No multi-word query found; skipped. Pass --status-query "<two or more words>" to check.');
     return;
@@ -522,6 +583,26 @@ function checkState(phase) {
 // Checks status every 30 seconds until ACS reaches the state, or the wait runs out. It never
 // changes Business Manager; the user does.
 async function waitForState(want) {
+  if (storefrontOnly) {
+    // No status to read: in a terminal the user confirms the switch. Otherwise, for ACS off,
+    // the storefront sort menu is probed until the ACS sort options are gone.
+    if (interactive) {
+      await ask(`  Press Enter once ACS is switched ${want === 'serving' ? 'on' : 'off'} and saved (Ctrl-C stops). `);
+      return true;
+    }
+    if (want === 'serving') return false;
+    const deadline = Date.now() + waitMs;
+    for (;;) {
+      const {probe} = probePage('off');
+      const stale = staleSorts(probe);
+      console.log(
+        `  ${clock()} sort menu: ${stale.length ? `still the ACS options (${stale.join(', ')})` : 'changed'}`,
+      );
+      if (!stale.length) return true;
+      if (Date.now() + POLL_MS > deadline) return false;
+      await sleep(POLL_MS);
+    }
+  }
   const deadline = Date.now() + waitMs;
   for (;;) {
     const s = acsStatus();
@@ -563,16 +644,21 @@ function probePage(phase) {
 
 // ACS sort IDs still on the page with ACS off: the page is probably cached.
 function staleSorts(probe) {
-  const acsIds = new Set(
-    ['relevance', 'asc', 'desc'].map((d) => sortId(`scapi-semantic-${limit}.json`, d)).filter(Boolean),
-  );
+  // The ACS sort IDs from the SCAPI capture, or else the ones the page offered with ACS on.
+  const from =
+    !storefrontOnly && existsSync(`scapi-semantic-${limit}.json`)
+      ? `scapi-semantic-${limit}.json`
+      : 'probe-acs-on.json';
+  const acsIds = new Set(['relevance', 'asc', 'desc'].map((d) => sortId(from, d)).filter(Boolean));
   return (probe.sortingOptions ?? []).filter((id) => acsIds.has(id));
 }
 
 async function runPhase(phase) {
   const tag = `[ACS ${phase}]`;
   step(3, `${tag} Check that Agentic Commerce Search is ${phase === 'on' ? 'serving' : 'not serving'}`);
-  checkState(phase);
+  // Storefront only, both phases: the switch to off was just confirmed at step 3a.
+  if (!(storefrontOnly && both && phase === 'off')) await checkState(phase);
+  else console.log('Confirmed at step 3a.');
 
   step(4, `${tag} Probe the search page with "${probeQuery}"`);
   let {probe, probeFile} = probePage(phase);
@@ -619,7 +705,7 @@ async function runPhase(phase) {
       written.push(`storefront-acs-${phase}-${s.name}.json`);
     }
   }
-  const withApi = phase === 'on' && !opt['skip-api'];
+  const withApi = phase === 'on' && !opt['skip-api'] && !storefrontOnly;
   if (withApi)
     console.log(
       `${tag} The Shopper Search API is captured at the same time (step 6); its summary follows the storefront.`,
@@ -677,6 +763,15 @@ async function runPhase(phase) {
   if (withApi) {
     step(6, `${tag} Shopper Search API with ACS (semantic) and native (lexical) search`);
     for (const line of apiLog) console.log(line);
+    // A page that never calls SCAPI (SFRA, SiteGenesis) is built on the server: say what the
+    // SCAPI columns then mean.
+    const net = readJson(`storefront-acs-${phase}-network.json`)?.summary;
+    if (net && !net.scapiRequests)
+      console.log(
+        '  NOTE: the storefront pages made no SCAPI requests, so the page is built on the server (for example\n' +
+          '  SFRA). The SCAPI columns show SCAPI on its own, not what the page asked for; compare them with the\n' +
+          '  page only if SCAPI matters for another channel. --storefront-only leaves SCAPI out next time.',
+      );
   }
 
   step(7, `${tag} Failed searches per file`);
@@ -722,7 +817,7 @@ function appliedParams(phase) {
   for (const [x, n] of [...counts].sort((a, b) => b[1] - a[1]))
     console.log(`  ${x.padEnd(44)} ${n} of ${read.length} searches`);
   const refines = [...counts.keys()].filter((x) => x.startsWith('refine ')).map((x) => x.slice(7));
-  if (refines.length)
+  if (refines.length && !storefrontOnly)
     console.log(
       `  The API captures do not add these. To search the API the same way, add ${refines.map((f) => `--refine ${f}`).join(' ')}\n` +
         '  to b2c search capture (check the attribute ID the API returns; custom attributes often start with c_).',
@@ -756,7 +851,7 @@ function categorySearches(phase) {
     );
   }
   const cats = found.filter((r) => r.categorySearch.cgid);
-  if (cats.length)
+  if (cats.length && !storefrontOnly)
     console.log(
       '  To search the API the same way, capture these with --refine cgid=<id> next to the phrase, or browse the\n' +
         '  category with --categories-file.',
@@ -814,6 +909,7 @@ function buildReport() {
     '--output',
     opt.report,
     `--api-suffix=-${limit}`,
+    ...(storefrontOnly ? ['--no-api'] : []),
   ]);
   if (built.status !== 0) fail('The report was not built; see the message above.');
 }
@@ -821,7 +917,9 @@ function buildReport() {
 // --- Run -----------------------------------------------------------------------------------------
 
 const retry = (n) => (n ? ` (${n} failed searches; run again to retry)` : '');
-const recheck = `${b2c.join(' ')} search status --query "${statusQueries[0] ?? '<multi-word query>'}"`;
+const recheck = storefrontOnly
+  ? `${BM_PATH.split('\n')[0]} (Enable Agentic Commerce Search)`
+  : `${b2c.join(' ')} search status --query "${statusQueries[0] ?? '<multi-word query>'}"`;
 if (!both) {
   const failures = await runPhase(phase);
   buildReport();
@@ -829,7 +927,9 @@ if (!both) {
     phase === 'on'
       ? `\nPhase 1 done${retry(failures)}. Next: turn Agentic Commerce Search off in\n${BM_PATH},\n` +
           'save, then run this command again with --phase off. Remember to turn it back on afterwards.'
-      : `\nPhase 2 done${retry(failures)}. Turn Agentic Commerce Search back on in Business Manager, then check with:\n  ${recheck}`,
+      : storefrontOnly
+        ? `\nPhase 2 done${retry(failures)}. Turn Agentic Commerce Search back on: ${recheck}.`
+        : `\nPhase 2 done${retry(failures)}. Turn Agentic Commerce Search back on in Business Manager, then check with:\n  ${recheck}`,
   );
   console.log(`Report: ${opt.report}`);
 } else {
@@ -838,18 +938,29 @@ if (!both) {
   const minutes = Math.round(waitMs / 60_000);
   console.log(
     `\n==================================================================================\n` +
-      `Phase 1 (ACS on) is captured${retry(onFailures)}. Now turn Agentic Commerce Search OFF for ${site['site-id']}:\n` +
+      `Phase 1 (ACS on) is captured${retry(onFailures)}. Now turn Agentic Commerce Search OFF for ${siteName}:\n` +
       `  ${BM_PATH.replaceAll('\n', '\n  ')}\n` +
       '  switch Enable Agentic Commerce Search off and save.\n' +
-      `This command checks b2c search status every 30 seconds and continues with phase 2 when ACS reports\n` +
-      `not serving (it gives up after ${minutes} minutes; --wait-minutes changes that). It does not change\n` +
+      (storefrontOnly
+        ? interactive
+          ? 'This command waits for you to press Enter here once it is saved, then continues with phase 2.\n'
+          : `This command probes the search page every 30 seconds and continues with phase 2 when the sort menu\n` +
+            `no longer lists the ACS options (it gives up after ${minutes} minutes). `
+        : `This command checks b2c search status every 30 seconds and continues with phase 2 when ACS reports\n` +
+          `not serving (it gives up after ${minutes} minutes; --wait-minutes changes that). `) +
+      `It does not change\n` +
       'Business Manager itself. Ctrl-C stops; the phase 1 captures and report are kept.\n' +
       '==================================================================================',
   );
-  step('3a', 'Wait for Agentic Commerce Search to report not serving');
+  step(
+    '3a',
+    storefrontOnly
+      ? 'Wait for Agentic Commerce Search to be switched off'
+      : 'Wait for Agentic Commerce Search to report not serving',
+  );
   if (!(await waitForState('not-serving')) && !opt.force)
     fail(
-      `ACS still serves the site after the ${minutes}-minute wait. Phase 1 is kept; once ACS is off, run the\n` +
+      `${storefrontOnly ? 'The sort menu still lists the ACS options' : 'ACS still serves the site'} after the ${minutes}-minute wait. Phase 1 is kept; once ACS is off, run the\n` +
         'same command with --phase off for phase 2.',
     );
   const offFailures = await runPhase('off');
@@ -857,12 +968,23 @@ if (!both) {
   console.log(
     `\n==================================================================================\n` +
       `Both phases are captured${retry(onFailures + offFailures)}. Report: ${opt.report}\n` +
-      `Now turn Agentic Commerce Search back ON for ${site['site-id']} in Business Manager (same place).\n` +
-      `This command waits up to ${minutes} minutes for status to report serving; Ctrl-C stops (the report is written).\n` +
+      `Now turn Agentic Commerce Search back ON for ${siteName} in Business Manager (same place).\n` +
+      (storefrontOnly
+        ? interactive
+          ? 'Press Enter here once it is saved; Ctrl-C stops (the report is written).\n'
+          : 'This command cannot check it without SCAPI; check it in Business Manager.\n'
+        : `This command waits up to ${minutes} minutes for status to report serving; Ctrl-C stops (the report is written).\n`) +
       '==================================================================================',
   );
-  step(9, 'Wait for Agentic Commerce Search to report serving again');
-  if (await waitForState('serving')) console.log('Agentic Commerce Search is serving again.');
+  step(
+    9,
+    storefrontOnly ? 'Agentic Commerce Search back on' : 'Wait for Agentic Commerce Search to report serving again',
+  );
+  if (await waitForState('serving'))
+    console.log(
+      storefrontOnly ? 'Agentic Commerce Search is switched back on.' : 'Agentic Commerce Search is serving again.',
+    );
+  else if (storefrontOnly) console.log(`Remember to switch ACS back on: ${recheck}.`);
   else console.log(`ACS is not serving yet. Once you have turned it on, check with:\n  ${recheck}`);
   console.log(`Report: ${opt.report}`);
 }

@@ -11,8 +11,8 @@ Compare four views of the same queries in one HTML report:
 | ------------------------ | ------------------------------------------------------------------------------------------- | ---------------- |
 | **Storefront · ACS on**  | The storefront search results page, read with Playwright (`scripts/capture-storefront.mjs`) | Phase 1, ACS on  |
 | **Storefront · ACS off** | The same page and queries                                                                   | Phase 2, ACS off |
-| **API · ACS**            | Shopper Search API, `--search-mode semantic` (`b2c search capture`)                         | Phase 1, ACS on  |
-| **API · Native**         | Shopper Search API, `--search-mode lexical`                                                 | Phase 1          |
+| **SCAPI · ACS**          | Shopper Search API, `--search-mode semantic` (`b2c search capture`)                         | Phase 1, ACS on  |
+| **SCAPI · Native**       | Shopper Search API, `--search-mode lexical`                                                 | Phase 1          |
 
 `scripts/run-storefront-test.mjs` runs the whole test, both phases, in one command (see [Quick run](#quick-run)); the steps below are what it does, for when a step needs attention. The report is built by `scripts/build-storefront-report.mjs` in this skill. Like `b2c search diff`, it reports differences only and gives no pass or fail verdict.
 
@@ -64,16 +64,18 @@ With the inputs collected, one command runs both phases. Write them once to `sto
 
 The status check and the API captures run `b2c search status` and `b2c search capture` from `b2c-cli:b2c-search`, so the command also needs the tenant, short code, site, and SLAS client. It takes them from the file, `SFCC_*` variables, or `dw.json` (in that order), asks for what is missing, writes `dw.json` when the folder has none, and passes them as flags. A private client's `SFCC_SLAS_CLIENT_SECRET` is asked for, hidden, when it is not set; secrets in the file are rejected. Add `locale`, `currency`, or `redirect-uri` (public clients) when needed. `/acs-storefront-check` (`b2c-cli:acs-storefront-check`) collects all of this and gives the user the command.
 
+**Storefront only.** The SCAPI comparison is optional. When none of tenant, short code, site, and SLAS client is set (or with `--storefront-only`, `"storefront-only": true` in the file), the command tests the storefront only, ACS on and off: no SCAPI captures, no `b2c search status`, and a report with the two storefront columns (tables 4 and 5, against SCAPI, are left out). In a terminal it asks first, and explains that the choice depends on the storefront technology: PWA Kit and other headless storefronts call SCAPI from the browser, so SCAPI explains the page; SFRA and SiteGenesis build the page on the server and do not call SCAPI, so SCAPI is a separate channel there. When SCAPI is captured and the storefront pages made no SCAPI requests, step 6 prints a NOTE saying so. Without the status check, the command asks the user to press Enter once ACS is on, once it is off, and once it is back on; run in the background, it detects ACS off from the storefront sort menu only (the ACS sort IDs from the ACS-on probe are gone), so run it in a terminal.
+
 ```bash
 node "$S/run-storefront-test.mjs" --config storefront-test.json
 ```
 
 It asks for the storefront login and the SLAS client secret when they are not set, shows the inputs and asks to continue (`--yes` skips that), then runs phase on, waits while the user switches ACS off, runs phase off, and builds one report. Each phase:
 
-1. checks with `b2c search status` that ACS is `serving` (phase on) or `not serving` (phase off), and stops otherwise;
+1. checks with `b2c search status` that ACS is `serving` (phase on) or `not serving` (phase off), and stops otherwise (storefront only: asks the user to confirm in Business Manager);
 2. probes the page with the first query, and stops on HTTP 401, when no tiles are read, or (phase off) when the sort menu still lists the ACS sort IDs because the page is cached (with both phases it probes again every 30 seconds while the user clears the cache);
 3. captures the storefront in one browser session, several queries at a time (`--concurrency`, default 4): each query once as a full page in the default order, with a screenshot in `shots-acs-<phase>/`, and the relevance and price sorts it offers as the HTML only (no images, scripts, or trackers; skipped for queries with no results);
-4. phase on only: captures the Shopper Search API with ACS and native search, each with its own sort IDs (`--skip-api` skips this);
+4. phase on only: captures the Shopper Search API with ACS and native search, each with its own sort IDs (`--skip-api` and storefront only skip this);
 5. lists failed searches per file and builds `storefront-acs-report.html`.
 
 Between the phases it prints where to switch Agentic Commerce Search off in Business Manager and checks `b2c search status` every 30 seconds until ACS reports `not serving`; after phase off it asks the user to switch ACS back on and waits until it reports `serving`. It never changes Business Manager. Each wait lasts up to 30 minutes (`--wait-minutes`); when it runs out, the captures so far are kept, and `--phase off` runs the second phase alone. `--phase on` or `--phase off` runs a single phase. When an agent starts the run and a login is not set, `scripts/open-terminal-run.sh <working folder> --config storefront-test.json --yes` (macOS) opens a Terminal window where the command asks for the logins with hidden input, and writes the output to `run.log`, ending with `== exit <status>`.
@@ -136,8 +138,8 @@ sort_id() { # $1 capture file, $2 relevance|asc|desc
 ```
 
 - **Storefront · ACS on**: the IDs in `probe-acs-on.json`. They should match the ACS IDs in `scapi-semantic.json` (for example `best-match`, `price-asc`, `price-desc`); if they differ, use the storefront's own and tell the user.
-- **API · ACS**: the IDs in `scapi-semantic.json`.
-- **API · Native**: the IDs in `scapi-lexical.json` (for example `BestMatches`, `PriceLowtoHigh`, `PriceHighToLow`). Native search does not know the ACS IDs and can silently fall back to its default order.
+- **SCAPI · ACS**: the IDs in `scapi-semantic.json`.
+- **SCAPI · Native**: the IDs in `scapi-lexical.json` (for example `BestMatches`, `PriceLowtoHigh`, `PriceHighToLow`). Native search does not know the ACS IDs and can silently fall back to its default order.
 - **Storefront · ACS off**: read in phase 2 from the ACS-off probe. With ACS off the storefront offers the site's native sorting rules, not the ACS IDs.
 
 If an ID comes back empty, show the user the IDs and labels the capture lists (`b2c-cli:b2c-search` step 4) and ask which to use.
@@ -205,18 +207,18 @@ A capture that does not exist yet is shown as "Not captured yet", so the same co
 
 ## Reading the report
 
-The page has five tables, each with one column per source (Storefront · ACS on, Storefront · ACS off, API · ACS, API · Native) and a **Comparison** column of short pointers:
+A box at the top gives the number of problems identified, by level (fix first, look into, good to know), and opens the list of problems in place when clicked (collapsed by default); each problem says what shoppers would notice and what to check, with a link to the table with the details. The page has five tables (three when storefront only), each with one column per source (Storefront · ACS on, Storefront · ACS off, SCAPI · ACS, SCAPI · Native) and a **Comparison** column of short pointers:
 
-1. **Search results**: one row per query, with buttons for the default order, relevance, and the two price sorts. Each column shows the total products found (on the storefront, the "of 137" number on the page) and the first 5 products (the rest of the top 10 behind "Show more"). Green marks a product that is also in the top 10 of the column it is compared with: ACS on with ACS off, API · ACS with the storefront with ACS on, and API · Native with the storefront with ACS off. Yellow marks the same name under another product ID. The comparison says how many of the top 10 are the same for each pair, and flags zero results, search redirects, large count gaps, and lists not in price order.
+1. **Search results**: one row per query, with buttons for the default order, relevance, and the two price sorts. Each column shows the total products found (on the storefront, the "of 137" number on the page) and the first 5 products (the rest of the top 10 behind "Show more"). Green marks a product that is also in the top 10 of the column it is compared with: ACS on with ACS off, SCAPI · ACS with the storefront with ACS on, and SCAPI · Native with the storefront with ACS off. Yellow marks the same name under another product ID. The comparison says how many of the top 10 are the same for each pair, and flags zero results, search redirects, large count gaps, and lists not in price order.
 2. **Sorting and sort options**: one row per order with the sort ID each source used, whether the price order is correct (and the queries where it is not), zero results, and the average number of the same products per pair; then the sort options each source offers.
 3. **Filters (facets)**, for the sample searches: the filters each source offers per query with the number of values, the filters only one side of a pair has, and value count gaps. Filters match by attribute ID or label, so `manufacturerSKU` labelled Product Type matches a storefront filter called Product Type.
-4. **Products and variants**, for the sample searches: the product ID and hit type the API returns (`variation_group`, `bundle`, the represented variant) next to the tile ID, badges, swatches, and stock state the page shows. Storefront ACS on is compared with API · ACS and ACS off with API · Native: how many API products are on the page, how many variation groups show as their master tile, products where the API represents a variant the tile does not show (such as a case pack), and products matched by name only.
+4. **Products and variants**, for the sample searches: the product ID and hit type the API returns (`variation_group`, `bundle`, the represented variant) next to the tile ID, badges, swatches, and stock state the page shows. Storefront ACS on is compared with SCAPI · ACS and ACS off with SCAPI · Native: how many API products are on the page, how many variation groups show as their master tile, products where the API represents a variant the tile does not show (such as a case pack), and products matched by name only.
 5. **Prices**, for the sample searches: the API price next to the tile price for the same product, with the same pairs. It lists the products whose prices differ, and the tiles that show a price range or a list price where the API returns one price.
 
 How to read the pairs:
 
 - **Storefront ACS on vs off**: how much switching Agentic Commerce Search changes what shoppers see. Queries that return nothing with one and products with the other are the ones shoppers notice.
-- **Storefront ACS on vs API · ACS** and **Storefront ACS off vs API · Native**: each storefront phase should be close to the API with the same engine. A low number points at storefront logic on top of the search (sorting rules, merchandising, search redirects, tile filtering), a different page size, cached pages, or a different engine serving the page.
+- **Storefront ACS on vs SCAPI · ACS** and **Storefront ACS off vs SCAPI · Native**: each storefront phase should be close to the API with the same engine. A low number points at storefront logic on top of the search (sorting rules, merchandising, search redirects, tile filtering), a different page size, cached pages, or a different engine serving the page.
 - Storefront tiles carry the master product ID where the API returns the variation group (`100410` and `VG-100410`); the report matches them. Product sets and case packs under other IDs still show as yellow.
 - **Price order**: master and set tiles show their lowest price, and storefront tiles may show a price range or a sale price, so a correct sort can look out of order.
 - **Sort options**: with ACS on, the storefront menu should list the ACS options; with ACS off, the site's native sorting rules. If the ACS-off menu still lists the ACS options, the page is probably cached.

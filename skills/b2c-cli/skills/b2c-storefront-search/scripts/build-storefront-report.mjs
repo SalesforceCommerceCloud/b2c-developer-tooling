@@ -29,25 +29,28 @@ const {values: args} = parseArgs({
     output: {type: 'string', default: 'storefront-acs-report.html'},
     title: {type: 'string'},
     'api-suffix': {type: 'string', default: '-24'},
+    'no-api': {type: 'boolean', default: false},
     help: {type: 'boolean', short: 'h', default: false},
   },
 });
 
 if (args.help) {
-  console.log(`Build a plain-language HTML report: storefront with ACS on and off, API with ACS and native.
+  console.log(`Build a plain-language HTML report: storefront with ACS on and off, SCAPI with ACS and native.
 
   --dir <folder>        Folder with the storefront-acs-* and scapi-* captures (default .)
   --output <file>       Output HTML (default storefront-acs-report.html)
   --title <text>        Report title
-  --api-suffix <text>   Suffix of the API captures, as in scapi-semantic-24.json (default -24)`);
+  --api-suffix <text>   Suffix of the SCAPI captures, as in scapi-semantic-24.json (default -24)
+  --no-api              Storefront only: leave out the SCAPI columns and tables 4 and 5`);
   process.exit(0);
 }
 
 const TOP = 10;
 const SHOW = 5;
 const API = args['api-suffix'];
+const NO_API = args['no-api'];
 
-const COLS = [
+const ALL_COLS = [
   {
     key: 'on',
     label: 'Storefront · ACS on',
@@ -64,19 +67,21 @@ const COLS = [
   },
   {
     key: 'sem',
-    label: 'API · ACS',
-    short: 'API with ACS',
+    label: 'SCAPI · ACS',
+    short: 'SCAPI with ACS',
     file: (s) => `scapi-semantic${API}${s}.json`,
     color: '#0b8a6b',
   },
   {
     key: 'lex',
-    label: 'API · Native',
-    short: 'API with native search',
+    label: 'SCAPI · Native',
+    short: 'SCAPI with native search',
     file: (s) => `scapi-lexical${API}${s}.json`,
     color: '#c2410c',
   },
 ];
+const COLS = NO_API ? ALL_COLS.filter((c) => c.key === 'on' || c.key === 'off') : ALL_COLS;
+const inCols = (...keys) => keys.every((k) => COLS.some((c) => c.key === k));
 const CHECKS = [
   {suffix: '', name: 'Default order'},
   {suffix: '-relevance', name: 'Sorted by relevance'},
@@ -142,10 +147,10 @@ function priceOrder(hits) {
 // Pairs compared in the Comparison column, most important first.
 const PAIRS = [
   {a: 'on', b: 'off', text: 'Storefront ACS on vs off'},
-  {a: 'on', b: 'sem', text: 'Storefront ACS on vs API · ACS'},
-  {a: 'off', b: 'lex', text: 'Storefront ACS off vs API · Native'},
-  {a: 'sem', b: 'lex', text: 'API · ACS vs API · Native'},
-];
+  {a: 'on', b: 'sem', text: 'Storefront ACS on vs SCAPI · ACS'},
+  {a: 'off', b: 'lex', text: 'Storefront ACS off vs SCAPI · Native'},
+  {a: 'sem', b: 'lex', text: 'SCAPI · ACS vs SCAPI · Native'},
+].filter((p) => inCols(p.a, p.b));
 
 for (const ch of checks) {
   const queries = [];
@@ -200,7 +205,7 @@ const quoteList = (xs, n = 6) => {
 };
 const point = (tone, text) => `<li class="${tone}">${text}</li>`;
 const points = (xs) => `<ul class="points">${xs.join('')}</ul>`;
-const dot = (key) => `<span class="key" style="background:${COLS.find((c) => c.key === key).color}"></span>`;
+const dot = (key) => `<span class="key" style="background:${ALL_COLS.find((c) => c.key === key).color}"></span>`;
 const pathOf = (u) => {
   try {
     return new URL(u).pathname;
@@ -385,10 +390,10 @@ const label = Object.fromEntries(COLS.map((c) => [c.key, c.short]));
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const COUNT_PAIRS = [
   {a: 'on', b: 'off', text: 'Storefront ACS on vs off'},
-  {a: 'sem', b: 'lex', text: 'API · ACS vs API · Native'},
-  {a: 'on', b: 'sem', text: 'Storefront ACS on vs API · ACS'},
-  {a: 'off', b: 'lex', text: 'Storefront ACS off vs API · Native'},
-];
+  {a: 'sem', b: 'lex', text: 'SCAPI · ACS vs SCAPI · Native'},
+  {a: 'on', b: 'sem', text: 'Storefront ACS on vs SCAPI · ACS'},
+  {a: 'off', b: 'lex', text: 'Storefront ACS off vs SCAPI · Native'},
+].filter((p) => inCols(p.a, p.b));
 
 function unavailable(ch, row, key) {
   if (pending(ch, key)) return '<span class="muted">Not captured yet</span>';
@@ -529,9 +534,9 @@ function facetSummary() {
 
 // Each storefront phase is compared with the API answering with the same engine.
 const HYD = [
-  {sf: 'on', api: 'sem', text: 'ACS on: storefront vs API · ACS'},
-  {sf: 'off', api: 'lex', text: 'ACS off: storefront vs API · Native'},
-];
+  {sf: 'on', api: 'sem', text: 'ACS on: storefront vs SCAPI · ACS'},
+  {sf: 'off', api: 'lex', text: 'ACS off: storefront vs SCAPI · Native'},
+].filter((h) => inCols(h.sf, h.api));
 const strip = (id) => String(id ?? '').replace(/^[A-Z]+-/, '');
 const urlId = (u) => {
   try {
@@ -610,7 +615,7 @@ function variantPoints(h, m) {
   out.push(
     point(
       found.length === m.length ? 'ok' : found.length ? 'info' : 'warn',
-      `${esc(h.text)}: <b>${found.length} of ${m.length}</b> API products are on the storefront page.`,
+      `${esc(h.text)}: <b>${found.length} of ${m.length}</b> SCAPI products are on the storefront page.`,
     ),
   );
   const master = found.filter((x) => x.how === 'master');
@@ -618,7 +623,7 @@ function variantPoints(h, m) {
     out.push(
       point(
         'info',
-        `${plural(master.length, 'product')} returned by the API as a variation group shown as the master tile (<code>${esc(master[0].api.productId)}</code> → <code>${esc(master[0].sf.productId)}</code>).`,
+        `${plural(master.length, 'product')} returned by SCAPI as a variation group shown as the master tile (<code>${esc(master[0].api.productId)}</code> → <code>${esc(master[0].sf.productId)}</code>).`,
       ),
     );
   const variant = found.filter(
@@ -631,7 +636,7 @@ function variantPoints(h, m) {
     out.push(
       point(
         'info',
-        `${plural(variant.length, 'product')} where the API points at a variant the tile does not show (${variant
+        `${plural(variant.length, 'product')} where SCAPI points at a variant the tile does not show (${variant
           .slice(0, 2)
           .map((x) => `<code>${esc(x.api.representedProductId)}</code> → tile <code>${esc(x.sf.productId)}</code>`)
           .join(', ')}).`,
@@ -655,7 +660,7 @@ function variantPoints(h, m) {
   for (const x of m)
     if (x.api.hitType && x.api.hitType !== 'product') types[x.api.hitType] = (types[x.api.hitType] ?? 0) + 1;
   const t = Object.entries(types).map(([k, n]) => `${n} ${k.replace(/_/g, ' ')}${n === 1 ? '' : 's'}`);
-  if (t.length) out.push(point('muted', `API hit types besides plain products: ${t.join(', ')}.`));
+  if (t.length) out.push(point('muted', `SCAPI hit types besides plain products: ${t.join(', ')}.`));
   return out;
 }
 
@@ -679,7 +684,7 @@ function pricePoints(h, m) {
           .slice(0, 3)
           .map(
             (x) =>
-              `${esc(x.api.productName ?? x.api.productId)} API ${money(x.api.price)} vs page ${money(x.sf.price)}${x.sf.priceMax !== undefined && eq(x.api.price, x.sf.priceMax) ? ' (the top of the range)' : ''}`,
+              `${esc(x.api.productName ?? x.api.productId)} SCAPI ${money(x.api.price)} vs page ${money(x.sf.price)}${x.sf.priceMax !== undefined && eq(x.api.price, x.sf.priceMax) ? ' (the top of the range)' : ''}`,
           )
           .join('; ')}${diff.length > 3 ? ` and ${diff.length - 3} more` : ''}.`,
       ),
@@ -687,14 +692,14 @@ function pricePoints(h, m) {
   const range = found.filter((x) => x.sf.priceMax !== undefined);
   if (range.length)
     out.push(
-      point('info', `The page shows a price range on ${plural(range.length, 'product')}; the API gives one price.`),
+      point('info', `The page shows a price range on ${plural(range.length, 'product')}; SCAPI gives one price.`),
     );
   const sale = found.filter((x) => x.sf.listPrice !== undefined);
   if (sale.length)
     out.push(point('info', `The page shows a list (strike-through) price on ${plural(sale.length, 'product')}.`));
   const noPrice = m.filter((x) => x.sf && typeof x.api.price !== 'number');
   if (noPrice.length)
-    out.push(point('info', `The API has no price for ${plural(noPrice.length, 'product')} the page shows.`));
+    out.push(point('info', `SCAPI has no price for ${plural(noPrice.length, 'product')} the page shows.`));
   const oos = m.filter((x) => x.sf?.available === false);
   if (oos.length) out.push(point('muted', `${plural(oos.length, 'matched tile')} show out of stock.`));
   return out;
@@ -730,7 +735,7 @@ function hydSummary(mode) {
       out.push(
         point(
           'info',
-          `${esc(h.text)}: <b>${found.length} of ${all.length}</b> API products are on the storefront page; ${master} shown as the master of a variation group${byName ? `, ${byName} matched by name only` : ''}.`,
+          `${esc(h.text)}: <b>${found.length} of ${all.length}</b> SCAPI products are on the storefront page; ${master} shown as the master of a variation group${byName ? `, ${byName} matched by name only` : ''}.`,
         ),
       );
     } else {
@@ -832,7 +837,7 @@ function actionItems() {
   if (zeroSf.length)
     add(
       'medium',
-      `${plural(zeroSf.length, 'search')} ${zeroSf.length === 1 ? 'finds' : 'find'} nothing on the storefront but products in the API`,
+      `${plural(zeroSf.length, 'search')} ${zeroSf.length === 1 ? 'finds' : 'find'} nothing on the storefront but products in SCAPI`,
       `${quoteList(zeroSf.map((r) => r.query))}. The storefront may filter or redirect these searches.`,
       'Check the storefront search settings for these searches (search redirects, default filters).',
       'results',
@@ -897,7 +902,7 @@ function actionItems() {
         'info',
         'The storefront applies a filter to every search by default',
         `${[...n].map(([f, k]) => `<code>${esc(f)}</code> on ${k} of ${plural(rs.length, 'search')}`).join(', ')}. Products it excludes never show in search results, with ACS on or off.`,
-        'Confirm this default is intended. Comparisons with the Shopper Search API should use the same filter.',
+        `Confirm this default is intended.${NO_API ? '' : ' Comparisons with SCAPI should use the same filter.'}`,
         'facets',
       );
   }
@@ -981,16 +986,23 @@ function actionItems() {
 }
 const actions = actionItems();
 const LEVEL = {high: 'Fix first', medium: 'Look into', info: 'Good to know'};
-const actionHtml = actions.length
-  ? `<section class="actions" aria-labelledby="actions"><h2 id="actions">Problems identified</h2>
-<p class="hint">Found by comparing the searches below, most important first. Each problem says what shoppers would notice and what to check; the link opens the table with the details.</p>
+const count = (lvl) => actions.filter((a) => a.level === lvl).length;
+// The problems box at the top: the count row opens and closes the list in place.
+const actionList = actions.length
+  ? `<p class="hint">Found by comparing the searches below, most important first. Each problem says what shoppers would notice and what to check; the link opens the table with the details.</p>
 <ol class="act">${actions
       .map(
         (a) =>
           `<li class="${a.level}"><span class="lvl">${LEVEL[a.level]}</span><div><b>${a.title}</b><div>${a.detail}</div><div class="next">Next step: ${esc(a.next)} <a href="#${a.link}">Details</a></div></div></li>`,
       )
-      .join('')}</ol></section>`
-  : '<section class="actions"><h2 id="actions">Problems identified</h2><p class="hint">No problems were identified.</p></section>';
+      .join('')}</ol>`
+  : '<p class="hint">No problems were identified.</p>';
+const problemBox = `<div class="probox${count('high') ? ' high' : count('medium') ? ' medium' : ''}"><details id="actions"><summary><span class="pnum">${actions.length}</span><span class="ptext"><b>${actions.length === 1 ? 'problem' : 'problems'} identified</b><span class="small">${
+  ['high', 'medium', 'info']
+    .filter(count)
+    .map((l) => `${count(l)} ${LEVEL[l].toLowerCase()}`)
+    .join(' · ') || 'nothing to look into'
+}</span></span><span class="go"><span class="see">See the list ↓</span><span class="hide">Hide the list ↑</span></span></summary><div class="plist">${actionList}</div></details></div>`;
 
 // --- Page -----------------------------------------------------------------------
 
@@ -1112,31 +1124,37 @@ td>div{margin-bottom:3px}code{font-size:11.5px}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 tr.sum>*{background:var(--bg);border-bottom:2px solid var(--line)}s{color:var(--muted)}a{color:var(--info)}
 footer{color:var(--muted);font-size:12px;margin-top:24px}
-.actions{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 18px 12px;margin:18px 0}
 ol.act{list-style:none;margin:0;padding:0}ol.act>li{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13.5px}
 ol.act>li:first-child{border-top:0}ol.act .next{color:var(--muted);margin-top:3px}
 .lvl{flex:0 0 96px;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;text-align:center;height:fit-content}
 li.high .lvl{background:var(--warn-bg);color:var(--bad)}li.medium .lvl{background:var(--warn-bg);color:var(--warn)}li.info .lvl{background:var(--info-bg);color:var(--info)}
 details.sec>summary{list-style:none;cursor:pointer}details.sec>summary h2{display:inline-block}details.sec>summary::before{content:"▸ ";color:var(--muted)}details.sec[open]>summary::before{content:"▾ "}
 body.attn-only tbody tr:not(.attn):not(.sum){display:none}.switch{cursor:pointer}
+.probox{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:12px;margin:16px 0 4px;padding:10px 16px}
+.probox.medium{border-left-color:var(--warn)}.probox.high{border-left-color:var(--bad)}
+.probox summary{display:flex;align-items:center;gap:14px;color:var(--ink);cursor:pointer;list-style:none}.probox summary::-webkit-details-marker{display:none}.probox summary:hover .go{text-decoration:underline}
+.probox .hide,.probox details[open] .see{display:none}.probox details[open] .hide{display:inline}.plist{border-top:1px solid var(--line);margin-top:10px;padding-top:4px}
+.pnum{font-size:30px;font-weight:800;min-width:44px;text-align:center}.probox.high .pnum{color:var(--bad)}.probox.medium .pnum{color:var(--warn)}
+.ptext{display:flex;flex-direction:column;font-size:15px}.go{margin-left:auto;color:var(--info);font-size:13.5px;white-space:nowrap}
 </style></head><body><div class="wrap">
 <h1>${esc(title)}</h1>
-<p class="lead">The same searches on the storefront search page with Agentic Commerce Search (ACS) switched on and switched off, next to the Shopper Search API answering with ACS and with native search. This page shows how the results differ. It does not judge which is better.</p>
+<p class="lead">The same searches on the storefront search page with Agentic Commerce Search (ACS) switched on and switched off${NO_API ? '' : ', next to the Shopper Search API (SCAPI) answering with ACS and with native search'}. This page shows how the results differ. It does not judge which is better.</p>
 <p class="meta">${sfCap?.request?.baseUrl ? `Storefront <b>${esc(sfCap.request.baseUrl)}</b> · ` : ''}${siteId ? `Site <b>${esc(siteId)}</b> · ` : ''}Captured <b>${esc(when)}</b> · ${plural(base.rows.length, 'search')} · up to ${esc(anyCap?.request?.limit ?? '')} products each</p>
-${actionHtml}
-${appliedNotes.length ? `<p class="notice">Filters the storefront applies without a URL parameter, read from the page's own search links: ${appliedNotes.join('; ')}. The API columns are captured without them, so results and totals can differ for that reason alone.</p>` : ''}
-${categoryNotes.length ? `<p class="notice">Searches the storefront served as a category or redirected: ${categoryNotes.join('; ')}. The API columns search the phrase across the whole catalog, so these rows can differ for that reason alone.</p>` : ''}
-${apiAppliedNotes.length ? `<p class="notice">Filters or query changes the Shopper Search API reported applying on its own: ${apiAppliedNotes.join('; ')}.</p>` : ''}
+${problemBox}
+${appliedNotes.length ? `<p class="notice">Filters the storefront applies without a URL parameter, read from the page's own search links: ${appliedNotes.join('; ')}.${NO_API ? '' : ' SCAPI columns are captured without them, so results and totals can differ for that reason alone.'}</p>` : ''}
+${categoryNotes.length ? `<p class="notice">Searches the storefront served as a category or redirected: ${categoryNotes.join('; ')}.${NO_API ? '' : ' SCAPI columns search the phrase across the whole catalog, so these rows can differ for that reason alone.'}</p>` : ''}
+${apiAppliedNotes.length ? `<p class="notice">Filters or query changes SCAPI reported applying on its own: ${apiAppliedNotes.join('; ')}.</p>` : ''}
+${NO_API ? '<p class="notice">Storefront only: the Shopper Search API (SCAPI) was not compared. Tables 4 and 5 of the full report (products, variants, and prices against SCAPI) are left out.</p>' : ''}
 ${missing.length ? `<p class="notice">Not captured yet: ${missing.map((c) => `${dot(c.key)}<b>${esc(c.label)}</b>`).join(', ')}. Those cells are empty until the capture is added and the report is built again.</p>` : ''}
 
 
 <p class="meta"><label class="switch"><input type="checkbox" id="attn"> Show only searches with a difference to look at</label></p>
-<p class="meta">Tables: <a href="#results">1. Search results</a> · <a href="#sorting">2. Sorting</a> · <a href="#facets">3. Filters</a> · <a href="#variants">4. Products and variants</a> · <a href="#prices">5. Prices</a></p>
+<p class="meta">Tables: <a href="#results">1. Search results</a> · <a href="#sorting">2. Sorting</a> · <a href="#facets">3. Filters</a>${NO_API ? '' : ' · <a href="#variants">4. Products and variants</a> · <a href="#prices">5. Prices</a>'} · <a href="#actions">Problems identified</a></p>
 
 <h2 id="results">1. Search results</h2>
 <p class="hint">Each column starts with the total number of products that source reports for the search (on the storefront, the count the page shows), then lists the first ${SHOW} products (open “Show more” for the rest of the top ${TOP}). Pick the order to show:</p>
 <div class="tabs" role="group" aria-label="Order">${checks.map((ch, i) => `<button type="button" data-t="${i}" aria-pressed="${i === 0}">${esc(checkName(ch))}</button>`).join('')}</div>
-<div class="legend"><span><i style="background:var(--both)"></i>Also in the top ${TOP} it is compared with: ACS on ↔ ACS off, API · ACS ↔ Storefront ACS on, API · Native ↔ Storefront ACS off</span><span><i style="background:var(--twin)"></i>Same name there, under another product ID</span><span>Product IDs also match without a variation group prefix, so <code>100410</code> and <code>VG-100410</code> are the same product</span></div>
+<div class="legend"><span><i style="background:var(--both)"></i>Also in the top ${TOP} it is compared with: ACS on ↔ ACS off${NO_API ? '' : ', SCAPI · ACS ↔ Storefront ACS on, SCAPI · Native ↔ Storefront ACS off'}</span><span><i style="background:var(--twin)"></i>Same name there, under another product ID</span><span>Product IDs also match without a variation group prefix, so <code>100410</code> and <code>VG-100410</code> are the same product</span></div>
 ${checks.map((ch, i) => `<table class="t1" data-t="${i}"${i ? ' hidden' : ''}>${colgroup}${head('Search')}<tbody>${searchTable(ch)}</tbody></table>`).join('')}
 
 <h2 id="sorting">2. Sorting and sort options</h2>
@@ -1152,23 +1170,28 @@ ${checks.map((ch, i) => `<table class="t1" data-t="${i}"${i ? ' hidden' : ''}>${
 <p class="hint">The filters each source offers for the search, with the number of values and the first three (with the product count where the source shows one). Filters are matched by attribute ID, or by name.${sampleNote}${sfFilters ? '' : ' The storefront captures in this folder were taken before filters were read; capture them again to fill the storefront columns.'}</p>
 <table>${colgroup}${head('Search')}<tbody>${facetSummary()}${rowsOf(facetCell, facetCompare)}</tbody></table></details>
 
-<details class="sec" id="variants" open><summary><h2>4. Products and variants: API vs storefront</h2></summary>
-<p class="hint">Which product the API returns and which tile the page shows for it. Each storefront phase is compared with the API on the same engine: ACS on with API · ACS, ACS off with API · Native. API products are matched to tiles by ID, by ID without the variation group prefix, by the represented product, and last by name, across all products on the page.${sampleNote}</p>
+${
+  NO_API
+    ? ''
+    : `<details class="sec" id="variants" open><summary><h2>4. Products and variants: SCAPI vs storefront</h2></summary>
+<p class="hint">Which product SCAPI returns and which tile the page shows for it. Each storefront phase is compared with SCAPI on the same engine: ACS on with SCAPI · ACS, ACS off with SCAPI · Native. SCAPI products are matched to tiles by ID, by ID without the variation group prefix, by the represented product, and last by name, across all products on the page.${sampleNote}</p>
 <table>${colgroup}${head('Search')}<tbody>${hydSummary('variant')}${rowsOf(
-  (r, k) => detailCell(r, k, 'variant'),
-  (r) => hydCompare(r, variantPoints),
-)}</tbody></table></details>
+        (r, k) => detailCell(r, k, 'variant'),
+        (r) => hydCompare(r, variantPoints),
+      )}</tbody></table></details>
 
-<details class="sec" id="prices" open><summary><h2>5. Prices: API vs storefront</h2></summary>
-<p class="hint">The price the API returns next to the price the tile shows for the same product, matched as in table 4. Storefront tiles can show a price range (lowest – highest variant) and a struck-through list price; the API returns one price.${sampleNote}</p>
+<details class="sec" id="prices" open><summary><h2>5. Prices: SCAPI vs storefront</h2></summary>
+<p class="hint">The price SCAPI returns next to the price the tile shows for the same product, matched as in table 4. Storefront tiles can show a price range (lowest – highest variant) and a struck-through list price; SCAPI returns one price.${sampleNote}</p>
 <table>${colgroup}${head('Search')}<tbody>${hydSummary('price')}${rowsOf(
-  (r, k) => detailCell(r, k, 'price'),
-  (r) => hydCompare(r, pricePoints),
-)}</tbody></table></details>
+        (r, k) => detailCell(r, k, 'price'),
+        (r) => hydCompare(r, pricePoints),
+      )}</tbody></table></details>`
+}
 
 <footer>Generated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC from ${esc(files.join(', '))}. The capture files are only read, never changed.</footer>
 </div>
 <script>
+document.querySelectorAll('a[href="#actions"]').forEach(a=>a.addEventListener('click',()=>{document.getElementById('actions').open=true}));
 document.getElementById('attn').addEventListener('change',e=>document.body.classList.toggle('attn-only',e.target.checked));
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
   document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));
