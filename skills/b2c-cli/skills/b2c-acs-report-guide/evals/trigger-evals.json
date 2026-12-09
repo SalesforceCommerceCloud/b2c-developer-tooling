@@ -1,0 +1,20 @@
+[
+  {
+    "query": "Explain this ACS catalog readiness HTML report and tell me what to fix first. I have only the file.",
+    "should_trigger": true
+  },
+  {"query": "Help me understand EXAMPLE-LOCALE-004 in this downloaded quality-check PDF.", "should_trigger": true},
+  {
+    "query": "What does this partner validation finding mean in Business Manager, and who can fix it?",
+    "should_trigger": true
+  },
+  {
+    "query": "Use this report and my optional site export to explain the missing-description warning.",
+    "should_trigger": true
+  },
+  {"query": "/b2c-acs-report-guide ./quality-report.pdf", "should_trigger": true},
+  {"query": "Run a new catalog audit against this site export.", "should_trigger": false},
+  {"query": "Compare live ACS and native search results using the Shopper Search API.", "should_trigger": false},
+  {"query": "Complete and validate my ACS discovery questionnaire.", "should_trigger": false},
+  {"query": "Export my catalog from Business Manager and enable ACS.", "should_trigger": false}
+]

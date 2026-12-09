@@ -1,0 +1,22 @@
+Catalog quality report — extracted text from a cloud-generated PDF.
+
+Page 1: Example Coffee US
+Report generated: 2026-12-08T11:00:00Z
+Source environment: staging. Target environment: dev.
+The reason for this source/target mapping is not included.
+Product population: 20 collapsed parent products. Online/searchable scope not stated.
+
+Page 5: EXAMPLE-READABILITY-003 — Coded Values in Field
+Action Required: 40 of 20 products affected (200%).
+Evidence: coffeeSystem has 20 code-like field values; intensity has 20 code-like field values.
+The report does not list unique affected product IDs.
+Example: SKU-12345, coffeeSystem = INTERNAL_CODE. This example is illustrative.
+
+Page 7: EXAMPLE-LOCALE-004 — Wrong Language Content
+Expected catalog language: unknown.
+Recommendation: translate product text into the catalog language.
+The report does not identify an expected locale or a per-product language assessment.
+
+Page 9: Assessment limitations
+Inventory checks were not assessed. Inventory artifact unavailable to this run.
+No live storefront testing was performed.
