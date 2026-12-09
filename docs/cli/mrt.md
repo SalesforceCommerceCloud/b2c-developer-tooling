@@ -8,21 +8,21 @@ Commands for managing Managed Runtime (MRT) projects, environments, and bundles 
 
 ## Command Overview
 
-| Topic                      | Commands                                                         | Description                            |
-| -------------------------- | ---------------------------------------------------------------- | -------------------------------------- |
-| `mrt org`                  | `list`, `b2c`                                                    | List organizations and B2C connections |
-| `mrt project`              | `list`, `create`, `get`, `update`, `delete`                      | Manage MRT projects                    |
-| `mrt project member`       | `list`, `add`, `get`, `update`, `remove`                         | Manage project members                 |
-| `mrt project notification` | `list`, `create`, `get`, `update`, `delete`                      | Manage deployment notifications        |
-| `mrt project manage-access` | `get` | View storefront management surface and API access |
-| `mrt env`                  | `list`, `create`, `get`, `update`, `delete`, `invalidate`, `b2c` | Manage environments                    |
-| `mrt env var`              | `list`, `set`, `push`, `delete`                                  | Manage environment variables           |
-| `mrt env redirect`         | `list`, `create`, `get`, `update`, `delete`, `clone`             | Manage URL redirects                   |
-| `mrt env access-control`   | `list`, `create`, `get`, `delete`                                | Manage access control headers          |
-| `mrt bundle`               | `deploy`, `list`, `history`, `download`                          | Manage bundles and deployments         |
-| `mrt tail-logs`            |                                                                  | Tail real-time application logs        |
-| `mrt save-credentials`     |                                                                  | Save MRT credentials to ~/.mobify      |
-| `mrt user`                 | `profile`, `api-key`, `email-prefs`                              | Manage user settings                   |
+| Topic                       | Commands                                                         | Description                                                 |
+| --------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------- |
+| `mrt org`                   | `list`, `b2c`                                                    | List organizations and B2C connections                      |
+| `mrt project`               | `list`, `create`, `get`, `update`, `delete`                      | Manage MRT projects                                         |
+| `mrt project member`        | `list`, `add`, `get`, `update`, `remove`                         | Manage project members                                      |
+| `mrt project notification`  | `list`, `create`, `get`, `update`, `delete`                      | Manage deployment notifications                             |
+| `mrt project manage-access` | `get`, `set`                                                     | View or change storefront management surface and API access |
+| `mrt env`                   | `list`, `create`, `get`, `update`, `delete`, `invalidate`, `b2c` | Manage environments                                         |
+| `mrt env var`               | `list`, `set`, `push`, `delete`                                  | Manage environment variables                                |
+| `mrt env redirect`          | `list`, `create`, `get`, `update`, `delete`, `clone`             | Manage URL redirects                                        |
+| `mrt env access-control`    | `list`, `create`, `get`, `delete`                                | Manage access control headers                               |
+| `mrt bundle`                | `deploy`, `list`, `history`, `download`                          | Manage bundles and deployments                              |
+| `mrt tail-logs`             |                                                                  | Tail real-time application logs                             |
+| `mrt save-credentials`      |                                                                  | Save MRT credentials to ~/.mobify                           |
+| `mrt user`                  | `profile`, `api-key`, `email-prefs`                              | Manage user settings                                        |
 
 > **`storefront` alias:** `mrt storefront` is an alias for `mrt project` (including the `member`, `notification`, and `manage-access` subtopics). For example, `b2c mrt storefront get my-storefront` is identical to `b2c mrt project get my-storefront`. The alias matches the terminology used by the SCAPI MRT API; `mrt project` continues to work unchanged.
 
@@ -277,11 +277,11 @@ b2c mrt project delete my-storefront --mrt-backend scapi --no-delete-am-slas-cli
 
 **Flags:**
 
-| Flag                              | Default | Effect                                                                                     |
-| --------------------------------- | ------- | ------------------------------------------------------------------------------------------ |
-| `--[no-]delete-mrt-env`           | `true`  | Delete the project's MRT environments and deployments. Pass `--no-...` to preserve.         |
-| `--[no-]delete-am-slas-clients`   | `true`  | Delete the project's Account Manager and SLAS clients. Pass `--no-...` to preserve.          |
-| `--[no-]delete-ecdn-routing`      | `true`  | Delete the project's eCDN routing. Pass `--no-...` to preserve.                              |
+| Flag                            | Default | Effect                                                                              |
+| ------------------------------- | ------- | ----------------------------------------------------------------------------------- |
+| `--[no-]delete-mrt-env`         | `true`  | Delete the project's MRT environments and deployments. Pass `--no-...` to preserve. |
+| `--[no-]delete-am-slas-clients` | `true`  | Delete the project's Account Manager and SLAS clients. Pass `--no-...` to preserve. |
+| `--[no-]delete-ecdn-routing`    | `true`  | Delete the project's eCDN routing. Pass `--no-...` to preserve.                     |
 
 Preserved resources are orphaned (the storefront record is gone but the resource remains). Clean them up manually via the appropriate `b2c` commands if they are no longer needed.
 
@@ -402,7 +402,7 @@ b2c mrt project notification delete abc-123 -p my-storefront --force
 
 ## Project Manage Access Commands
 
-View where a storefront is managed and which APIs can change it.
+View or change where a storefront is managed and which APIs can change it.
 
 ### b2c mrt project manage-access get
 
@@ -436,13 +436,111 @@ Environments:
   sandbox      (no B2C instance connected)
 ```
 
-| Key | Values | Meaning |
-|-----|--------|---------|
-| `ui` | `mrt`, `b2c` | `mrt`: managed in Runtime Admin (Business Manager is read-only). `b2c`: managed in Business Manager (Runtime Admin is read-only). |
-| `scapi` | `true`, `false` | Whether the SCAPI MRT Admin API is available for the storefront. |
-| `legacy-mrt-api` | `true`, `false` | Whether direct MRT API reads/writes are allowed. |
+| Key              | Values          | Meaning                                                                                                                           |
+| ---------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `ui`             | `mrt`, `b2c`    | `mrt`: managed in Runtime Admin (Business Manager is read-only). `b2c`: managed in Business Manager (Runtime Admin is read-only). |
+| `scapi`          | `true`, `false` | Whether the SCAPI MRT Admin API is available for the storefront.                                                                  |
+| `legacy-mrt-api` | `true`, `false` | Whether direct MRT API reads/writes are allowed.                                                                                  |
 
 When both `scapi` and `legacy-mrt-api` are `false`, the output warns that no write path is available. If the server does not report `scapi` or `legacy-mrt-api`, they are shown as `unknown` (`null` in JSON).
+
+### b2c mrt project manage-access set
+
+Change where a project's storefront is managed and whether SCAPI and direct (legacy) MRT API access are enabled. Only the flags you pass are changed, and they are applied together in a single request after you confirm.
+
+```bash
+b2c mrt project manage-access set -p my-storefront --ui b2c
+b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
+b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true --yes
+b2c mrt project manage-access set -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}'
+b2c mrt project manage-access set -p my-storefront --file manage-access.json
+b2c mrt project manage-access set -p my-storefront --scapi true --yes --json
+```
+
+| Flag               | Values          | Description                                                                     |
+| ------------------ | --------------- | ------------------------------------------------------------------------------- |
+| `--ui`             | `mrt`, `b2c`    | Surface that manages the storefront (Runtime Admin or Business Manager)         |
+| `--scapi`          | `true`, `false` | Enable or disable the SCAPI MRT Admin API                                       |
+| `--legacy-mrt-api` | `true`, `false` | Allow or block direct MRT API reads/writes                                      |
+| `--body`           | JSON object     | The values to set as JSON, instead of `--ui`, `--scapi`, and `--legacy-mrt-api` |
+| `--file`, `-f`     | File path       | A JSON file with the values to set, in the same format as `--body`              |
+| `--yes`, `-y`      |                 | Skip the confirmation prompt. The plan and warnings are still printed.          |
+| `--json`           |                 | Print the result as JSON. Requires `--yes` when something would change.         |
+
+Provide the values in exactly one way: the individual flags (at least one of `--ui`, `--scapi`, or `--legacy-mrt-api`), `--body`, or `--file`. They cannot be combined. The `--body` value and the `--file` contents are a JSON object with at least one of the `ui`, `scapi`, or `legacy-mrt-api` keys, where `ui` is `"mrt"` or `"b2c"`, and `scapi` and `legacy-mrt-api` are JSON booleans (`true`/`false`). Otherwise they behave the same as the equivalent flags. For example, `manage-access.json`:
+
+```json
+{
+  "ui": "b2c",
+  "scapi": true,
+  "legacy-mrt-api": false
+}
+```
+
+Without `--yes`, the command asks for confirmation. When it cannot prompt (no interactive terminal on stdin or stdout, such as when output is piped, or when run by an AI agent), it prints the plan and then fails with an error asking you to re-run with `--yes`, instead of waiting for input. Nothing is changed by that run, so scripts and agents can use it to show the plan for review and re-run with `--yes` only after it is approved. Preview without `--json`, which omits the plan.
+
+With `--json`, the plan, warnings, and next steps are not printed. The output is a single JSON object: `project`, `applied` (whether a change was sent), the resulting `ui`, `scapi`, and `legacy-mrt-api` values, `changes` (each key with `from`, `to`, and `changed`), `environments`, and `instances`.
+
+A change that would leave both `scapi` and `legacy-mrt-api` set to `false` is rejected before prompting, even with `--yes`. That state leaves no write path to the storefront. The error names the resulting values (including any that were already `false`). Keep at least one of them set to `true`.
+
+You must be a project admin on the MRT project to change any of these values (`ui`, `scapi`, or `legacy-mrt-api`), whether you pass them as flags, with `--body`, or with `--file`. For any other caller, the MRT API rejects the update after you confirm. The error is reported as `Permission denied`, followed by the server's reason (for example `Only project admins may set ui_managed_at.`). MRT names the first field it checks, but the same rule applies to all three. The MRT API also rejects:
+
+- `--scapi` or `--legacy-mrt-api` for a project that does not belong to a B2C organization.
+- `--ui b2c` unless the project belongs to a B2C organization and every environment is connected to a B2C instance.
+
+All changed flags are applied together in a single, all-or-nothing request. When the MRT API rejects it (for example, an invalid transition or missing permission), none of the requested changes are applied, and the error says so. If MRT returns a server error instead (such as a gateway timeout), the update may or may not have been applied; the error says so and suggests running `b2c mrt project manage-access get` to check the current state before retrying.
+
+Before prompting, the command shows the environments and B2C instances the storefront spans, the current and new value of each flag that changes, and a warning for each change. All other flags, including ones you did not pass, are listed as `(unchanged)` and are not sent. If nothing would change, the command exits without prompting.
+
+Example output (before the confirmation prompt):
+
+```
+Resolving instances for "my-storefront"... found 4 environments across 3 instances.
+
+Environments:
+  production   aaaa_prd
+  staging      aaaa_stg
+  development  aaaa_dev
+  sandbox      (no B2C instance connected)
+
+The following will change, across ALL environments/instances above:
+
+  ui: mrt -> b2c
+    [!] Runtime Admin becomes READ-ONLY for this storefront. BM users need a
+        role with Storefront management permission to continue managing it.
+        This command does not create BM roles for you.
+        Docs: Creating BM roles -> https://help.salesforce.com/s/articleView?id=cc.b2c_creating_roles.htm
+
+  scapi: false -> true
+    [i] SCAPI MRT Admin API becomes available. Requires an API client with
+        storefront scope, or client requests will be blocked.
+        Docs: Setting up a SCAPI API client -> https://developer.salesforce.com/docs/commerce/commerce-api/guide/authorization-for-admin-apis.html
+        Run `b2c am clients create` if you haven't already.
+
+  legacy-mrt-api: true (unchanged)
+```
+
+Moving back with `--ui mrt` warns that Runtime Admin becomes writable again, Business Manager becomes read-only, and automation already migrated to SCAPI is not reverted. Enabling `--legacy-mrt-api true` links to the [MRT API feature retirement timeline](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/feature-retirement.html). Disabling it with `--legacy-mrt-api false` warns that direct MRT API access is blocked immediately across all environments and instances, and that some `b2c` CLI commands may stop working for the storefront. It links to the [SCAPI migration guide](https://sfdc.co/mrt-scapi) so you can confirm CI/CD and scripts are migrated first. You can undo the change later with `b2c mrt project manage-access set`, or in Runtime Admin or Business Manager. Both can change these access settings regardless of the `ui` value.
+
+After a successful update, the command prints next steps for what changed. BM role steps appear when `ui` moves to `b2c`, and SCAPI client steps appear when `scapi` is enabled:
+
+```
+Storefront "my-storefront" permissions updated.
+
+Next steps:
+  1. Create a BM role with Storefront management permission in each instance:
+     - aaaa_prd
+     - aaaa_stg
+     - aaaa_dev
+     BM UI: Business Manager > Administration > Roles & Permissions
+     CLI:   b2c bm roles create --help
+  2. Assign users to that role in each of the instances above.
+  3. Create a SCAPI API client for this storefront:
+     b2c am clients create --help
+  4. Update CI/CD to use the new SCAPI client credentials.
+
+Run `b2c mrt project manage-access get -p my-storefront` anytime to check state.
+```
 
 ---
 
@@ -507,7 +605,6 @@ Get environment details.
 b2c mrt env get --project my-storefront --environment staging
 b2c mrt env get -p my-storefront -e production --json
 ```
-
 
 ### b2c mrt env update
 
@@ -759,11 +856,11 @@ b2c mrt env redirect get 3f9b1c2d-4e5f-6a7b-8c9d-0e1f2a3b4c5d \
 
 Update a URL redirect by its identifier. Only the fields you supply change (partial update) — the source path cannot be changed.
 
-| Flag                    | Description                              |
-| ----------------------- | ---------------------------------------- |
-| `--to`                  | New destination path                     |
-| `--status`              | HTTP status code (`301` or `302`)        |
-| `--forward-querystring` | Forward query string parameters (`--no-forward-querystring` to disable) |
+| Flag                    | Description                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `--to`                  | New destination path                                                          |
+| `--status`              | HTTP status code (`301` or `302`)                                             |
+| `--forward-querystring` | Forward query string parameters (`--no-forward-querystring` to disable)       |
 | `--forward-wildcard`    | Forward the wildcard portion of the path (`--no-forward-wildcard` to disable) |
 
 ```bash

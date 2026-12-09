@@ -158,6 +158,15 @@ b2c mrt project member add user@example.com -p my-storefront --role developer
 
 # Show where the storefront is managed (Runtime Admin or Business Manager) and SCAPI / legacy MRT API access
 b2c mrt project manage-access get -p my-storefront
+
+# Change it (prompts to confirm; only the passed flags are changed; requires a trusted caller)
+b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
+
+# Same change as a JSON body. When you cannot answer the prompt, run without --yes (and without --json) first:
+# it prints the plan (environments, before -> after, [!] warnings) and exits without changing anything.
+# Show the user that plan and add --yes only after they approve that exact plan.
+b2c mrt project manage-access set -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}'
+b2c mrt project manage-access set -p my-storefront --body '{"ui":"b2c","scapi":true,"legacy-mrt-api":false}' --yes
 ```
 
 ### URL Redirects
