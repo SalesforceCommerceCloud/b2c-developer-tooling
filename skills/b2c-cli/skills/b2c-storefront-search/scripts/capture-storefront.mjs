@@ -65,6 +65,10 @@ Optional:
   --sort-queries-file <f>  Capture the --sorts orders only for the queries in this file (a
                            sample); the other queries are left out of the sort files
   --full-sort-pages        Load the sort orders as full pages, like the default order
+  --base-capture <file>    Capture only the --sorts orders, and take the default order from this
+                           earlier capture of the same queries (it is not captured or written again)
+  --skip-third-party       On full pages, skip scripts and calls to other hosts (analytics, reviews,
+                           tag managers, chat); images, styles, and the Shopper API stay
   --concurrency <n>        Queries captured at the same time, each in its own tab (default 4)
   --limit <n>              Products requested per page (default 24)
   --output <file>          Output JSON (default storefront.json)
@@ -107,6 +111,8 @@ const {values: args} = parseArgs({
     'sort-queries-file': {type: 'string'},
     concurrency: {type: 'string', default: '4'},
     'full-sort-pages': {type: 'boolean', default: false},
+    'base-capture': {type: 'string'},
+    'skip-third-party': {type: 'boolean', default: false},
     limit: {type: 'string', default: '24'},
     output: {type: 'string', default: 'storefront.json'},
     label: {type: 'string', default: 'storefront'},
@@ -620,6 +626,7 @@ const selectors = {
 // A full page loads like a shopper's browser. A light page loads the HTML document only (no
 // images, styles, scripts, or trackers): SFRA renders tiles, prices, and filters on the
 // server, so it reads the same, in a fraction of the time.
+const skipped = new WeakSet();
 async function openPage(light) {
   const page = await context.newPage();
   page.netTarget = null;
@@ -627,7 +634,19 @@ async function openPage(light) {
     await page.route('**/*', (route) =>
       route.request().resourceType() === 'document' ? route.continue() : route.abort(),
     );
-  } else if (args['network-log']) {
+  } else {
+    if (args['skip-third-party'])
+      await page.route('**/*', (route) => {
+        const r = route.request();
+        const host = URL.canParse(r.url()) ? new URL(r.url()).host : '';
+        const own = host === baseUrl.host || SCAPI_HOST.test(host) || CIMULATE.test(host);
+        const media = ['document', 'image', 'stylesheet', 'font', 'media'].includes(r.resourceType());
+        if (own || media) return route.continue();
+        skipped.add(r);
+        return route.abort();
+      });
+  }
+  if (!light && args['network-log']) {
     page.on('requestfinished', async (request) => {
       const target = page.netTarget;
       const response = await request.response().catch(() => null);
@@ -635,6 +654,7 @@ async function openPage(light) {
       if (target && item) target.push(item);
     });
     page.on('requestfailed', (request) => {
+      if (skipped.has(request)) return; // left out on purpose (--skip-third-party)
       const item = describeRequest(request, 0, request.failure()?.errorText ?? 'failed');
       if (page.netTarget && item) page.netTarget.push(item);
     });
@@ -660,7 +680,10 @@ async function capturePage(page, query, sort, {light, screenshot, network}) {
         break;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (attempt >= 5 || !/net::ERR_|Timeout/i.test(message)) throw error;
+        // Network errors are retried up to five times; a page that timed out once more only,
+        // since a slow search rarely gets faster and each try waits the whole --timeout.
+        const timedOut = /Timeout/i.test(message);
+        if (attempt >= (timedOut ? 2 : 5) || !(timedOut || /net::ERR_/i.test(message))) throw error;
         await new Promise((resolve) => setTimeout(resolve, 3000 * attempt));
       }
     }
@@ -750,6 +773,19 @@ console.log(
     `, ${Math.min(concurrency, queries.length)} at a time...`,
 );
 const results = orders.map(() => new Array(queries.length));
+// --base-capture: the default order comes from an earlier capture; only the sorts are loaded.
+const baseFrom = args['base-capture']
+  ? new Map(
+      (JSON.parse(readFileSync(args['base-capture'], 'utf8')).results ?? []).map((r) => [
+        String(r.query).toLowerCase(),
+        r,
+      ]),
+    )
+  : undefined;
+if (baseFrom && orders.length < 2) {
+  console.error('ERROR: --base-capture needs --sorts.');
+  process.exit(2);
+}
 let next = 0;
 async function worker() {
   const fullPage = await openPage(false);
@@ -757,15 +793,20 @@ async function worker() {
   while (next < queries.length) {
     const i = next++;
     const query = queries[i];
-    const base = await capturePage(fullPage, query, orders[0].sort, {
-      light: false,
-      screenshot: Boolean(args.screenshots),
-      network: Boolean(args['network-log']),
-    });
-    results[0][i] = base;
-    logLine(orders[0], base);
-    const empty = !base.error && base.total === 0 && base.hits.length === 0;
     const sorted = !sortSample || sortSample.has(query.toLowerCase());
+    if (baseFrom && !sorted) continue;
+    const base =
+      baseFrom?.get(query.toLowerCase()) ??
+      (await capturePage(fullPage, query, orders[0].sort, {
+        light: false,
+        screenshot: Boolean(args.screenshots) && !baseFrom,
+        network: Boolean(args['network-log']) && !baseFrom,
+      }));
+    if (!baseFrom) {
+      results[0][i] = base;
+      logLine(orders[0], base);
+    }
+    const empty = !base.error && base.total === 0 && base.hits.length === 0;
     for (let o = 1; sorted && o < orders.length; o++) {
       const order = orders[o];
       let entry;
@@ -844,6 +885,7 @@ if (args['network-log']) {
 let failedAll = 0;
 let totalAll = 0;
 orders.forEach((order, o) => {
+  if (o === 0 && baseFrom) return; // the default order is the --base-capture file
   const capture = {
     schemaVersion: 1,
     label: args.label,
