@@ -1001,7 +1001,7 @@ b2c mrt bundle deploy -p my-storefront --mrt-backend legacy --v2 --match-mode ig
 | `--root-dir` | Archive path prefix for built files and the config file (v2 uploads only) | `bld` |
 | `--config-path` | In-archive config file path, relative to `--root-dir` (v2 uploads only) | `.mrt/config.json` |
 | `--match-mode` | How `ssr-only`/`ssr-shared` patterns matching no files are handled — `strict` or `ignore_missing` (v2 uploads only) | `strict` |
-| `--node-version`, `-n` | Node.js version for SSR | `24.x` |
+| `--node-version`, `-n` | Node.js version for SSR | `26.x` |
 | `--ssr-param` | SSR parameters (key=value) | |
 | `--dependencies` | Bundle dependencies as inline JSON or a `@path` to a JSON file (v2 uploads only) | |
 | `--cc-override` | Commerce Cloud override identifier (repeatable, v2 uploads only) | |

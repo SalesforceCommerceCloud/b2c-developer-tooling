@@ -31,6 +31,18 @@ export default class AuthToken extends OAuthCommand<typeof AuthToken> {
     '<%= config.bin %> <%= command.id %> --json',
   ];
 
+  /**
+   * `--default-client` returns a built-in client token. dw.json `default-client` is ignored, so
+   * scripts that read a token for API calls keep getting the configured client's.
+   */
+  protected override get useDefaultClient(): boolean {
+    return this.defaultClientFlag;
+  }
+
+  protected override acceptsDefaultClient(): boolean {
+    return true;
+  }
+
   async run(): Promise<TokenJsonOutput> {
     this.requireOAuthCredentials();
 

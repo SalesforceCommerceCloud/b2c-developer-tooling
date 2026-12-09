@@ -82,6 +82,31 @@ describe('auth login', () => {
     expect(clientId).to.equal(DEFAULT_PUBLIC_CLIENT_ID);
   });
 
+  it('signs in with the built-in client when dw.json sets default-client, unless given a client', async () => {
+    const clientIds: string[] = [];
+    sinon.stub(PkceOAuthStrategy.prototype, 'getTokenResponse').callsFake(async function (this: any) {
+      clientIds.push(this.config.clientId);
+      return {accessToken: 'fake-access-token', expires: new Date(Date.now() + 30 * 60 * 1000), scopes: []};
+    });
+    const dir = mkdtempSync(join(tmpdir(), 'auth-login-default-client-'));
+    try {
+      const file = join(dir, 'dw.json');
+      writeFileSync(file, JSON.stringify({'client-id': 'project-client', 'default-client': true}));
+      const login = async (args: string[]) => {
+        const command = createCommand(args);
+        await command.init();
+        sinon.stub(command, 'log');
+        await command.run();
+      };
+      await login(['--config', file]);
+      await login(['--config', file, '--client-id', 'flag-client']);
+    } finally {
+      rmSync(dir, {recursive: true, force: true});
+    }
+
+    expect(clientIds).to.deep.equal([DEFAULT_PUBLIC_CLIENT_ID, 'flag-client']);
+  });
+
   for (const args of [
     ['--default-client', '--client-id', 'flag-client'],
     ['arg-client', '--default-client'],

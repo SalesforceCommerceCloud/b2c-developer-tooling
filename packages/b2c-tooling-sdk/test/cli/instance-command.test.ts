@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {expect} from 'chai';
 import sinon from 'sinon';
 import {Config} from '@oclif/core';
@@ -38,6 +41,10 @@ class TestInstanceCommand extends InstanceCommand<typeof TestInstanceCommand> {
 
   public testInstance() {
     return this.instance;
+  }
+
+  public testResolvedConfig() {
+    return this.resolvedConfig;
   }
 
   public testCreateContext(operationType: B2COperationType, metadata: Record<string, string | number | boolean>) {
@@ -260,10 +267,9 @@ describe('cli/instance-command', () => {
       void instance.webdav;
       expect(instance.webdavUsesUserAuth).to.equal(true);
       expect(webdavCommand.oauthStrategyCalls).to.equal(0);
-      expect(webdavCommand.testHasOAuthCredentials()).to.equal(false);
     });
 
-    it('fails clearly when OCAPI or SCAPI is called with the built-in client', async () => {
+    it('keeps the configured client credentials for OCAPI and SCAPI', async () => {
       stubParse(command, {
         server: 'test.demandware.net',
         'client-id': 'project-client',
@@ -273,8 +279,97 @@ describe('cli/instance-command', () => {
       await command.init();
 
       const instance = command.testInstance();
+      void instance.webdav;
+      expect(instance.webdavUsesUserAuth).to.equal(true);
+      void instance.ocapi;
+      expect(command.oauthStrategyCalls).to.equal(1);
+    });
+
+    it('signs in to WebDAV with the built-in client in commands that also call OCAPI or SCAPI', async () => {
+      stubParse(command, {server: 'test.demandware.net', 'default-client': true});
+      await command.init();
+
+      const instance = command.testInstance();
+      void instance.webdav;
+      expect(instance.webdavUsesUserAuth).to.equal(true);
+    });
+
+    it('lets client-credentials commands report API access', async () => {
+      const webdavCommand = new DefaultWebDavCommand([], config);
+      stubParse(webdavCommand, {
+        server: 'test.demandware.net',
+        'client-id': 'project-client',
+        'client-secret': 'project-secret',
+        'default-client': true,
+      });
+      await webdavCommand.init();
+      expect(webdavCommand.testHasOAuthCredentials()).to.equal(true);
+    });
+
+    it('fails clearly when OCAPI or SCAPI is called without client credentials or JWT', async () => {
+      stubParse(command, {
+        server: 'test.demandware.net',
+        'client-id': 'project-client',
+        'default-client': true,
+      });
+      await command.init();
+
+      const instance = command.testInstance();
       expect(() => instance.ocapi).to.throw(/can't access/);
       expect(command.oauthStrategyCalls).to.equal(0);
+    });
+
+    it('does not use browser sign-in with the configured client for API calls', async () => {
+      stubParse(command, {
+        server: 'test.demandware.net',
+        'client-id': 'project-client',
+        'client-secret': 'project-secret',
+        'auth-methods': ['user', 'client-credentials'],
+        'default-client': true,
+      });
+      await command.init();
+      expect(command.testResolvedConfig().values.authMethods).to.deep.equal(['client-credentials']);
+    });
+
+    it('allows client flags on the command line', async () => {
+      const cliCommand = new TestInstanceCommand(
+        ['--default-client', '--client-id', 'project-client', '--client-secret', 'project-secret'],
+        config,
+      );
+      stubParse(cliCommand, {
+        server: 'test.demandware.net',
+        'client-id': 'project-client',
+        'client-secret': 'project-secret',
+        'default-client': true,
+      });
+      await cliCommand.init();
+      expect(cliCommand.testResolvedConfig().values.clientId).to.equal('project-client');
+    });
+
+    it('is read from dw.json', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'instance-default-client-'));
+      try {
+        const file = path.join(dir, 'dw.json');
+        fs.writeFileSync(
+          file,
+          JSON.stringify({
+            hostname: 'test.demandware.net',
+            'client-id': 'project-client',
+            'client-secret': 'project-secret',
+            'default-client': true,
+          }),
+        );
+        stubParse(command, {config: file});
+        await command.init();
+
+        const instance = command.testInstance();
+        void instance.webdav;
+        expect(instance.webdavUsesUserAuth).to.equal(true);
+        void instance.ocapi;
+        expect(command.oauthStrategyCalls).to.equal(1);
+      } finally {
+        fs.rmSync(dir, {recursive: true, force: true});
+      }
     });
   });
 
