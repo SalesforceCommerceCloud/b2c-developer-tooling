@@ -326,7 +326,16 @@ function planNotes(entry: ManageAccessPlanEntry): PlanNote[] {
         'Direct MRT API access will be BLOCKED immediately for this storefront,',
         'across all environments/instances. Confirm CI/CD and scripts are',
         'fully migrated to SCAPI first.',
+        'Some b2c CLI commands may stop working for this storefront.',
         `Docs: SCAPI migration guide -> ${DOCS_LINKS.scapiMigration}`,
+      ],
+    },
+    {
+      marker: '[i]',
+      lines: [
+        'You can undo this later with `b2c mrt project manage-access set`, or',
+        'in Runtime Admin or Business Manager. Both can change these access',
+        'settings regardless of the `ui` value.',
       ],
     },
   ];
