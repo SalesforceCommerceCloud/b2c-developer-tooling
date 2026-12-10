@@ -971,8 +971,8 @@ async function runPhase(phase) {
 
   // The API: ACS and native at the same time; once each default order is in, its sort IDs are
   // known and its three sorts run at the same time.
-  // With the server log, the API runs after the storefront searches, while the log is read, so its
-  // requests stay out of the part of the log that is read.
+  // With the server log, the API starts after the end mark, so its requests stay out of the part of
+  // the log that is read.
   const apiLog = [];
   const startApi = () =>
     !withApi
@@ -1027,17 +1027,19 @@ async function runPhase(phase) {
         (phase === 'on' && both
           ? logIn('off')
             ? ' Turn it on again when asked before the ACS off searches.'
-            : ' It is not needed with ACS off; you can turn it off now.'
+            : ' It is not needed with ACS off; turn it off now, so the other searches load faster.'
           : ''),
     );
-    logRead = until ? readLogRange(phase, mark, until) : Promise.resolve(undefined);
     api = startApi();
-  }
-  // The other searches, while the log is read; then one capture file in the query order.
-  if (rest.length) {
-    console.log(`${tag} The other ${rest.length} searches:`);
-    await pass(rest, 'rest');
-    mergeCaptures(phase);
+    // The other searches first, then the read: reading the log over WebDAV loads the instance, and
+    // pages loaded during the read can time out on a slow instance.
+    if (rest.length) {
+      console.log(`${tag} The other ${rest.length} searches:`);
+      await pass(rest, 'rest');
+      mergeCaptures(phase);
+    }
+    if (until) console.log(`${tag} Reading the server log (the part written while the logged searches ran)...`);
+    logRead = until ? readLogRange(phase, mark, until) : Promise.resolve(undefined);
   }
   const [, log] = await Promise.all([api, logRead]);
   if (withApi) {
