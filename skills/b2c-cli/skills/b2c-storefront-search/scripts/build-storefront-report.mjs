@@ -1840,13 +1840,17 @@ function logSummaryRow() {
         ? point('ok', 'With ACS off, no storefront search went through Cimulate.')
         : point('warn', 'With ACS off, storefront searches still went through Cimulate; none should.'),
     );
-  return `<tr class="sum"><th scope="row" class="query">All searches</th><td class="src">${cellOn}</td><td class="src">${cellOff}</td><td class="src">${cellApi}</td><td class="cmp">${points(out)}</td></tr>`;
+  return `<tr class="sum"><th scope="row" class="query">All searches</th><td class="src">${cellOn}</td>${logs.off ? `<td class="src">${cellOff}</td>` : ''}${NO_API ? '' : `<td class="src">${cellApi}</td>`}<td class="cmp">${points(out)}</td></tr>`;
 }
+// Only the searches with requests to Cimulate in the log: with ACS on (the evidence behind table 1's
+// Engine column), and with ACS off when that log was read (any request there is a problem). The
+// engine of every other search is in table 1.
+const logged = base.rows.filter((row) => logOf(row.query, 'on')?.calls || (logs.off && logOf(row.query, 'off')?.calls));
 const logRows = () =>
-  base.rows
+  logged
     .map((row) => {
       const cmp = logCompare(row);
-      return `<tr${/class="(warn|info)"/.test(cmp) ? ' class="attn"' : ''}><th scope="row" class="query">${esc(row.query)}</th><td class="src">${logOnCell(row)}</td><td class="src">${logOffCell(row)}</td><td class="src">${logApiCell(row)}</td><td class="cmp">${cmp}</td></tr>`;
+      return `<tr${/class="(warn|info)"/.test(cmp) ? ' class="attn"' : ''}><th scope="row" class="query">${esc(row.query)}</th><td class="src">${logOnCell(row)}</td>${logs.off ? `<td class="src">${logOffCell(row)}</td>` : ''}${NO_API ? '' : `<td class="src">${logApiCell(row)}</td>`}<td class="cmp">${cmp}</td></tr>`;
     })
     .join('');
 const logWindow = (key) =>
@@ -1854,9 +1858,9 @@ const logWindow = (key) =>
     ? `${logs[key].window.from.slice(0, 16).replace('T', ' ')} – ${logs[key].window.to.slice(11, 16)} UTC`
     : 'no search lines';
 const logSection = hasServerLog
-  ? `<details class="sec" id="serverlog" open><summary><h2>${NO_API ? 4 : 5}. Server log: which engine served each search</h2></summary>
-<p class="hint">Read from the instance's server log while each phase ran (debug logging on): for each storefront search, the engine that served the results page (ACS or native search), the requests the storefront sent to the ACS search service (Cimulate) with the results page and its filter bars, whether each was answered and how fast, and the filters ACS returned. ${NO_API ? '' : 'The third column is SCAPI sent with the request parameters the storefront sent ACS. '}Log windows: ACS on ${esc(logWindow('on'))}${logs.off ? `; ACS off ${esc(logWindow('off'))}` : ''}.</p>
-<table><colgroup><col class="c1"><col class="cl"><col class="cl">${NO_API ? '' : '<col class="cl">'}<col class="cc"></colgroup><thead><tr><th>Search</th><th class="src" style="border-top-color:${ALL_COLS[0].color}">${dot('on')}Storefront · ACS on</th><th class="src" style="border-top-color:${ALL_COLS[1].color}">${dot('off')}Storefront · ACS off</th>${NO_API ? '' : `<th class="src" style="border-top-color:${ALL_COLS[2].color}">${dot('sem')}SCAPI · storefront parameters</th>`}<th>Comparison</th></tr></thead><tbody>${logSummaryRow()}${logRows()}</tbody></table></details>`
+  ? `<details class="sec" id="serverlog" open><summary><h2>${NO_API ? 4 : 5}. ACS requests (server log)</h2></summary>
+<p class="hint">The ${logged.length ? plural(logged.length, 'search') : 'searches'} with requests to the ACS search service (Cimulate) in the instance's server log, read while debug logging was on: the requests the storefront sent with the results page and its filter bars, whether each was answered and how fast, the filters ACS returned, and the request itself. Table 1 gives the engine of every search; the searches not listed here were not logged${logs.off ? ', or, with ACS off, sent no request to Cimulate, as expected' : ''}. ${NO_API ? '' : 'The last source column is SCAPI sent with the request parameters the storefront sent ACS. '}Log windows: ACS on ${esc(logWindow('on'))}${logs.off ? `; ACS off ${esc(logWindow('off'))}` : ''}.</p>
+<table><colgroup><col class="c1"><col class="cl">${logs.off ? '<col class="cl">' : ''}${NO_API ? '' : '<col class="cl">'}<col class="cc"></colgroup><thead><tr><th>Search</th><th class="src" style="border-top-color:${ALL_COLS[0].color}">${dot('on')}Storefront · ACS on</th>${logs.off ? `<th class="src" style="border-top-color:${ALL_COLS[1].color}">${dot('off')}Storefront · ACS off</th>` : ''}${NO_API ? '' : `<th class="src" style="border-top-color:${ALL_COLS[2].color}">${dot('sem')}SCAPI · storefront parameters</th>`}<th>Comparison</th></tr></thead><tbody>${logSummaryRow()}${logRows()}</tbody></table></details>`
   : '';
 
 const actions = actionItems();
