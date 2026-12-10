@@ -6,16 +6,17 @@ description: Commands for checking whether Agentic Commerce Search is serving a 
 
 Commands for capturing product search results through the Shopper Search API and comparing two captures query by query. Use them to see how results differ between two search setups, such as lexical (native) search and semantic search with Agentic Commerce Search on the same site, or a site before and after a search change. Before you compare engines, `b2c search status` checks whether Agentic Commerce Search is serving the site. To compare the lexical and semantic captures and see what differs and what is likely behind it, `b2c search analyze` lists findings.
 
-The commands use the Shopper Search API only. To compare what shoppers see on the storefront page, use a browser-driven check of the storefront, such as Playwright, alongside these captures.
+The commands use the Shopper Search API, except `b2c search storefront capture`, which reads the storefront search results page that shoppers see in a Playwright browser.
 
 ## Command Overview
 
-| Command              | Description                                                                       |
-| -------------------- | --------------------------------------------------------------------------------- |
-| `b2c search status`  | Check whether Agentic Commerce Search is serving a site                           |
-| `b2c search capture` | Run a list of queries through Shopper Search `productSearch` and save the results |
-| `b2c search diff`    | Compare two captures query by query                                               |
-| `b2c search analyze` | Analyze lexical and semantic search captures of the same queries                  |
+| Command                         | Description                                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------------- |
+| `b2c search status`             | Check whether Agentic Commerce Search is serving a site                                 |
+| `b2c search capture`            | Run a list of queries through Shopper Search `productSearch` and save the results       |
+| `b2c search diff`               | Compare two captures query by query                                                     |
+| `b2c search analyze`            | Analyze lexical and semantic search captures of the same queries                        |
+| `b2c search storefront capture` | [BETA] Capture the storefront search results page for a list of queries with Playwright |
 
 ## Authentication
 
@@ -550,6 +551,100 @@ The analysis has these fields:
 | `pairs`         | One entry for the comparison: `id`, `baseline` and `candidate` (roles), `summary` (the summary of `search diff --json`, without the per-query details), `warnings` |
 | `findings`      | The findings, most severe first: `code`, `severity`, `pair` or `source`, `message`, `likelyCauses`, `queries`, and `examples` (each with `query` and `productIds`) |
 | `warnings`      | Warnings about the captures as a whole: a search mode that does not match the role, and queries a capture has no result for                                        |
+
+## b2c search storefront capture
+
+[BETA] Loads the storefront search results page for each query in a Playwright browser and records what it shows: the product tiles (ID, name, price, list price, badges, swatches), the total, the filters with their values and counts, the sort menu, the search parameters the storefront's server applied, and the signs that a search was served as a category or redirected. The capture uses the same JSON layout as `b2c search capture`, with `request.source` set to `storefront`.
+
+The command reads the page only; it changes nothing on the site.
+
+### Usage
+
+```bash
+b2c search storefront capture --base-url <origin> --queries-file <file> [flags]
+```
+
+### Playwright
+
+Playwright is not installed with the CLI. Install it once in the folder you run the command from:
+
+```bash
+npm init -y >/dev/null && npm install playwright && npx playwright install chromium
+```
+
+### Storefront Login
+
+A password-protected storefront (Basic auth) needs `SFCC_STOREFRONT_USER` (or `--user`) and `SFCC_STOREFRONT_PASSWORD`, both or neither. The password is read from the environment only: it is never a flag, never printed, and never written to a capture. A page that answers 401 is recorded with an error.
+
+### Flags
+
+| Flag                  | Description                                                                                                                                           | Default           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `--base-url`          | Storefront origin, for example `https://www.example.com` (required)                                                                                   |                   |
+| `--queries-file`      | One query per line; `#` starts a comment (required)                                                                                                   |                   |
+| `--search-path`       | Search page path; SFRA with a site path: `/s/<SiteID>/search`                                                                                         | `/search`         |
+| `--sort`              | Sort rule ID sent as the sort parameter                                                                                                               |                   |
+| `--sorts`             | Also capture these sort orders, each to `<output>-<name>.json`, for example `relevance=best-match,price-asc=price-asc`                                |                   |
+| `--sort-queries-file` | Capture the `--sorts` orders only for the queries in this file                                                                                        |                   |
+| `--full-sort-pages`   | Load the sort orders as full pages, like the default order                                                                                            | `false`           |
+| `--base-capture`      | Capture only the `--sorts` orders, and take the default order from this earlier capture of the same queries                                           |                   |
+| `--skip-third-party`  | On full pages, skip scripts and calls to other hosts (analytics, reviews, tag managers, chat); images, styles, and the Shopper API stay               | `false`           |
+| `--concurrency`       | Queries captured at the same time, each in its own tab                                                                                                | `4`               |
+| `--limit`             | Products requested per page                                                                                                                           | `24`              |
+| `--output`, `-o`      | Output JSON                                                                                                                                           | `storefront.json` |
+| `--label`             | Capture label                                                                                                                                         | `storefront`      |
+| `--query-param`       | Query parameter                                                                                                                                       | `q`               |
+| `--sort-param`        | Sort parameter                                                                                                                                        | `srule`           |
+| `--size-param`        | Page size parameter                                                                                                                                   | `sz`              |
+| `--screenshots`       | Save a full-page screenshot per query in this folder                                                                                                  |                   |
+| `--network-log`       | Record every request the browser makes per query (method, host, path, type, status; no headers) to this file, and flag Shopper API and Cimulate calls |                   |
+| `--timeout`           | Navigation timeout in milliseconds                                                                                                                    | `45000`           |
+| `--headed`            | Show the browser                                                                                                                                      | `false`           |
+| `--user`              | Storefront Basic auth username (env `SFCC_STOREFRONT_USER`)                                                                                           |                   |
+
+The selectors that find the tiles and the page parts are made for SFRA. For other storefronts, override them with `--tile-selector`, `--exclude-selector`, `--name-selector`, `--price-selector`, `--list-price-selector`, `--badge-selector`, `--swatch-selector`, `--refinement-selector`, `--total-selector`, `--no-results-selector`, and `--sort-selector`.
+
+### How Pages Load
+
+Each query loads once as a full page in the default order (or `--sort`), with the screenshot and the network log. Each `--sorts` order then loads the HTML only, without images, scripts, or trackers, since SFRA renders the tiles and filters on the server. When the HTML has no tiles but the default order had some, that page is read again as a full page. A query with no results in the default order is not loaded again for the sorts; its sort entries copy the default-order reading and have `skipped: true`. Navigation is retried on network errors (up to five tries) and once on a timeout. A failed page is recorded with its `error`, and the capture goes on. The command fails when every search failed.
+
+### Examples
+
+```bash
+# Capture a query list
+b2c search storefront capture --base-url https://www.example.com --queries-file queries.txt
+
+# Also capture the price sort for two queries
+b2c search storefront capture --base-url https://www.example.com --queries-file queries.txt \
+  --sorts price-asc=price-low-to-high --sort-queries-file sort-queries.txt
+
+# SFRA with a site path, screenshots, and the browser's requests
+b2c search storefront capture --base-url https://www.example.com --search-path /s/RefArch/search \
+  --queries-file queries.txt --screenshots shots --network-log network.json --skip-third-party
+```
+
+### Output
+
+A line per page while it runs, then the files written:
+
+```text
+INFO: Capturing 2 storefront search page(s) on https://www.example.com, plus 1 sort order(s) (price-low-to-high), 2 at a time...
+red dress                                        200  total=42    hits=24  filters=6   top=25686514M
+red dress [price-asc]                            200  total=42    hits=24  filters=6   top=25592770M
+zzzz                                             200  total=0     hits=0   filters=0   top=-
+zzzz [price-asc]                                 200  total=0     hits=0   filters=0   top=-  skipped: no results in the default order
+Wrote storefront.json
+Wrote storefront-price-asc.json
+```
+
+Each result has `query`, `url`, `status`, `latencyMs`, `finalUrl`, `total`, `hits`, and `refinements`, and when found `sortingOptions`, `sortingOptionLabels`, `selectedSortingOption`, `redirected`, `error`, and `screenshot`. Two more fields explain what the page did:
+
+| Field            | Description                                                                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `searchParams`   | The parameters the server applied, read from the page's "more results" or sort link: `source`, `controller`, `params`, `added` (not in the requested URL), `addedRefinements` |
+| `categorySearch` | When the search was served as a category or redirected: `cgid`, `breadcrumb`, `action`, and `signs` (`final-url`, `page-querystring`, `redirected`, `breadcrumb`, ...)        |
+
+With `--json`, the command prints the files written instead of the progress lines.
 
 ## Workflows
 

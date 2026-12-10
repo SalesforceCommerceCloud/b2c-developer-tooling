@@ -28,6 +28,9 @@
  *   default engine and a verdict of `serving`, `not-serving` or `unknown`.
  * - {@link waitForSearchMode} repeats that check until Agentic Commerce Search
  *   reaches a state, for example after a user switches it off in Business Manager.
+ * - {@link captureStorefront} reads the storefront search results page for each
+ *   query with a Playwright browser the caller loads with {@link loadPlaywright},
+ *   and returns captures in the same layout with `request.source` `storefront`.
  *
  * ## Usage
  *
@@ -67,6 +70,48 @@ export {
 } from './capture.js';
 export type {CaptureProductSearchOptions} from './capture.js';
 export {checkSearchModes, MAX_STATUS_QUERIES} from './status.js';
+export {
+  buildStorefrontNetworkLog,
+  captureStorefront,
+  describeStorefrontRequest,
+  loadPlaywright,
+  parseStorefrontQueries,
+  parseStorefrontSorts,
+  PlaywrightNotFoundError,
+  PLAYWRIGHT_INSTALL_COMMAND,
+  storefrontCategorySearch,
+  storefrontScreenshotName,
+  storefrontSearchParams,
+  DEFAULT_STOREFRONT_CONCURRENCY,
+  DEFAULT_STOREFRONT_LIMIT,
+  DEFAULT_STOREFRONT_SEARCH_PATH,
+  DEFAULT_STOREFRONT_TIMEOUT_MS,
+} from './storefront.js';
+export type {
+  CaptureStorefrontOptions,
+  CaptureStorefrontResult,
+  StorefrontBrowser,
+  StorefrontBrowserContext,
+  StorefrontBrowserPage,
+  StorefrontBrowserRequest,
+  StorefrontBrowserRoute,
+  StorefrontBrowserType,
+  StorefrontCapture,
+  StorefrontCategorySearch,
+  StorefrontNetworkLog,
+  StorefrontNetworkRequest,
+  StorefrontSearchParams,
+  StorefrontSearchResult,
+  StorefrontSortOrder,
+} from './storefront.js';
+export {DEFAULT_STOREFRONT_SELECTORS, READ_RESULTS_PAGE_SOURCE, readResultsPageExpression} from './storefront-page.js';
+export type {
+  StorefrontHit,
+  StorefrontPageRead,
+  StorefrontRefinement,
+  StorefrontRefinementValue,
+  StorefrontSelectors,
+} from './storefront-page.js';
 export {waitForSearchMode, DEFAULT_SEARCH_WAIT_POLL_SECONDS, DEFAULT_SEARCH_WAIT_TIMEOUT_SECONDS} from './wait.js';
 export type {WaitForSearchModeOptions, WaitForSearchModePoll, WaitForSearchModeResult} from './wait.js';
 export type {
