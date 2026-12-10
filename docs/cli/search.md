@@ -6,7 +6,7 @@ description: Commands for checking whether Agentic Commerce Search is serving a 
 
 Commands for capturing product search results through the Shopper Search API and comparing two captures query by query. Use them to see how results differ between two search setups, such as lexical (native) search and semantic search with Agentic Commerce Search on the same site, or a site before and after a search change. Before you compare engines, `b2c search status` checks whether Agentic Commerce Search is serving the site. To compare the lexical and semantic captures and see what differs and what is likely behind it, `b2c search analyze` lists findings.
 
-The commands use the Shopper Search API, except `b2c search storefront capture`, which reads the storefront search results page that shoppers see in a Playwright browser.
+The commands use the Shopper Search API, except `b2c search storefront capture`, which reads the storefront search results page that shoppers see in a Playwright browser, and `b2c search storefront log`, which reads what the instance's server log records about those searches.
 
 ## Command Overview
 
@@ -17,6 +17,7 @@ The commands use the Shopper Search API, except `b2c search storefront capture`,
 | `b2c search diff`               | Compare two captures query by query                                                     |
 | `b2c search analyze`            | Analyze lexical and semantic search captures of the same queries                        |
 | `b2c search storefront capture` | [BETA] Capture the storefront search results page for a list of queries with Playwright |
+| `b2c search storefront log`     | [BETA] Read the search lines the internal server log got during the searches            |
 
 ## Authentication
 
@@ -645,6 +646,101 @@ Each result has `query`, `url`, `status`, `latencyMs`, `finalUrl`, `total`, `hit
 | `categorySearch` | When the search was served as a category or redirected: `cgid`, `breadcrumb`, `action`, and `signs` (`final-url`, `page-querystring`, `redirected`, `breadcrumb`, ...)        |
 
 With `--json`, the command prints the files written instead of the progress lines.
+
+## b2c search storefront log
+
+[BETA] Reads what the instance's internal server log (`Logs/internal/server-*.log`) records about each search while debug logging is on: the engine that served it (`SEMANTIC` is Agentic Commerce Search, `LEXICAL` is native search), each request to the Agentic Commerce Search service with its payload, the hits and facet IDs it returned, how long it took, and slow calls or errors. It keeps only those lines; the raw log is never written.
+
+Four subcommands:
+
+| Command                           | Description                                                                                  |
+| --------------------------------- | -------------------------------------------------------------------------------------------- |
+| `b2c search storefront log pick`  | Pick the few searches to load while debug logging is on                                      |
+| `b2c search storefront log mark`  | Record the time and the size of each server log file, right before the searches              |
+| `b2c search storefront log read`  | Read the search lines since the mark, through the Logs API or from the debug log over WebDAV |
+| `b2c search storefront log parse` | The same as `read`, for server log files already on disk                                     |
+
+### Usage
+
+```bash
+b2c search storefront log pick --queries-file queries.txt --sort-query "gift for a runner" \
+  --output logged-queries.txt --rest-output other-queries.txt
+# Debug logging on in Business Manager
+b2c search storefront log mark --output log-mark.json
+b2c search storefront capture --queries-file logged-queries.txt ...
+b2c search storefront log mark --output log-mark-end.json
+# Debug logging off
+b2c search storefront log read --mark log-mark.json --until log-mark-end.json --output search-log.json
+b2c search storefront capture --queries-file other-queries.txt ...
+```
+
+### Log Only a Few Searches
+
+Debug logging covers every system logger, not only search, so the server log grows by gigabytes in minutes. `pick` keeps the log small: it picks the sort searches, then one search per role from the query list (a descriptive search, a single-word product type, a misspelling, a nonsense control, and one that failed in the last run, from `--last-capture`), and leaves out searches the storefront redirected last time. Load only those between the two marks, and the others after the read. The storefront sends the same parameters for every search, so these are enough to learn them. `--query` names the searches instead, and `--all` logs every search.
+
+### Where the Log Is Read From
+
+| Source                 | When                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Logs API (closed beta) | `SFCC_LOGS_API=1` and an API client (client credentials or JWT) with the `sfcc.logs` scope, short code, tenant ID |
+| Debug log over WebDAV  | Otherwise, or when the Logs API is not available or finds no search line (fallback)                               |
+
+The Logs API filters the entries on the server, so nothing large is downloaded. The WebDAV read downloads everything written since the mark.
+
+::: warning Reading the debug log over WebDAV
+WebDAV reads the server log at about 1 MB/s. With debug logging on for many searches, the read is slow and can time out, which is why only a few searches are logged (`pick`). Turn debug logging off right after them, and keep `--max-mb` and `--max-seconds` as limits. `mark` and `read` print this caveat whenever they use WebDAV, with the reason the Logs API was not used.
+:::
+
+Debug logging must be on in Business Manager while the searches run, for either source; the user turns it on and off. The commands only read; nothing on the instance changes.
+
+### Access
+
+`mark` and `read` use the instance from `--server`, `SFCC_SERVER`, or `dw.json`. `--source` (shown when `SFCC_LOGS_API` is set) picks `auto` (default), `api`, or `webdav`.
+
+- **Logs API:** an API client with the `sfcc.logs` scope, plus the short code and tenant ID. Browser sign-in is not supported.
+- **WebDAV:** a Business Manager user with read access to Logs, with `SFCC_USERNAME` and its WebDAV File Access access key in `SFCC_PASSWORD`; or an API client listed in WebDAV Client Permissions with read access to `/logs`; or, with neither, the browser sign-in with an Account Manager account.
+
+With `auto`, `mark` records the log file sizes as well as the time, so `read` can fall back to WebDAV.
+
+### Flags
+
+| Flag             | Description                                                                           | Default |
+| ---------------- | ------------------------------------------------------------------------------------- | ------- |
+| `--queries-file` | (`pick`) The query list                                                               |         |
+| `--sort-query`   | (`pick`) A sort search of the phase; always logged (repeatable)                       |         |
+| `--query`        | (`pick`) Log this search instead of picking (repeatable)                              |         |
+| `--all`          | (`pick`) Log every search                                                             | `false` |
+| `--last-capture` | (`pick`) Storefront capture of the same phase from the last run                       |         |
+| `--rest-output`  | (`pick`) File for the searches to load after the read                                 |         |
+| `--output`, `-o` | The searches to log (`pick`), the mark file (`mark`), or the search log JSON          |         |
+| `--source`       | (`mark`, `read`) `auto`, `api`, or `webdav`; needs `SFCC_LOGS_API`                    | `auto`  |
+| `--mark`         | (`read`) The mark taken before the searches                                           |         |
+| `--until`        | (`read`) A mark taken right after the searches: read up to it instead of the size now |         |
+| `--next-mark`    | (`read`) Write where the read stopped to this mark file, for a later read             |         |
+| `--max-mb`       | (`read`, WebDAV) Most MB read per file                                                | `2048`  |
+| `--max-seconds`  | (`read`, WebDAV) Most seconds the read takes; what was read is kept                   | `600`   |
+| `--file`         | (`parse`) A server log file (repeatable)                                              |         |
+
+### How the Read Works
+
+**Logs API:** the entries between the mark and the `--until` mark (or now) are searched for the search and circuit breaker messages and for warnings and errors, after a 30-second wait so the last entries reach the API, and parsed in time order.
+
+**WebDAV:** each file is read from its marked size; a file that is new since the mark (a new day or app server) is read from the start, and a file that is now smaller than marked (rotated) is read whole. Each range is fetched with HTTP Range requests in 4 MB parts, 8 at a time, and parsed in order, so a log that keeps growing is not followed. A request with no data for 60 seconds is retried; a part that fails 3 times is skipped and reported, and its searches are missing. `--max-mb` and `--max-seconds` bound the read.
+
+### Output
+
+```text
+Read 3814 log entries from the Logs API in 6 s: 12 searches (12 storefront, 0 API).
+Read 412 MB from 2 files in 38 s: 12 searches (12 storefront, 0 API).
+NOTE: Not using the Logs API: SFCC_LOGS_API is not set (the Logs API is in closed beta).
+NOTE: The search lines are read from the debug log over WebDAV. ...
+```
+
+Warnings follow for a file whose read stopped early, skipped parts, or a capped file. `WARN: no search lines found` means debug logging was off while the searches ran.
+
+The search log JSON has `schemaVersion`, `kind` (`search-log`), `window` (first and last line time), `searches`, `events` (circuit breaker state changes), and `source` (the server, the marks, and what was read per file). Each search has `time`, `source` (`storefront` or `api`), `pipeline` (the controller, or `productSearch`), `request`, `query`, `category`, `mode` (the effective search mode), `total`, `inPage`, `endpoint`, and `calls`: each request to Agentic Commerce Search with its `payload` (without session data), `totalHits`, `ms`, `facetFields`, `productIds`, `facetIds`, `slow`, `errors`, and `warnings`. Tokens, passwords, and secrets are redacted from kept messages.
+
+With `--json`, the command prints the file written, the search counts, `via` (`api` or `webdav`), and for a WebDAV read `fallback` (why the Logs API was not used) and `warnings` (the caveat) instead.
 
 ## Workflows
 

@@ -31,6 +31,13 @@
  * - {@link captureStorefront} reads the storefront search results page for each
  *   query with a Playwright browser the caller loads with {@link loadPlaywright},
  *   and returns captures in the same layout with `request.source` `storefront`.
+ * - {@link markSearchLog} and {@link readSearchLog} read the search lines the
+ *   instance's internal server log got during the searches (debug logging on):
+ *   through the Logs API when the instance has an API client, else from the debug
+ *   log over WebDAV ({@link markServerLogs}, {@link readSearchLogSinceMark}; see
+ *   {@link SEARCH_LOG_WEBDAV_CAVEAT}). {@link pickSearchLogQueries} picks the few
+ *   searches to log, and {@link summarizeSearchLog} says per query which engine
+ *   served it and what the storefront asked Agentic Commerce Search for.
  *
  * ## Usage
  *
@@ -112,6 +119,49 @@ export type {
   StorefrontRefinementValue,
   StorefrontSelectors,
 } from './storefront-page.js';
+export {
+  captureArgsFromSearchLogPayload,
+  createSearchLogParser,
+  listServerLogs,
+  markServerLogs,
+  parseSearchLogFiles,
+  readSearchLogSinceMark,
+  searchLogAttributeId,
+  searchLogAvailability,
+  searchLogPayloadDiff,
+  summarizeSearchLog,
+  DEFAULT_SEARCH_LOG_IDLE_MS,
+  DEFAULT_SEARCH_LOG_MAX_MB,
+  DEFAULT_SEARCH_LOG_MAX_SECONDS,
+  markSearchLog,
+  pickSearchLogQueries,
+  readSearchLog,
+  readSearchLogFromLogsApi,
+  SEARCH_LOG_NO_LOGS_API,
+  SEARCH_LOG_WEBDAV_CAVEAT,
+} from './storefront-log.js';
+export type {
+  PickSearchLogQueriesOptions,
+  ReadSearchLogFromLogsApiOptions,
+  ReadSearchLogOptions,
+  SearchLogClients,
+  SearchLogLastResult,
+  SearchLogMarkResult,
+  SearchLogQueryPick,
+  SearchLogSource,
+  SearchLogSourceReadResult,
+  SearchLog,
+  SearchLogCall,
+  SearchLogEvent,
+  SearchLogFileRead,
+  SearchLogParser,
+  SearchLogPayload,
+  SearchLogQuerySummary,
+  SearchLogReadResult,
+  SearchLogSearch,
+  ServerLogFile,
+  ServerLogMark,
+} from './storefront-log.js';
 export {waitForSearchMode, DEFAULT_SEARCH_WAIT_POLL_SECONDS, DEFAULT_SEARCH_WAIT_TIMEOUT_SECONDS} from './wait.js';
 export type {WaitForSearchModeOptions, WaitForSearchModePoll, WaitForSearchModeResult} from './wait.js';
 export type {
