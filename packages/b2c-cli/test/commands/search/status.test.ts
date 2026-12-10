@@ -9,7 +9,11 @@ import sinon from 'sinon';
 import {ux} from '@oclif/core';
 import {http, HttpResponse} from 'msw';
 import {setupServer} from 'msw/node';
-import {SEARCH_CAPTURE_SCHEMA_VERSION, type SearchModeStatus} from '@salesforce/b2c-tooling-sdk/operations/search';
+import {
+  SEARCH_CAPTURE_SCHEMA_VERSION,
+  waitForSearchMode,
+  type SearchModeStatus,
+} from '@salesforce/b2c-tooling-sdk/operations/search';
 import SearchStatus from '../../../src/commands/search/status.js';
 import {createIsolatedConfigHooks, createTestCommand, expectError, stubJsonEnabled} from '../../helpers/test-setup.js';
 
@@ -460,6 +464,78 @@ describe('search status', () => {
       expect(status.probes.filter((probe) => probe.error !== undefined)).to.have.length(1);
       expect(warned).to.include('1 of 3 search request(s) failed.');
       expect(printed()).to.include('Unknown site');
+    });
+  });
+
+  describe('--wait-for', () => {
+    /** Serves ACS off for the first `offRounds` checks (semantic requests rejected), then ACS on. */
+    function switchOnAfter(offRounds: number): void {
+      let requests = 0;
+      serve((requested) => {
+        const round = Math.floor(requests++ / 3);
+        if (round < offRounds) return requested === 'semantic' ? BAD_MODE : 'lexical';
+        return healthy(requested);
+      });
+    }
+
+    /** Runs the real wait without sleeping between checks; a fake clock moves on by each interval. */
+    function withoutSleep(command: any, clock?: sinon.SinonFakeTimers): number[] {
+      const intervals: number[] = [];
+      command.operations.waitForSearchMode = (...args: Parameters<typeof waitForSearchMode>) =>
+        waitForSearchMode(args[0], args[1], {
+          ...args[2],
+          async sleep(ms) {
+            intervals.push(ms);
+            clock?.tick(ms);
+          },
+        });
+      return intervals;
+    }
+
+    it('checks every 30 seconds until the state is reached, then prints the status', async () => {
+      switchOnAfter(2);
+      const {command, logged} = await createCommand({query: ['red dress'], 'wait-for': 'serving'}, false);
+      const intervals = withoutSleep(command);
+
+      const result = await command.run();
+
+      expect(intervals).to.deep.equal([30_000, 30_000]);
+      expect(result.agenticCommerceSearch).to.equal('serving');
+      expect(result.wait).to.include({for: 'serving', reached: true});
+      expect(logged.filter((line) => line.includes('Agentic Commerce Search:')).map((l) => l.slice(11))).to.deep.equal([
+        'Agentic Commerce Search: not serving',
+        'Agentic Commerce Search: not serving',
+        'Agentic Commerce Search: serving',
+      ]);
+      expect(printed()).to.include('Agentic Commerce Search: serving');
+      expect(tokenRequests).to.equal(1);
+    });
+
+    it('uses --poll-interval between checks', async () => {
+      switchOnAfter(1);
+      const {command} = await createCommand({query: ['red dress'], 'wait-for': 'serving', 'poll-interval': 5}, true);
+      const intervals = withoutSleep(command);
+
+      await command.run();
+
+      expect(intervals).to.deep.equal([5000]);
+    });
+
+    it('errors with the last state when the wait runs out', async () => {
+      switchOnAfter(99);
+      const {command} = await createCommand(
+        {query: ['red dress'], 'wait-for': 'serving', timeout: 60, 'poll-interval': 30},
+        true,
+      );
+      const clock = sinon.useFakeTimers({now: Date.now(), toFake: ['Date']});
+      const intervals = withoutSleep(command, clock);
+
+      try {
+        await expectError(() => command.run(), 'Agentic Commerce Search was not serving after 60s');
+      } finally {
+        clock.restore();
+      }
+      expect(intervals).to.deep.equal([30_000, 30_000]);
     });
   });
 });

@@ -26,6 +26,8 @@
  *   site: it sends each of a few queries without a search mode, as `lexical` and
  *   as `semantic`, and reports the engine that served each request, the site's
  *   default engine and a verdict of `serving`, `not-serving` or `unknown`.
+ * - {@link waitForSearchMode} repeats that check until Agentic Commerce Search
+ *   reaches a state, for example after a user switches it off in Business Manager.
  *
  * ## Usage
  *
@@ -65,6 +67,8 @@ export {
 } from './capture.js';
 export type {CaptureProductSearchOptions} from './capture.js';
 export {checkSearchModes, MAX_STATUS_QUERIES} from './status.js';
+export {waitForSearchMode, DEFAULT_SEARCH_WAIT_POLL_SECONDS, DEFAULT_SEARCH_WAIT_TIMEOUT_SECONDS} from './wait.js';
+export type {WaitForSearchModeOptions, WaitForSearchModePoll, WaitForSearchModeResult} from './wait.js';
 export type {
   AgenticCommerceSearchState,
   CheckSearchModesOptions,

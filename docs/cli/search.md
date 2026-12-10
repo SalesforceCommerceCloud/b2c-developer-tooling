@@ -55,6 +55,9 @@ b2c search status --site-id <SITE_ID> --slas-client-id <CLIENT_ID> --query <QUER
 | `-q`, `--query`        |                           | Search query to check (repeatable, 1-5). Use multi-word queries that shoppers type          | Yes      |
 | `--locale`             |                           | Locale to search in, for example `en-US`                                                    | No       |
 | `--currency`           |                           | Currency for prices, for example `USD`                                                      | No       |
+| `--wait-for`           |                           | Check again until Agentic Commerce Search is `serving` or `not-serving`                     | No       |
+| `--timeout`            |                           | Seconds to wait with `--wait-for` (default: `1800`)                                         | No       |
+| `--poll-interval`      |                           | Seconds between checks with `--wait-for` (default: `30`)                                    | No       |
 
 The tenant ID, short code, site ID, and SLAS client values can also come from `dw.json` (`tenant-id`, `short-code`, `site-id`, `slas-client-id`, `slas-client-secret`). See the [Configuration Guide](/guide/configuration).
 
@@ -104,6 +107,10 @@ When the result is `not-serving`, turn Agentic Commerce Search on for the site i
 
 After you turn it on, provisioning has to finish. Until the semantic index is ready, semantic requests fall back to lexical search, so run `b2c search status` again later to see when it starts serving.
 
+### Wait for a Switch
+
+With `--wait-for serving` or `--wait-for not-serving`, the command checks again every 30 seconds (`--poll-interval`) until Agentic Commerce Search reaches that state, for example while you switch it on or off in Business Manager. It prints the time and the result of each check. A check that fails, for example because the network drops, is reported and the wait goes on. When the state is reached, the command prints the status as usual. When it is not reached within 30 minutes (`--timeout`, in seconds), the command exits with an error that gives the last result. The command only reads; it never changes the switch. With `--json`, the result adds `wait` with `for`, `reached`, and `elapsedSeconds`.
+
 ### Examples
 
 ```bash
@@ -114,6 +121,10 @@ b2c search status --tenant-id abcd_123 --short-code kv7kzm78 --site-id RefArch \
 # Private client, a locale and a currency, result as JSON
 b2c search status --site-id RefArch --slas-client-id my-client --slas-client-secret sk_xxx \
   --query "red dress" --locale en-US --currency USD --json
+
+# Wait until Agentic Commerce Search is off after switching it in Business Manager
+b2c search status --site-id RefArch --slas-client-id my-client \
+  --query "wool winter coat" --query "running shoes for women" --wait-for not-serving
 ```
 
 ### Output
