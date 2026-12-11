@@ -7,12 +7,12 @@
 import {expect} from 'chai';
 import sinon from 'sinon';
 import {
-  SEARCH_CAPTURE_SCHEMA_VERSION,
   waitForSearchMode,
   type AgenticCommerceSearchState,
   type SearchModeStatus,
   type WaitForSearchModePoll,
 } from '@salesforce/b2c-tooling-sdk/operations/search';
+import {SEARCH_CAPTURE_SCHEMA_VERSION} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 
 function status(state: AgenticCommerceSearchState, failed = false): SearchModeStatus {
   return {

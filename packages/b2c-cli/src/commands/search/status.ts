@@ -12,12 +12,12 @@ import {
   DEFAULT_SEARCH_WAIT_TIMEOUT_SECONDS,
   MAX_STATUS_QUERIES,
   waitForSearchMode,
-  normalizeQueries,
   type AgenticCommerceSearchState,
   type SearchModeProbe,
   type SearchModeStatus,
   type WaitForSearchModeResult,
 } from '@salesforce/b2c-tooling-sdk/operations/search';
+import {normalizeQueries} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import {ShopperSearchCommand} from '../../utils/search/shopper.js';
 import {t, withDocs} from '../../i18n/index.js';
 

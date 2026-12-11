@@ -8,7 +8,7 @@ import {
   SEARCH_LOG_NO_LOGS_API,
   type SearchLogClients,
   type SearchLogSource,
-} from '@salesforce/b2c-tooling-sdk/operations/search';
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import type {B2CInstance} from '@salesforce/b2c-tooling-sdk/instance';
 import {resolveRequestedSource} from '../logs/api.js';
 

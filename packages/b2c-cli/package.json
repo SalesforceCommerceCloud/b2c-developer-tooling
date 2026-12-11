@@ -300,7 +300,7 @@
         "description": "Capture and compare storefront product search results\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html"
       },
       "search:storefront": {
-        "description": "[BETA] Capture the storefront search results page and read the search lines of the server log\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html#b2c-search-storefront-capture"
+        "description": "[BETA] Test the storefront search results page with Agentic Commerce Search on and off: run the whole test, or its steps (capture, sort plan, server log, API comparisons, notes, and the report)\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html#b2c-search-storefront-run"
       },
       "search:storefront:log": {
         "description": "[BETA] Read what the internal server log records about the storefront searches\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html#b2c-search-storefront-log"

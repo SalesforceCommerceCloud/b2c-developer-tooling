@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import {Flags, ux} from '@oclif/core';
 import {BaseCommand, ERROR_CODE} from '@salesforce/b2c-tooling-sdk/cli';
-import {parseSearchLogFiles, type SearchLog} from '@salesforce/b2c-tooling-sdk/operations/search';
+import {parseSearchLogFiles, type SearchLog} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import {t, withDocs} from '../../../../i18n/index.js';
 import {searchLogReport, searchLogResult, type SearchLogCommandResult} from '../../../../utils/search/search-log.js';
 

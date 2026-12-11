@@ -11,7 +11,7 @@ import {
   pickSearchLogQueries,
   type SearchLogLastResult,
   type SearchLogQueryPick,
-} from '@salesforce/b2c-tooling-sdk/operations/search';
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import {t, withDocs} from '../../../../i18n/index.js';
 
 /** What `search storefront log pick` returns with `--json`. */

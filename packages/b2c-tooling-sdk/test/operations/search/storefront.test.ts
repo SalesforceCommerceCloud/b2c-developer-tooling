@@ -23,7 +23,7 @@ import {
   type StorefrontBrowserRequest,
   type StorefrontBrowserType,
   type StorefrontPageRead,
-} from '@salesforce/b2c-tooling-sdk/operations/search';
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 
 const BASE = 'https://www.example.com';
 

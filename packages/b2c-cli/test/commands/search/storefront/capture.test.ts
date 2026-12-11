@@ -15,7 +15,7 @@ import type {
   CaptureStorefrontResult,
   StorefrontCapture,
   StorefrontSearchResult,
-} from '@salesforce/b2c-tooling-sdk/operations/search';
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import SearchStorefrontCapture from '../../../../src/commands/search/storefront/capture.js';
 import {
   createIsolatedConfigHooks,

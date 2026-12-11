@@ -15,7 +15,7 @@ import {
   type SearchLog,
   type SearchLogSourceReadResult,
   type ServerLogMark,
-} from '@salesforce/b2c-tooling-sdk/operations/search';
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import SearchStorefrontLogMark from '../../../../src/commands/search/storefront/log/mark.js';
 import SearchStorefrontLogParse from '../../../../src/commands/search/storefront/log/parse.js';
 import SearchStorefrontLogPick from '../../../../src/commands/search/storefront/log/pick.js';

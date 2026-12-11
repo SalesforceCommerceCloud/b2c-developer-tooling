@@ -27,7 +27,7 @@ import {
   searchLogAvailability,
   searchLogPayloadDiff,
   summarizeSearchLog,
-} from '@salesforce/b2c-tooling-sdk/operations/search';
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import {MockAuthStrategy} from '../../helpers/mock-auth.js';
 
 const HOST = 'test.demandware.net';

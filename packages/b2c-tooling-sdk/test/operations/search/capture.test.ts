@@ -8,13 +8,13 @@ import {expect} from 'chai';
 import {http, HttpResponse} from 'msw';
 import {setupServer} from 'msw/node';
 import {createShopperSearchClient} from '@salesforce/b2c-tooling-sdk/clients';
+import {captureProductSearch} from '@salesforce/b2c-tooling-sdk/operations/search';
 import {
-  captureProductSearch,
   checkRefinements,
   normalizeQueries,
   parseQueryFile,
   SEARCH_CAPTURE_SCHEMA_VERSION,
-} from '@salesforce/b2c-tooling-sdk/operations/search';
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 
 const SHORT_CODE = 'kv7kzm78';
 const ORG_ID = 'f_ecom_abcd_123';

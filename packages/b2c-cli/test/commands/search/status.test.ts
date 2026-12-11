@@ -9,11 +9,8 @@ import sinon from 'sinon';
 import {ux} from '@oclif/core';
 import {http, HttpResponse} from 'msw';
 import {setupServer} from 'msw/node';
-import {
-  SEARCH_CAPTURE_SCHEMA_VERSION,
-  waitForSearchMode,
-  type SearchModeStatus,
-} from '@salesforce/b2c-tooling-sdk/operations/search';
+import {waitForSearchMode, type SearchModeStatus} from '@salesforce/b2c-tooling-sdk/operations/search';
+import {SEARCH_CAPTURE_SCHEMA_VERSION} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import SearchStatus from '../../../src/commands/search/status.js';
 import {createIsolatedConfigHooks, createTestCommand, expectError, stubJsonEnabled} from '../../helpers/test-setup.js';
 

@@ -21,7 +21,7 @@ import {
   type StorefrontSearchResult,
   type StorefrontSelectors,
   type StorefrontSortOrder,
-} from '@salesforce/b2c-tooling-sdk/operations/search';
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import {t, withDocs} from '../../../i18n/index.js';
 
 /** What the command returns with `--json`. */

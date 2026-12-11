@@ -175,6 +175,11 @@
       "types": "./dist/esm/operations/search/index.d.ts",
       "default": "./dist/esm/operations/search/index.js"
     },
+    "./operations/search/storefront": {
+      "development": "./src/operations/search/storefront-index.ts",
+      "types": "./dist/esm/operations/search/storefront-index.d.ts",
+      "default": "./dist/esm/operations/search/storefront-index.js"
+    },
     "./operations/mtls": {
       "development": "./src/operations/mtls/index.ts",
       "types": "./dist/esm/operations/mtls/index.d.ts",

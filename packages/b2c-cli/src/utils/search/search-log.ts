@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
-import {SEARCH_LOG_WEBDAV_CAVEAT, type SearchLog} from '@salesforce/b2c-tooling-sdk/operations/search';
+import {SEARCH_LOG_WEBDAV_CAVEAT, type SearchLog} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 
 /** What `search storefront log read` and `parse` return with `--json`. */
 export interface SearchLogCommandResult {

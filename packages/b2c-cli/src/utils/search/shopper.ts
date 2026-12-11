@@ -12,6 +12,29 @@ import {t} from '../../i18n/index.js';
 
 const DEFAULT_REDIRECT_URI = 'http://localhost:3000/callback';
 
+/** The SLAS client and site flags of the commands that search as a guest shopper. */
+export const shopperSearchFlags = {
+  'slas-client-id': Flags.string({
+    description: 'SLAS client ID used to get a guest shopper token',
+    env: 'SFCC_SLAS_CLIENT_ID',
+    helpGroup: 'SHOPPER',
+  }),
+  'slas-client-secret': Flags.string({
+    description: 'SLAS client secret (omit for public clients)',
+    env: 'SFCC_SLAS_CLIENT_SECRET',
+    helpGroup: 'SHOPPER',
+  }),
+  'site-id': Flags.string({
+    description: 'Site ID to search',
+    env: 'SFCC_SITE_ID',
+    helpGroup: 'SHOPPER',
+  }),
+  'redirect-uri': Flags.string({
+    description: `Redirect URI registered on a public SLAS client (default: ${DEFAULT_REDIRECT_URI})`,
+    helpGroup: 'SHOPPER',
+  }),
+};
+
 /** A Shopper Search client and the organization, short code and site it searches. */
 export interface ShopperSearchConnection {
   client: ShopperSearchClient;
@@ -32,25 +55,7 @@ export interface ShopperSearchConnection {
 export abstract class ShopperSearchCommand<T extends typeof Command> extends OAuthCommand<T> {
   static baseFlags = {
     ...OAuthCommand.baseFlags,
-    'slas-client-id': Flags.string({
-      description: 'SLAS client ID used to get a guest shopper token',
-      env: 'SFCC_SLAS_CLIENT_ID',
-      helpGroup: 'SHOPPER',
-    }),
-    'slas-client-secret': Flags.string({
-      description: 'SLAS client secret (omit for public clients)',
-      env: 'SFCC_SLAS_CLIENT_SECRET',
-      helpGroup: 'SHOPPER',
-    }),
-    'site-id': Flags.string({
-      description: 'Site ID to search',
-      env: 'SFCC_SITE_ID',
-      helpGroup: 'SHOPPER',
-    }),
-    'redirect-uri': Flags.string({
-      description: `Redirect URI registered on a public SLAS client (default: ${DEFAULT_REDIRECT_URI})`,
-      helpGroup: 'SHOPPER',
-    }),
+    ...shopperSearchFlags,
   };
 
   /** The operations the command runs. Tests replace them. */

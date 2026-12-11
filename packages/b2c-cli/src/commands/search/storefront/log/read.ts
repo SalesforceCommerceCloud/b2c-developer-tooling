@@ -12,7 +12,7 @@ import {
   DEFAULT_SEARCH_LOG_MAX_SECONDS,
   type SearchLogSourceReadResult,
   type ServerLogMark,
-} from '@salesforce/b2c-tooling-sdk/operations/search';
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import {t, withDocs} from '../../../../i18n/index.js';
 import {logsSourceFlags} from '../../../../utils/logs/api.js';
 import {searchLogReport, searchLogResult, type SearchLogCommandResult} from '../../../../utils/search/search-log.js';
