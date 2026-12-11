@@ -1,0 +1,162 @@
+---
+description: Review downloaded Business Manager exports for data problems that affect Agentic Commerce Search, offline and without changing the instance.
+---
+
+# Search Commands
+
+Commands for preparing B2C Commerce data for Agentic Commerce Search.
+
+::: warning Beta
+The `search readiness` commands are in beta. Their output, the report format, and the checks they run can change between minor releases.
+:::
+
+The `search readiness` commands review a site's downloaded Business Manager exports before Agentic Commerce Search onboarding. They check product IDs, online and searchable flags, product links and variations, categories, content, images, prices, inventory, activation dates, custom attributes, and search refinement and sorting settings: 59 checks in rules version 1.2.0.
+
+The review runs locally on the files you supply. It needs no credentials or instance, makes no network requests, and changes nothing. It reads the exports as Business Manager writes them: catalog, price book, and inventory list XML (`.xml` or `.xml.gz`), and site archives (`.zip`) from Site Import & Export or [`b2c job export`](./jobs.md#b2c-job-export).
+
+A typical review:
+
+```bash
+# 1. Export the site settings, price books, and inventory, then the catalogs
+b2c job export --site RefArch \
+  --site-data site_descriptor,site_preferences,search_settings,sorting_rules \
+  --global-data meta_data,sorting_rules \
+  --price-book all --inventory-list all \
+  --output ./exports/round-1/site.zip
+b2c job export --catalog storefront-catalog,master-catalog --output ./exports/round-1/catalogs.zip
+
+# 2. See what the exports hold and what a complete review still needs
+b2c search readiness inspect ./exports/round-1 --site-id RefArch
+
+# 3. Run the review
+b2c search readiness check ./exports/round-1 --site-id RefArch --output ./reports/round-1
+
+# 4. Read the results
+b2c search readiness show ./reports/round-1
+b2c search readiness show ./reports/round-1 --check SRC-IMAGE-REQUIRED
+```
+
+The `b2c-search-readiness` agent skill walks through the same steps, including the Business Manager screens for exporting by hand. See [Agent Skills](/guide/agent-skills).
+
+---
+
+## b2c search readiness inspect
+
+List the catalogs, price books, inventory lists, and sites in a set of exports, and what a complete review still needs. Run it before `check` to find missing exports.
+
+### Usage
+
+```bash
+b2c search readiness inspect <paths...>
+```
+
+### Arguments
+
+| Argument | Description | Required |
+|----------|-------------|----------|
+| `paths` | Export files (`.xml`, `.xml.gz`, `.zip`) or directories that hold them. Accepts many. | Yes |
+
+### Flags
+
+In addition to [global flags](./index#global-flags):
+
+| Flag | Description | Default |
+|------|-------------|---------|
+| `--site-id`, `-s` | Compare only this site's assignments with the supplied exports | |
+| `--max-bytes` | Largest total of decompressed XML to read, in bytes | `536870912` (512 MiB) |
+| `--max-files` | Most XML files to read, including archive members | `1000` |
+
+### Output
+
+The command lists each file it read, then the catalogs (with product, category, and assignment counts), price books (with currency and parent), inventory lists, and sites (with their assigned catalog, price books, inventory list, and locales). It ends with the gaps it can see, such as an assigned catalog, price book, parent price book, or inventory list that is not in the exports, no product attribute definitions, or no catalog that defines products.
+
+Files that `check` cannot read are listed under **Errors**, and the command exits with status 2. With `--json`, it returns the same inventory as an object.
+
+---
+
+## b2c search readiness check
+
+Run every check on the supplied exports and write a report.
+
+### Usage
+
+```bash
+b2c search readiness check <paths...>
+```
+
+### Arguments
+
+| Argument | Description | Required |
+|----------|-------------|----------|
+| `paths` | Export files (`.xml`, `.xml.gz`, `.zip`) or directories that hold them. Accepts many. | Yes |
+
+### Flags
+
+In addition to [global flags](./index#global-flags):
+
+| Flag | Description | Default |
+|------|-------------|---------|
+| `--site-id`, `-s` | Site to review. When the exports hold more than one site and none is selected, the checks that need a site are not assessed. | |
+| `--catalog-id`, `-c` | Catalog to review. Repeatable. | Every supplied catalog |
+| `--output`, `-o` | New directory for the report. The command refuses to write into a directory that exists. | `reports/<time>-<random>` next to the first path |
+| `--max-bytes` | Largest total of decompressed XML to read, in bytes | `536870912` (512 MiB) |
+| `--max-files` | Most XML files to read, including archive members | `1000` |
+
+### Report
+
+The report directory holds:
+
+| File | Contents |
+|------|----------|
+| `results.html` | The report to read: flagged checks by area, with evidence, the affected share, and correction steps, and the checks that could not be assessed |
+| `results.json` | Every check result, for tools. Read it with `b2c search readiness show`. |
+| `checks.csv` | One row per check: status, severity, and counts |
+| `affected-products.csv` | Every affected item per check. Written only when a check has affected items. |
+
+Each check is **failed** or **to review** (flagged, with BLOCKING or WARNING severity), **passed**, **not applicable** (nothing in the data it applies to), or **not assessed** (an export, a setting, or a business decision it needs is missing, or named items stopped it). A check that was not assessed is neither a pass nor a fail.
+
+A review that completes with no flagged checks is not a launch approval. The exports cannot show customer intent, such as launch languages or which products must be in stock, and a passed check says nothing about data that was not supplied.
+
+### Exit Codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | The review ran and flagged no checks |
+| `1` | The review ran and flagged at least one check |
+| `2` | An input problem or an error stopped the review. No report was written. |
+
+With `--json`, the command returns the report directory and the full report (`{reportDirectory, report}`) and uses the same exit codes.
+
+---
+
+## b2c search readiness show
+
+Summarize a report in the terminal, or show the details of one check.
+
+### Usage
+
+```bash
+b2c search readiness show <report>
+```
+
+### Arguments
+
+| Argument | Description | Required |
+|----------|-------------|----------|
+| `report` | Report directory written by `search readiness check`, or its `results.json` file | Yes |
+
+### Flags
+
+In addition to [global flags](./index#global-flags):
+
+| Flag | Description | Default |
+|------|-------------|---------|
+| `--check` | Show the details of this check (validation ID, for example `SRC-IMAGE-REQUIRED`) | |
+
+### Output
+
+The summary shows whether the review is complete, the count of checks by status, the flagged checks in report order (BLOCKING first) with the share of the data each affects, and the checks that were not assessed with what each needs. It marks a flagged check that covers only part of the data, and a check that named items stopped.
+
+With `--check`, it shows the check's description, impact, affected share and examples, the correction steps, and every missing input. With `--json`, it returns the report, or the one check.
+
+The command exits with status 2 when the report cannot be read or has no such check.

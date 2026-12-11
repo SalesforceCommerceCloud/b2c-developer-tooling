@@ -39,6 +39,7 @@ Skills covering the major B2C CLI surfaces:
 - **`b2c-scapi-custom`** — SCAPI Custom API management
 - **`b2c-project`** — understand storefront code: endpoints and what runs for them across cartridges, hooks, and Custom APIs
 - **`b2c-security`** — scan cartridge code for security problems and fix findings (preview)
+- **`b2c-search-readiness`** — review downloaded Business Manager exports before Agentic Commerce Search onboarding (beta)
 
 See [`skills/`](./skills/) for the full list.
 
