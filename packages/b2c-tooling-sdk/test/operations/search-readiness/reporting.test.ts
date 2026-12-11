@@ -1,0 +1,1025 @@
+/*
+ * Copyright (c) 2025, Salesforce, Inc.
+ * SPDX-License-Identifier: Apache-2
+ * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
+ */
+import {expect} from 'chai';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {runCatalogChecks} from '../../../src/operations/search-readiness/catalog-checks.js';
+import {CHECK_DEFINITIONS} from '../../../src/operations/search-readiness/check-definitions.js';
+import {runInventoryChecks, runPricebookChecks} from '../../../src/operations/search-readiness/inventory-checks.js';
+import {
+  CheckResult,
+  createCatalog,
+  createDataset,
+  createProduct,
+  createSite,
+  type SearchDefinition,
+} from '../../../src/operations/search-readiness/model.js';
+import * as reporting from '../../../src/operations/search-readiness/reporting.js';
+import type {OwnedFile, ReportCheckInput, ReportInput} from '../../../src/operations/search-readiness/reporting.js';
+import {runSearchConfigChecks} from '../../../src/operations/search-readiness/search-config-checks.js';
+
+type Extra = Record<string, unknown>;
+
+function resultWith(...checks: ReportCheckInput[]): ReportInput {
+  return {tool_version: '1.1.0', generated_at: '2026-11-17T12:00:00Z', site_id: 'demo-site', checks};
+}
+
+function check(key = 'SRC-ID-EMPTY', status = 'failed', extra: Extra = {}): ReportCheckInput {
+  const value: Extra = {
+    validation_id: key,
+    title: 'Product definition has no ID',
+    group: CHECK_DEFINITIONS.get(key)?.group ?? 'product_setup',
+    status,
+    description: 'A product definition is missing its ID.',
+    priority: 'WARNING',
+    recommendation: 'Correct a genuinely missing source product ID.',
+    findings: [{examples: ['catalog/product-1'], count: 1}],
+    missing_inputs: [],
+    ...extra,
+  };
+  const definition = CHECK_DEFINITIONS.get(key);
+  if (definition) {
+    value.customer_advice = new CheckResult({
+      definition,
+      status: status as never,
+      description: value.description as string,
+    }).toJson().customer_advice;
+  }
+  return value as unknown as ReportCheckInput;
+}
+
+function update(value: ReportInput, extra: Extra): void {
+  Object.assign(value, extra);
+}
+
+/** Parses RFC 4180 text into header-keyed rows, like Python's csv.DictReader. */
+function parseCsv(content: string): Array<Record<string, string>> {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < content.length; i++) {
+    const char = content[i];
+    if (quoted) {
+      if (char === '"' && content[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (char === '"') {
+        quoted = false;
+      } else {
+        field += char;
+      }
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === ',') {
+      row.push(field);
+      field = '';
+    } else if (char === '\r' || char === '\n') {
+      if (char === '\r' && content[i + 1] === '\n') i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += char;
+    }
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  const [header, ...body] = rows;
+  return body.map((values) => Object.fromEntries(header.map((name, index) => [name, values[index] ?? ''])));
+}
+
+/** Collects the link targets, ids and external assets of a report, like the Python HTMLParser helper. */
+function htmlStructure(output: string) {
+  const markup = output.replace(/<style[\s\S]*?<\/style>/g, '');
+  const links: string[] = [];
+  const ids: string[] = [];
+  const externalAssets: Array<Record<string, string>> = [];
+  for (const [, tag, rawAttributes] of markup.matchAll(/<([a-zA-Z][\w-]*)((?:\s[^>]*)?)>/g)) {
+    const values: Record<string, string> = {};
+    for (const [, name, quotedValue, bareValue] of rawAttributes.matchAll(/([\w-]+)(?:="([^"]*)"|=([^\s"'>]+))?/g)) {
+      values[name] = quotedValue ?? bareValue ?? '';
+    }
+    if (tag === 'a') links.push(values.href ?? '');
+    if (['script', 'img', 'link'].includes(tag) && ['src', 'href'].some((key) => /^https?:/.test(values[key] ?? ''))) {
+      externalAssets.push(values);
+    }
+    if ('id' in values) ids.push(values.id);
+  }
+  return {links, ids, externalAssets};
+}
+
+function withTemporaryDirectory(run: (directory: string) => Promise<void> | void): () => Promise<void> {
+  return async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'search-readiness-'));
+    try {
+      await run(directory);
+    } finally {
+      fs.rmSync(directory, {recursive: true, force: true});
+    }
+  };
+}
+
+function steps(output: string): string {
+  return output.split('<h3>What to do in Business Manager</h3><ol>', 2)[1].split('</ol>', 1)[0];
+}
+
+describe('operations/search-readiness/reporting', () => {
+  describe('ReportingTest', () => {
+    it('uses base catalog terminology in catalog guidance', () => {
+      for (const definition of CHECK_DEFINITIONS.values()) {
+        expect(JSON.stringify(definition)).to.not.match(/master(?:\/storefront| and storefront)? catalogs?/);
+      }
+      const value = resultWith(check('SRC-ID-EMPTY', 'passed'));
+      update(value, {input_warnings: [{code: 'site_membership_unconfirmed', detail: 'Unconfirmed families'}]});
+      expect(reporting.renderHtml(value)).to.contain('base catalog');
+    });
+
+    it('makes scope and schedule gaps partner facing before rendering', () => {
+      // Deviation: the pricebook and activation timing gaps for a naive start time are not ported, because a
+      // JavaScript Date always names an instant and cannot be naive.
+      const cases: Array<[string, CheckResult[], string]> = [
+        [
+          'catalog',
+          runCatalogChecks(
+            createDataset({
+              catalogs: [
+                createCatalog({
+                  catalogId: 'main',
+                  source: 'catalog.xml',
+                  products: [createProduct({productId: 'p', source: 'catalog.xml', catalogId: 'main'})],
+                }),
+              ],
+              sites: [
+                createSite({siteId: 'one', source: 'sites.xml'}),
+                createSite({siteId: 'two', source: 'sites.xml'}),
+              ],
+            }),
+          ),
+          'Select a site or explicitly identify the catalogs belonging to this site for a multi-site bundle.',
+        ],
+        [
+          'inventory',
+          runInventoryChecks(createDataset()),
+          'The supplied site export does not identify its assigned inventory list. Provide a site export containing the inventory-list assignment to enable this check.',
+        ],
+        [
+          'search configuration',
+          runSearchConfigChecks(
+            createDataset({
+              searchDefinitions: [
+                {kind: 'sorting-rule', rule_id: 'default', scope: 'site'} as unknown as SearchDefinition,
+              ],
+            }),
+          ),
+          'Confirm the site being reviewed when reviewing a standalone sorting export without site provenance.',
+        ],
+      ];
+      for (const [name, results, expected] of cases) {
+        const gaps = results.flatMap((result) => result.missingInputs);
+        expect(gaps, name).to.include(expected);
+      }
+    });
+
+    it('combines starting actions and collapsed evidence in the canonical report', () => {
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'failed', {
+          affected_scope: {
+            unit: 'products',
+            affected_count: 1,
+            assessed_count: 10,
+            percentage: 10,
+            basis: 'Unique applicable products',
+          },
+        }),
+      );
+      const output = reporting.renderHtml(value);
+      expect(output).to.equal(reporting.renderSummaryHtml(value));
+      expect(output).to.contain('Start with these actions');
+      expect(output).to.contain('id="finding-0"><summary>');
+      expect(output).to.contain('What was observed');
+      expect(output).to.contain('1 of 10 products checked (10%)');
+      expect(output).to.contain('Unique applicable products');
+      expect(output).to.contain('catalog/product-1');
+      expect(output).to.contain('Troubleshooting downloads');
+      expect(output).to.not.contain('summary.html');
+      expect(output).to.not.contain('report.html');
+    });
+
+    it('keeps a completed standard review complete when optional checks are unassessed', () => {
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'passed'),
+        check('OPTIONAL-REQUIREMENT', 'not_assessed', {
+          findings: [],
+          title: 'Optional launch language check',
+          missing_inputs: ['Unable to assess data due to missing locale information.'],
+        }),
+      );
+      update(value, {
+        assessment_complete: true,
+        review_scope: {
+          name: 'Standard BM export review',
+          required_check_ids: ['SRC-ID-EMPTY'],
+          incomplete_check_ids: [],
+          optional_unassessed_count: 1,
+        },
+      });
+      for (const render of [reporting.renderSummaryHtml, reporting.renderHtml]) {
+        const output = render(value);
+        expect(output).to.contain('Export review completed');
+        expect(output).to.not.contain('Review Status: Incomplete');
+        expect(output).to.contain('not certify overall');
+      }
+      const output = reporting.renderHtml(value);
+      expect(output).to.contain('Checks not assessed');
+      expect(output).to.contain('need information that wasn&#x27;t supplied');
+      expect(output).to.contain('Optional launch language check');
+      expect(output).to.not.contain('Information Needed');
+    });
+
+    it('separates required and optional missing evidence', () => {
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'passed'),
+        check('REQUESTED-CHECK', 'not_assessed', {
+          findings: [],
+          title: 'Requested stock validation',
+          missing_inputs: ['Inventory XML'],
+        }),
+        check('OPTIONAL-CHECK', 'not_assessed', {
+          findings: [],
+          title: 'Additional language check',
+          missing_inputs: ['Unable to assess data due to missing locale information.'],
+        }),
+      );
+      update(value, {
+        assessment_complete: false,
+        review_scope: {
+          name: 'Supplied BM export review',
+          required_check_ids: ['SRC-ID-EMPTY', 'REQUESTED-CHECK'],
+          incomplete_check_ids: ['REQUESTED-CHECK'],
+          optional_unassessed_count: 1,
+        },
+      });
+      const output = reporting.renderHtml(value);
+      expect(output).to.contain('Review Status: Incomplete');
+      expect(output).to.contain('1 check needs information');
+      expect(output).to.contain('Information Needed');
+      const index = output.indexOf('Checks not assessed');
+      const required = output.slice(0, index);
+      const optional = output.slice(index + 'Checks not assessed'.length);
+      expect(required).to.contain('Requested stock validation');
+      expect(required).to.not.contain('Additional language check');
+      expect(optional).to.contain('Additional language check');
+    });
+
+    it('treats scope gaps as required information even without unassessed check rows', () => {
+      for (const gap of [
+        'Complete inventory lists were declared, but no matching export was supplied.',
+        'Requested validation <future-rule> is unavailable in this tool version.',
+      ]) {
+        const value = resultWith(check('SRC-ID-EMPTY', 'passed'));
+        update(value, {
+          assessment_complete: false,
+          review_scope: {
+            name: 'Supplied BM export review',
+            required_check_ids: ['SRC-ID-EMPTY'],
+            incomplete_check_ids: [],
+            scope_gaps: [gap],
+            optional_unassessed_count: 0,
+          },
+        });
+        const output = reporting.renderHtml(value);
+        expect(output).to.contain('Review Status: Incomplete');
+        expect(output).to.contain('Information Needed');
+        expect(output).to.contain(gap.includes('inventory') ? 'no matching export' : 'future-rule');
+        expect(output).to.not.contain('site or product scope is not yet fully confirmed');
+        if (gap.includes('future-rule')) expect(output).to.contain('&lt;future-rule&gt;');
+        expect(output).to.not.contain('<future-rule>');
+      }
+    });
+
+    it('keeps a finding of a requested partial review and requires its missing context', () => {
+      const key = 'SRC-CONTENT-PLACEHOLDER';
+      const value = resultWith(
+        check(key, 'review', {
+          title: 'Description placeholder review',
+          missing_inputs: [
+            'Resolve conflicting explicit description values for master/sku-2: long-description, en-us.',
+          ],
+          recommendation: 'Confirm whether the placeholder is intentional before changing content.',
+          description: 'An explicit description is TBD.',
+          findings: [{examples: ['master/sku-1'], count: 1}],
+        }),
+      );
+      update(value, {
+        assessment_complete: false,
+        review_scope: {
+          name: 'Supplied BM export review',
+          required_check_ids: [key],
+          incomplete_check_ids: [key],
+          scope_gaps: [],
+          optional_unassessed_count: 0,
+        },
+      });
+      const output = reporting.renderHtml(value);
+      expect(output).to.contain('Review Status: Incomplete');
+      expect(output).to.contain('An explicit description is TBD');
+      expect(output).to.contain('Information Needed');
+      const required = output.split('Information Needed', 2)[1];
+      expect(required).to.contain('Description placeholder review');
+      expect(required).to.contain('conflicting explicit description values');
+      expect(required).to.contain('master/sku-2');
+      expect(output).to.not.contain('Checks not assessed');
+    });
+
+    it('lets a completed review have findings and optional coverage limits', () => {
+      const value = resultWith(check(), check('OPTIONAL', 'not_assessed', {findings: []}));
+      update(value, {
+        assessment_complete: true,
+        review_scope: {
+          name: 'Standard BM export review',
+          required_check_ids: ['SRC-ID-EMPTY'],
+          incomplete_check_ids: [],
+          optional_unassessed_count: 1,
+        },
+      });
+      const output = reporting.renderHtml(value);
+      expect(output).to.contain('1 item needs attention');
+      expect(output).to.contain('outside the completed review');
+      expect(output).to.not.contain('Review Status: Incomplete');
+      expect(output).to.contain('Product definition has no ID');
+    });
+
+    it('orders blockers before higher importance warnings by explicit public severity', () => {
+      const value = resultWith(
+        check('SRC-ID-WHITESPACE', 'failed', {priority: 'WARNING'}),
+        check('SRC-ACTIVATION-TIMING', 'failed', {priority: 'BLOCKING'}),
+      );
+      const rows = reporting.findingRows(value);
+      expect(rows.map((row) => row.priority)).to.deep.equal(['BLOCKING', 'WARNING']);
+      expect(rows[0].validation_id).to.equal('SRC-ACTIVATION-TIMING');
+      expect(rows.every((row) => !('input_problem' in row))).to.equal(true);
+      const csvRows = parseCsv(reporting.renderCsv(value));
+      expect(csvRows.map((row) => row.priority)).to.deep.equal(['BLOCKING', 'WARNING']);
+      const output = reporting.renderHtml(value);
+      expect(output.indexOf('<h2>Blocking findings</h2>')).to.be.lessThan(
+        output.indexOf('<h2>Warnings to Review</h2>'),
+      );
+      expect(output).to.contain('>BLOCKING</span>');
+      expect(output).to.contain('>WARNING</span>');
+      expect(output).to.not.contain('High priority');
+      expect(output).to.not.contain('Low priority');
+    });
+
+    it('reports a review signal from a blocking definition as a warning', () => {
+      const definition = CHECK_DEFINITIONS.get('SRC-ID-EMPTY')!;
+      const result = new CheckResult({definition, status: 'review', description: 'Review ID'}).toJson();
+      const row = reporting.findingRows(resultWith(result as unknown as ReportCheckInput))[0];
+      expect(row.priority).to.equal('WARNING');
+    });
+
+    it('separates unique affected scope from occurrences', () => {
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'failed', {
+          affected_scope: {
+            unit: 'products',
+            affected_count: 4,
+            assessed_count: 200,
+            occurrence_count: 7,
+            percentage: 2.0,
+            basis: 'Source products with an applicable exported enum value',
+            catalog_ids: ['master'],
+            site_ids: ['US'],
+            locales: ['default'],
+          },
+          recommendation: 'Confirm the metadata before correcting values.',
+          findings: [{count: 7, examples: ['p1']}],
+        }),
+      );
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.contain('4 of 200 products checked (2%)');
+      expect(output).to.contain('7 occurrences');
+      expect(output).to.not.contain('Supplied export scope only.');
+      expect(output).to.not.contain('7 products');
+      expect(reporting.renderHtml(value)).to.contain('Source products with an applicable');
+    });
+
+    it('does not display a small nonzero impact as zero percent', () => {
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'failed', {
+          affected_scope: {
+            unit: 'products',
+            affected_count: 1,
+            assessed_count: 33_406,
+            occurrence_count: 1,
+            percentage: 0.0,
+          },
+        }),
+      );
+      expect(reporting.renderSummaryHtml(value)).to.contain('&lt;0.01%');
+      const row = parseCsv(reporting.renderCsv(value))[0];
+      expect(row.percentage).to.equal('<0.01%');
+    });
+
+    it('never gives an unquantified product population a percentage', () => {
+      const value = resultWith(check('SRC-ID-EMPTY', 'failed', {findings: [{count: 20, examples: ['p1']}]}));
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.contain('20 reported occurrences');
+      expect(output).to.contain('Product impact is not quantified for this check');
+      expect(output).to.not.contain('products checked (');
+    });
+
+    it('uses the recommendation for export verification in summary and detail', () => {
+      const value = resultWith(check('SRC-ID-DUPLICATE'));
+      const definition = CHECK_DEFINITIONS.get('SRC-ID-DUPLICATE')!;
+      for (const render of [reporting.renderSummaryHtml, reporting.renderHtml]) {
+        const output = render(value);
+        expect(output.indexOf(reporting.escapeHtml(definition.recommendation))).to.be.lessThan(
+          output.indexOf(reporting.escapeHtml(definition.steps[0])),
+        );
+        expect(output).to.contain(`<span class="next-step">${reporting.escapeHtml(definition.recommendation)}</span>`);
+        expect(output).to.contain('Verify exports');
+      }
+    });
+
+    it('limits starting actions in the summary without hiding other findings', () => {
+      const keys = ['SRC-ID-EMPTY', 'SRC-ID-DUPLICATE', 'SRC-IMAGE-PATH', 'SRC-INV-005', 'SRC-ACTIVATION-TIMING'];
+      const value = resultWith(...keys.map((key) => check(key, 'failed', {title: key})));
+      const output = reporting.renderSummaryHtml(value);
+      const start = output.split('<section class="start">', 2)[1].split('</section>', 1)[0];
+      expect(start.split('<li>').length - 1).to.equal(3);
+      expect(start).to.contain('2 more findings are');
+      const rows = new Map(reporting.findingRows(value).map((row) => [row.validation_id, row]));
+      for (const key of keys) expect(output).to.contain(rows.get(key)!.error_code);
+    });
+
+    it('gives distinct export recommendations separate starting tasks', () => {
+      const output = reporting.renderSummaryHtml(resultWith(check('SRC-ID-DUPLICATE'), check('SRC-LINK-DUPLICATE')));
+      const start = output.split('<section class="start">', 2)[1].split('</section>', 1)[0];
+      expect(start.split('<li>').length - 1).to.equal(2);
+      expect(start).to.not.contain('Related findings');
+    });
+
+    it(
+      'keeps the full affected list separate from the JSON and HTML examples',
+      withTemporaryDirectory(async (temporary) => {
+        const value = resultWith(check());
+        update(value, {
+          affected_entities_file: 'affected-products.csv',
+          _affected_entities: [
+            {
+              priority: 'High',
+              title: 'Observed source issue',
+              validation_id: 'SRC-ID-EMPTY',
+              product_id: '+formula',
+              catalog_id: 'master',
+              site_id: 'US',
+              attribute_id: 'name',
+              locale: 'en-us',
+              unit: 'products',
+              entity_id: 'product-unique',
+              source: 'input-1/catalog.xml',
+            },
+          ],
+        });
+        const original = structuredClone(value);
+        const output = path.join(temporary, 'report');
+        await reporting.writeReports(value, output);
+        const data = JSON.parse(fs.readFileSync(path.join(output, 'results.json'), 'utf8'));
+        expect(data).to.not.have.property('_affected_entities');
+        expect(data.affected_entities_file).to.equal('affected-products.csv');
+        const rows = parseCsv(fs.readFileSync(path.join(output, 'affected-products.csv'), 'utf8'));
+        expect(rows[0].product_id).to.equal("'+formula");
+        const summary = fs.readFileSync(path.join(output, 'results.html'), 'utf8');
+        expect(summary).to.contain('href="affected-products.csv"');
+        expect(summary).to.not.contain('product-unique');
+        expect(value).to.deep.equal(original);
+      }),
+    );
+
+    it(
+      'removes only owned files when the affected list write fails',
+      withTemporaryDirectory(async (temporary) => {
+        const value = resultWith(check());
+        update(value, {_affected_entities: []});
+        const output = path.join(temporary, 'report');
+        let error: Error | undefined;
+        try {
+          await reporting.writeReports(value, output, {
+            writeAffectedEntities() {
+              return Promise.reject(new Error('CSV failure'));
+            },
+          });
+        } catch (error_) {
+          error = error_ as Error;
+        }
+        expect(error?.message).to.match(/CSV failure/);
+        expect(fs.existsSync(output)).to.equal(false);
+      }),
+    );
+
+    it('groups impact without turning inventory into a training failure', () => {
+      const value = resultWith(check('SRC-INV-005'), check('SRC-CONTENT-REPEATED-NAME', 'review'));
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.contain('Review search and selling settings');
+      expect(output).to.contain('Improve product information');
+      expect(output).to.contain('Warnings to Review');
+      expect(output).to.contain('>WARNING</span>');
+      expect(output).to.not.contain('High priority');
+      expect(output).to.not.contain('Low priority');
+      expect(output.toLowerCase()).to.not.contain('training blocked');
+    });
+
+    it('labels review candidates as review and places them after data findings', () => {
+      const value = resultWith(check('SRC-ACTIVATION-TIMING', 'review'), check());
+      const rows = reporting.findingRows(value);
+      expect(rows.map((row) => row.priority)).to.deep.equal(['WARNING', 'WARNING']);
+      expect(reporting.renderSummaryHtml(value)).to.contain('Warnings to Review');
+      expect(reporting.renderHtml(value)).to.not.contain('>BLOCKING</span>');
+    });
+
+    it('uses download guidance for missing pricebooks before rendering', () => {
+      const results = runPricebookChecks(createDataset(), {startedAt: new Date('2026-11-17T00:00:00Z')});
+      const expected = "Download the relevant books and their parents using Business Manager's Price Books Export.";
+      for (const result of results) expect(result.missingInputs, result.definition.validationId).to.include(expected);
+      const output = reporting.renderHtml(resultWith(...results.map((result) => result.toJson() as never)));
+      expect(output).to.contain('Price Books Export');
+    });
+
+    it('preserves source messages and escapes HTML', () => {
+      const message = 'Inspect `site_id`, catalog_ids and JSON for <store_US>.';
+      const escaped = 'Inspect `site_id`, catalog_ids and JSON for &lt;store_US&gt;.';
+      const cases: ReportInput[] = [
+        resultWith(check('SRC-ID-EMPTY', 'not_assessed', {findings: [], missing_inputs: [message]})),
+        resultWith(
+          check('SRC-ID-EMPTY', 'failed', {missing_inputs: [message], affected_scope: {scope_notes: [message]}}),
+        ),
+        resultWith(check('SRC-ID-EMPTY', 'failed', {affected_scope: {scope_notes: [message]}})),
+        {
+          ...resultWith(check('SRC-ID-EMPTY', 'passed')),
+          assessment_complete: false,
+          review_scope: {incomplete_check_ids: [], scope_gaps: [message]},
+        },
+        {...resultWith(check('SRC-ID-EMPTY', 'passed')), input_warnings: [{detail: message, action: message}]},
+      ];
+      cases.forEach((value, index) => {
+        const original = structuredClone(value);
+        const output = reporting.renderHtml(value);
+        expect(output.includes(escaped), `case ${index} rewrote the source message`).to.equal(true);
+        expect(output, `case ${index}`).to.not.contain(message);
+        expect(value, `case ${index}`).to.deep.equal(original);
+      });
+    });
+
+    it('keeps the unassessed remainder visible for a known finding', () => {
+      const value = resultWith(
+        check('SRC-LINK-COMPONENT-MISSING', 'failed', {
+          missing_inputs: ['CSV does not represent bundle members <confirm>'],
+        }),
+      );
+      value.checks![0].findings![0].examples = ['catalog/ sku-2 '];
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.contain('What was observed');
+      expect(output).to.contain('What still needs checking');
+      expect(output).to.contain('bundle members &lt;confirm&gt;');
+      expect(output).to.not.contain('bundle members <confirm>');
+      expect(reporting.renderHtml(value)).to.contain('What still needs checking');
+      expect(reporting.renderHtml(value)).to.contain('<li>catalog/ sku-2 </li>');
+    });
+
+    it('does not repeat coverage notes in the count scope', () => {
+      const missing = 'This source review does not assess required facet or sorting fields.';
+      const scopeOnly = 'Counts cover only the supplied product definitions.';
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'failed', {
+          missing_inputs: [missing],
+          affected_scope: {scope_notes: [missing, scopeOnly]},
+        }),
+      );
+      const output = reporting.renderHtml(value);
+      expect(output.split(missing).length - 1).to.equal(1);
+      expect(output.split(scopeOnly).length - 1).to.equal(1);
+    });
+
+    it('shows impact, steps and evidence in the action without owner or redundant rationale', () => {
+      const value = resultWith(check());
+      const output = reporting.renderSummaryHtml(value);
+      const row = reporting.findingRows(value)[0];
+      expect(output).to.contain(row.advice.potential_impact);
+      expect(output).to.not.contain(
+        'Product IDs connect catalog products to their prices, stock and product relationships.',
+      );
+      expect(output).to.contain('What to do in Business Manager');
+      expect(output).to.not.contain('Your IT / implementation team');
+      expect(output).to.not.contain('Salesforce engineering');
+      expect(output).to.contain('<small>Expand for steps and examples</small>');
+      expect(output).to.contain('catalog/product-1');
+      expect(output).to.contain(row.error_code);
+      expect(output).to.contain('<details id=');
+      expect(output).to.contain('share this error code');
+    });
+
+    it('labels potential impact in the CSV', () => {
+      const rows = parseCsv(reporting.renderCsv(resultWith(check())));
+      expect(rows[0]).to.not.have.property('why');
+      expect(rows[0].potential_impact).to.equal(
+        'Missing product IDs can prevent products in a catalog from showing the correct prices, stock and product families.',
+      );
+    });
+
+    it('keeps passed and not applicable checks out of the worklist', () => {
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'passed', {title: 'Unnecessary success row'}),
+        check('NOT-APPLICABLE', 'not_applicable', {title: 'Unnecessary inactive row'}),
+      );
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.not.contain('Unnecessary success row');
+      expect(output).to.not.contain('Unnecessary inactive row');
+      expect(output).to.contain('No issues found in completed checks');
+      expect(output).to.contain('do not certify overall');
+    });
+
+    it('separates missing information and never makes it an all clear', () => {
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'not_assessed', {
+          findings: [],
+          missing_inputs: [
+            'This source review does not assess required locales or locale fallback policy.',
+            'Catalog completeness cannot be established from the supplied exports.',
+          ],
+        }),
+      );
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.contain('More information is needed');
+      expect(output).to.contain('What we could not check');
+      expect(output).to.contain('This does not mean those checks passed');
+      expect(output).to.contain('does not assess required locales or locale fallback policy');
+      expect(output).to.not.contain('required_locales');
+      expect(output).to.not.contain('locale_fallbacks');
+      expect(output).to.contain('Catalog completeness cannot be established');
+      expect(output).to.not.contain('WARNING</span>');
+    });
+
+    it('omits an undefined validation from the findings', () => {
+      const rows = reporting.findingRows(resultWith(check('NOT-A-CHECK'), check()));
+      expect(rows.map((row) => row.validation_id)).to.deep.equal(['SRC-ID-EMPTY']);
+      const output = reporting.renderHtml(resultWith(check('NOT-A-CHECK')));
+      expect(output).to.not.contain('NOT-A-CHECK');
+      expect(output).to.not.contain('Product definition has no ID');
+    });
+
+    it('does not turn unknown only or zero checks into pass reports', () => {
+      for (const render of [reporting.renderSummaryHtml, reporting.renderHtml]) {
+        expect(render(resultWith())).to.contain('Review Status: Incomplete');
+      }
+      expect(reporting.renderHtml(resultWith())).to.not.contain('No issues found');
+    });
+
+    it('does not create findings from a coverage only report', () => {
+      const value = resultWith(
+        check('SRC-INV-005', 'not_assessed', {
+          findings: [],
+          title: 'Inventory coverage',
+          missing_inputs: ["Download the relevant lists using Business Manager's Inventory Lists Export."],
+        }),
+      );
+      update(value, {assessment_complete: true, review_scope: {incomplete_check_ids: []}});
+      expect(reporting.findingRows(value)).to.deep.equal([]);
+      expect(parseCsv(reporting.renderCsv(value))).to.deep.equal([]);
+      const output = reporting.renderHtml(value);
+      expect(output).to.contain('Export review completed');
+      expect(output).to.contain('Checks not assessed');
+      expect(output).to.contain('Inventory coverage');
+      expect(output).to.contain('Inventory Lists Export');
+      expect(output).to.not.contain('Start with these actions');
+      expect(output).to.not.contain('INPUT NEEDED');
+      expect(output).to.not.contain('>BLOCKING</span>');
+      expect(output).to.not.contain('>WARNING</span>');
+    });
+
+    it('uses the serialized priority', () => {
+      expect(
+        reporting.findingRows(resultWith(check('SRC-ID-EMPTY', 'failed', {priority: 'BLOCKING'})))[0].priority,
+      ).to.equal('BLOCKING');
+      expect(
+        reporting.findingRows(resultWith(check('SRC-ID-EMPTY', 'failed', {priority: 'WARNING'})))[0].priority,
+      ).to.equal('WARNING');
+    });
+
+    it('caps examples at ten and says when more exist', () => {
+      const finding = {examples: Array.from({length: 20}, (_, n) => `example-${n}`), count: 20};
+      const value = resultWith(check('SRC-ID-EMPTY', 'failed', {findings: [finding]}));
+      const row = reporting.findingRows(value)[0];
+      expect(row.examples).to.have.length(10);
+      expect(row.more_examples).to.equal(true);
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.contain('example-9');
+      expect(output).to.not.contain('example-10');
+      expect(output).to.contain('More examples exist');
+    });
+
+    it('escapes all customer content in HTML', () => {
+      const attack = '<script>alert("customer")</script>';
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'failed', {
+          title: attack,
+          description: attack,
+          recommendation: attack,
+          findings: [{examples: [attack], count: 1}],
+        }),
+      );
+      value.site_id = attack;
+      const output = reporting.renderHtml(value);
+      expect(output).to.not.contain(attack);
+      expect(output).to.contain('&lt;script&gt;');
+      expect(output).to.not.contain('<script');
+    });
+
+    it('neutralizes formulas in customer content in the CSV', () => {
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'failed', {title: '=1+1', findings: [{count: 1, examples: ['+formula']}]}),
+      );
+      const row = parseCsv(reporting.renderCsv(value))[0];
+      expect(row.title).to.equal("'=1+1");
+      expect(row).to.not.have.property('owner');
+      expect(row.examples).to.equal("'+formula");
+    });
+
+    it('keeps report links local and lets the detail open evidence', () => {
+      const output = reporting.renderHtml(resultWith(check(), check('SRC-PRICE-001')));
+      const parser = htmlStructure(output);
+      expect(parser.externalAssets).to.deep.equal([]);
+      expect(parser.links.every((link) => !/^https?:/.test(link))).to.equal(true);
+      expect(parser.links).to.not.include('summary.html');
+      expect(parser.links).to.not.include('report.html');
+      expect(parser.links).to.include('#findings');
+      expect(parser.ids).to.have.length(new Set(parser.ids).size);
+      expect(output).to.contain('id="finding-0"><summary>');
+      expect(output).to.not.contain('id="finding-0" open');
+      expect(output).to.contain('Save as PDF');
+    });
+
+    it('turns missing refinement, sort and locale inputs into action instructions', () => {
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'not_assessed', {
+          findings: [],
+          missing_inputs: [
+            'This source review does not assess required BM refinements.',
+            'This source review does not assess required BM default sorting criteria.',
+            "Export the selected site's current enabled languages and locales from Business Manager.",
+          ],
+        }),
+      );
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.contain('does not assess required BM refinements');
+      expect(output).to.contain('does not assess required BM default sorting criteria');
+      expect(output).to.contain('current enabled languages and locales from Business Manager');
+      expect(output).to.not.contain('explicit the');
+      expect(output).to.not.contain('SiteLocales');
+    });
+
+    it('uses the check recommendation in the summary', () => {
+      const value = resultWith(
+        check('SRC-ID-EMPTY', 'failed', {
+          recommendation: "Review this check's recommendation.",
+          findings: [{count: 1, examples: ['p1']}],
+        }),
+      );
+      const summary = reporting.renderSummaryHtml(value);
+      const detailed = reporting.renderHtml(value);
+      expect(summary).to.contain('What to do in Business Manager');
+      expect(summary).to.not.contain('Guidance for this finding');
+      const recommendation = reporting.escapeHtml(CHECK_DEFINITIONS.get('SRC-ID-EMPTY')!.recommendation);
+      expect(summary).to.contain(recommendation);
+      expect(detailed).to.contain(recommendation);
+      expect(summary).to.contain('Finding and next action');
+    });
+
+    it('shows conflicting instance settings as export notes', () => {
+      const value = resultWith(check('SRC-ID-EMPTY', 'passed'));
+      update(value, {
+        input_warnings: [
+          {
+            source: 'site.zip/preferences.xml',
+            code: 'site_instance_scope_unknown',
+            detail:
+              "The exported assigned pricebooks differs between settings sections for site 'demo'. Confirm the intended Business Manager instance (development, staging or production) and provide matching settings. This is not a customer data finding.",
+          },
+        ],
+      });
+      for (const render of [reporting.renderSummaryHtml, reporting.renderHtml]) {
+        const output = render(value);
+        expect(output).to.contain('development, staging or production');
+        expect(output).to.contain('Export matching settings');
+      }
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.contain('Export details to confirm');
+      expect(output).to.contain('Export details need confirmation');
+      expect(output).to.not.contain('>WARNING<');
+    });
+
+    it('does not present unrecognized extra XML as a customer data defect', () => {
+      const value = resultWith(check('SRC-ID-EMPTY', 'passed'));
+      update(value, {
+        input_warnings: [{source: 'extra.xml', code: 'unsupported_xml', detail: "XML root 'extra' is not supported"}],
+      });
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.contain('An additional file was not used by the checks');
+      expect(output).to.contain('presence alone does not mean the customer data is wrong');
+      expect(output).to.contain('Confirm whether that file is needed');
+      expect(output).to.not.contain('>WARNING<');
+    });
+
+    it('keeps an explicit incomplete assessment visible without unassessed checks', () => {
+      const value = resultWith(check('SRC-ID-EMPTY', 'passed'));
+      update(value, {
+        assessment_complete: false,
+        input_warnings: [
+          {
+            code: 'site_membership_unconfirmed',
+            detail: 'Some base-catalog families are not confirmed for the selected site.',
+            action: "Confirm the selected site's product families in Business Manager.",
+          },
+        ],
+      });
+      for (const render of [reporting.renderSummaryHtml, reporting.renderHtml]) {
+        const output = render(value);
+        expect(output).to.contain('Review Status: Incomplete');
+        expect(output).to.contain('not yet fully confirmed');
+        expect(output).to.contain('Confirm the selected site');
+        expect(output).to.not.contain('No issues found in completed checks');
+      }
+    });
+
+    it('keeps known findings of an incomplete assessment and escapes warning actions', () => {
+      const value = resultWith(check());
+      update(value, {
+        assessment_complete: false,
+        input_warnings: [
+          {
+            code: 'site_membership_unconfirmed',
+            detail: 'Unconfirmed families',
+            action: '<script>alert("warning")</script>',
+          },
+        ],
+      });
+      const output = reporting.renderSummaryHtml(value);
+      expect(output).to.contain('Review Status: Incomplete');
+      expect(output).to.contain('Product definition has no ID');
+      expect(output).to.not.contain('<script>');
+      expect(output).to.contain('&lt;script&gt;');
+    });
+
+    it('uses the canonical definition without a second guidance registry', () => {
+      for (const [key, definition] of CHECK_DEFINITIONS) {
+        const row = reporting.findingRows(resultWith(check(key, 'failed', {recommendation: ''})))[0];
+        expect(row.steps, key).to.deep.equal([...definition.steps]);
+        expect(row.error_code, key).to.equal(definition.errorCode);
+      }
+    });
+
+    it('uses definition metadata instead of serialized overrides', () => {
+      const custom = check('SRC-ID-EMPTY', 'failed', {
+        error_code: 'custom_code',
+        steps: ['First step', 'Second step'],
+        recommendation: 'Override recommendation',
+      });
+      const row = reporting.findingRows(resultWith(custom))[0];
+      const definition = CHECK_DEFINITIONS.get('SRC-ID-EMPTY')!;
+      expect(row.error_code).to.equal(definition.errorCode);
+      expect(row.steps).to.deep.equal([...definition.steps]);
+      expect(row.recommendation).to.equal(definition.recommendation);
+      const output = reporting.renderHtml(resultWith(custom));
+      expect(output).to.not.contain('First step');
+      expect(output).to.not.contain('Override recommendation');
+    });
+
+    it('does not fall back to the recommendation when the steps are empty', () => {
+      const value = resultWith(check());
+      const definitions = CHECK_DEFINITIONS as Map<string, NonNullable<ReturnType<typeof CHECK_DEFINITIONS.get>>>;
+      const original = definitions.get('SRC-ID-EMPTY')!;
+      definitions.set('SRC-ID-EMPTY', {...original, steps: []});
+      let row;
+      let output;
+      let csvRow;
+      try {
+        row = reporting.findingRows(value)[0];
+        output = reporting.renderHtml(value);
+        csvRow = parseCsv(reporting.renderCsv(value))[0];
+      } finally {
+        definitions.set('SRC-ID-EMPTY', original);
+      }
+      expect(row.steps).to.deep.equal([]);
+      expect(steps(output)).to.equal('');
+      expect(csvRow.what_to_do).to.equal('');
+    });
+
+    it('does not repeat the check recommendation in the detailed steps', () => {
+      const canonicalSteps = [...CHECK_DEFINITIONS.get('SRC-ID-EMPTY')!.steps];
+      const custom = check('SRC-ID-EMPTY', 'failed', {
+        steps: canonicalSteps,
+        findings: [
+          {examples: ['p1'], count: 1},
+          {examples: ['p1'], count: 1},
+        ],
+      });
+      const value = resultWith(custom);
+      const row = reporting.findingRows(value)[0];
+      const output = reporting.renderHtml(value);
+      const expanded = steps(output);
+      for (const step of canonicalSteps) expect(expanded).to.contain(step);
+      expect(expanded).to.not.contain(reporting.escapeHtml(row.recommendation));
+      expect(output).to.contain(row.recommendation);
+      const csvRow = parseCsv(reporting.renderCsv(value))[0];
+      expect(csvRow).to.not.have.property('impact_area');
+      expect(csvRow.what_to_do.split('\n')).to.deep.equal(canonicalSteps);
+    });
+
+    it(
+      'writes one HTML file and diagnostics and preserves the input',
+      withTemporaryDirectory(async (directory) => {
+        const value = resultWith(check());
+        const original = structuredClone(value);
+        const output = path.join(directory, 'new-report');
+        expect(await reporting.writeReports(value, output)).to.equal(output);
+        expect(new Set(fs.readdirSync(output))).to.deep.equal(new Set(['results.html', 'results.json', 'checks.csv']));
+        expect(JSON.parse(fs.readFileSync(path.join(output, 'results.json'), 'utf8'))).to.deep.equal(value);
+        expect(fs.readFileSync(path.join(output, 'results.html'), 'utf8')).to.contain('What to do in Business Manager');
+        expect(fs.existsSync(path.join(output, 'results.txt'))).to.equal(false);
+        expect(value).to.deep.equal(original);
+      }),
+    );
+
+    it(
+      'never overwrites an existing directory or file',
+      withTemporaryDirectory(async (directory) => {
+        const existing = path.join(directory, 'report');
+        fs.mkdirSync(existing);
+        const sentinel = path.join(existing, 'results.html');
+        fs.writeFileSync(sentinel, 'Keep this old report');
+        const codeOf = async (target: string) => {
+          try {
+            await reporting.writeReports(resultWith(check()), target);
+          } catch (error) {
+            return (error as NodeJS.ErrnoException).code;
+          }
+          return undefined;
+        };
+        expect(await codeOf(existing)).to.equal('EEXIST');
+        expect(fs.readFileSync(sentinel, 'utf8')).to.equal('Keep this old report');
+        const filePath = path.join(directory, 'input.xml');
+        fs.writeFileSync(filePath, 'Keep this input');
+        expect(await codeOf(filePath)).to.equal('EEXIST');
+        expect(fs.readFileSync(filePath, 'utf8')).to.equal('Keep this input');
+      }),
+    );
+
+    it(
+      'rolls back only its own files after a failed write',
+      withTemporaryDirectory(async (directory) => {
+        let count = 0;
+        const output = path.join(directory, 'failed-report');
+        let error: Error | undefined;
+        try {
+          await reporting.writeReports(resultWith(check()), output, {
+            async writeFile(file: string, content: Buffer, owned: OwnedFile[]) {
+              count++;
+              if (count === 2) {
+                fs.writeFileSync(path.join(path.dirname(file), 'unrelated.txt'), 'Keep unrelated concurrent file');
+                throw new Error('simulated write failure');
+              }
+              await reporting.writeNewFile(file, content, owned);
+            },
+          });
+        } catch (error_) {
+          error = error_ as Error;
+        }
+        expect(error?.message).to.match(/simulated write failure/);
+        expect(fs.readdirSync(output)).to.deep.equal(['unrelated.txt']);
+        expect(fs.readFileSync(path.join(output, 'unrelated.txt'), 'utf8')).to.equal('Keep unrelated concurrent file');
+      }),
+    );
+
+    it(
+      'fails an oversized report before creating the directory',
+      withTemporaryDirectory(async (directory) => {
+        const output = path.join(directory, 'oversized');
+        let error: Error | undefined;
+        try {
+          await reporting.writeReports(resultWith(check()), output, {maxReportBytes: 100});
+        } catch (error_) {
+          error = error_ as Error;
+        }
+        expect(error?.message).to.match(/too large/);
+        expect(fs.existsSync(output)).to.equal(false);
+      }),
+    );
+  });
+});

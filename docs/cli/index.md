@@ -102,6 +102,7 @@ Set `SFCC_AGENT` to override detection: `SFCC_AGENT=0` treats the session as hum
 - [WebDAV Commands](./webdav) - File operations on instance WebDAV
 - [Logs Commands](./logs) - Tail and retrieve instance logs
 - [Content Commands](./content) - Export Page Designer content from a site
+- [Search Commands](./search) - Review downloaded exports for Agentic Commerce Search (beta)
 - [Business Manager Commands](./bm) - Manage instance-level BM roles, users, access keys, and identity
 
 ### Services

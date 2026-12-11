@@ -165,6 +165,11 @@
       "types": "./dist/esm/operations/content/index.d.ts",
       "default": "./dist/esm/operations/content/index.js"
     },
+    "./operations/search-readiness": {
+      "development": "./src/operations/search-readiness/index.ts",
+      "types": "./dist/esm/operations/search-readiness/index.d.ts",
+      "default": "./dist/esm/operations/search-readiness/index.js"
+    },
     "./operations/cip": {
       "development": "./src/operations/cip/index.ts",
       "types": "./dist/esm/operations/cip/index.d.ts",
@@ -377,6 +382,7 @@
     "chokidar": "5.0.0",
     "cliui": "catalog:",
     "ejs": "3.1.10",
+    "entities": "9.0.0",
     "eslint-scope": "^8.4.0",
     "eslint-visitor-keys": "^4.2.1",
     "espree": "^10.4.0",

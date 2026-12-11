@@ -1,0 +1,15 @@
+[
+  {"query": "Before we onboard this merchant to Agentic Commerce Search, check whether their catalog is ready.", "should_trigger": true},
+  {"query": "I have site.zip, catalog.xml, pricebooks.xml and inventory.xml from Business Manager. Can you check them before search onboarding?", "should_trigger": true},
+  {"query": "Validate the product data for site RefArch before Agentic Commerce Search onboarding: product IDs, variations, categories, prices and stock.", "should_trigger": true},
+  {"query": "The search readiness report says five variation checks were not assessed. Why, if it read the whole catalog?", "should_trigger": true},
+  {"query": "Walk me through the BLOCKING and WARNING findings in this results.html from the search readiness check.", "should_trigger": true},
+  {"query": "Which Business Manager exports do I need for the Agentic Commerce Search catalog review, and can the CLI get them for me?", "should_trigger": true},
+  {"query": "What does b2c search readiness check exit code 2 mean? It says native_exports_missing.", "should_trigger": true},
+  {"query": "Check whether the customer's GA4 BigQuery export has enough search clicks for onboarding.", "should_trigger": false},
+  {"query": "Export the master catalog from staging to a local folder.", "should_trigger": false},
+  {"query": "Import this catalog.xml into my sandbox.", "should_trigger": false},
+  {"query": "Rebuild the search index for site RefArch.", "should_trigger": false},
+  {"query": "Add a custom attribute c_material to the Product system object.", "should_trigger": false},
+  {"query": "My site archive import fails with a schema validation error in system-objecttype-extensions.xml.", "should_trigger": false}
+]

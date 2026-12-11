@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-07T21:06:34.468Z",
+  "generatedAt": "2026-12-11T21:42:32.046Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -235,6 +235,15 @@
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/scapi-schemas.md",
       "headings": "Global SCAPI Schemas Flags • Tenant Flags • Authentication Flags • Common Flags • Output Flags • Authentication • Required Scopes • Configuration • b2c scapi schemas list • Usage • Flags • Available Columns • Examples • Output • b2c scapi schemas get • Usage • Arguments • Flags • Server-side expansion • Offline fallback • Schema Collapsing • Examples • Output Formats • Notes",
       "preview": "Commands for listing and retrieving Salesforce Commerce API (SCAPI) OpenAPI schemas, with selective path, schema, and example expansion for LLM context."
+    },
+    {
+      "id": "cli-search",
+      "title": "Search Commands",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.md",
+      "headings": "b2c search readiness inspect • Usage • Arguments • Flags • Output • b2c search readiness check • Usage • Arguments • Flags • Report • Exit Codes • b2c search readiness show • Usage • Arguments • Flags • Output",
+      "preview": "Review downloaded Business Manager exports for data problems that affect Agentic Commerce Search, offline and without changing the instance."
     },
     {
       "id": "cli-security",
