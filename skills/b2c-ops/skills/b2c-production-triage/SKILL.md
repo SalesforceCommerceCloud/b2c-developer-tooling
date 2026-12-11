@@ -24,6 +24,13 @@ every available signal.
 
 ## Access and tools
 
+- Don't assume access to any source, including fallbacks. The Metrics API, the
+  Logs API, log files over WebDAV, job executions, data APIs and CIP each need
+  their own scopes or permissions. Check a source when you first need it, and
+  record a refusal as an access gap, not as "no errors". When nothing available
+  can answer a question, stop that line: report what couldn't be checked and
+  the access that would answer it, then continue with the rest. See
+  [signal joins](references/signal-joins.md#check-what-is-available-first).
 - Establish access: MCP, terminal/CLI, logs, data, source. Operator work does not
   require a cartridge checkout. Credentials/setup issues: MCP `mcp/b2c-mcp-config`
   section `setup-and-access`; native `b2c-config`/`b2c-auth`, or the
@@ -56,6 +63,12 @@ Native assistants use the installed skill name; MCP can read these URIs or use
    `config_inspect` stays masked; do not read `dw.json` or request tokens merely
    to make managed MCP calls. Pass the same project/instance context to CLI fallbacks.
 2. Join signals using execution IDs, log timestamps, and affected record IDs.
+   Metrics and logs share no key: when both are available, join a metric
+   series to its logs through the log `thread` (controller, SCAPI family, job
+   ID) over the same window, and a log entry back to its metrics the same way.
+   Either API may be unavailable; record that gap and use the fallbacks in
+   [signal joins](references/signal-joins.md), which also covers what each
+   source can and cannot prove.
    For exact job logs, pass the returned `logFilePath` to `webdav_get`; use byte
    continuation, `tail: true`, or download locally with `webdav_get_to_file`.
    Recent-log tools remain preferred for filtered samples/watches. A bounded result is not full-interval coverage.
