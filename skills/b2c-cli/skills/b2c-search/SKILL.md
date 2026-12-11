@@ -1,13 +1,13 @@
 ---
 name: b2c-search
-description: Test Agentic Commerce Search (semantic search) against native (lexical) search on a B2C Commerce site with the b2c CLI and the Shopper Search API. Check that Agentic Commerce Search is serving, capture results for a query list with each engine, add price sorts and facet refinements on search results and category pages, and compare the captures per query. Use this skill whenever the user wants to check whether Agentic Commerce Search is on or serving, smoke test or compare lexical (native) and semantic search, measure result overlap or rank changes, compare facets, facet hit counts, or sorting options between engines, check that a sort or a refinement is applied, find queries that return identical or empty results, or compare search results before and after a search setting changes, even if they just say "compare search results" or "did search change after the switch".
+description: Test Agentic Commerce Search (semantic) against native (lexical) search on a B2C Commerce site through the Shopper Search API with `b2c search status`, `capture`, `diff`, and `analyze`. Use when the user wants to start or set up an ACS test, check whether ACS is serving, compare the two engines or a before and after change, or check sorts, facets, overlap, and empty results.
 ---
 
 # B2C Search Skill
 
-Test Agentic Commerce Search (ACS, the semantic engine) against native (lexical) search through the Shopper Search API. `b2c search status` checks whether ACS is serving a site, `b2c search capture` runs a query list through `productSearch` and saves the ranked results with their prices, refinements, and sorting options, `b2c search diff` compares two captures query by query, and `b2c search analyze` compares a native and a semantic capture and lists findings with likely causes. `diff` and `analyze` report differences only and have no pass or fail verdict, so summarize what changed and let the user decide what is acceptable.
+Test Agentic Commerce Search (ACS, the semantic engine) against native (lexical) search through the Shopper Search API. `b2c search status` checks whether ACS is serving a site, `b2c search capture` runs a query list through `productSearch` and saves the ranked results with their prices, refinements, and sorting options, `b2c search diff` compares two captures query by query, and `b2c search analyze` compares a native and a semantic capture and lists findings with likely causes, and `b2c search report` turns the captures into one HTML page. `diff` and `analyze` report differences only and have no pass or fail verdict, so summarize what changed and let the user decide what is acceptable.
 
-This skill covers the API only. To compare the storefront search page as well, and to compare it with Agentic Commerce Search on and off, use `b2c-cli:b2c-storefront-search`.
+This skill covers the API only. To compare the storefront search page as well, and to compare it with Agentic Commerce Search on and off, use the `b2c-storefront-search` skill.
 
 > **Tip:** If `b2c` is not installed globally, use `npx @salesforce/b2c-cli` instead (e.g., `npx @salesforce/b2c-cli search status --query "red dress"`).
 
@@ -21,20 +21,28 @@ This skill covers the API only. To compare the storefront search page as well, a
 - `--slas-client-id` / `SFCC_SLAS_CLIENT_ID` / `slasClientId`
 - `--slas-client-secret` / `SFCC_SLAS_CLIENT_SECRET` / `slasClientSecret` (private clients only)
 
-The SLAS client needs the `sfcc.shopper-product-search` scope and the site in its channels. A public client gets the token through PKCE, so `--redirect-uri` must match a URI registered on the client (default `http://localhost:3000/callback`). To find or create a client, see `b2c-cli:b2c-slas`. Run `b2c setup inspect` to see resolved values (see `b2c-cli:b2c-config`). `search diff` and `search analyze` read local files and need no configuration.
+The SLAS client needs the `sfcc.shopper-product-search` scope and the site in its channels. A public client gets the token through PKCE, so `--redirect-uri` must match a URI registered on the client (default `http://localhost:3000/callback`). To find or create a client, see the `b2c-slas` skill. Run `b2c setup inspect` to see resolved values (see the `b2c-config` skill). `search diff` and `search analyze` read local files and need no configuration.
 
 ## Procedure
 
+Rules for the whole test:
+
+- Ask for every missing value and wait for the answer. Never guess a value or reuse one from another project.
+- Never ask for a secret in the chat, and never print or write one. The user sets `SFCC_SLAS_CLIENT_SECRET` in their own shell; if it is missing, tell them to set it in the shell the agent runs in.
+- Never change Business Manager. Tell the user what to change and wait.
+- Keep captures out of version control; they contain site details and product data.
+
 ### 0. Collect the inputs
 
-Before any command, run `b2c setup inspect` and list what is already resolved. **Ask the user for every value that is missing, and wait for the answers.** Do not guess or reuse values from another project:
+Work in an empty folder outside any repository, for example `~/acs-test`. Before any command, run `b2c setup inspect` and list what is already resolved. **Ask the user for every value that is missing, and wait for the answers.** Do not guess or reuse values from another project:
 
+- The goal: (a) before and after turning Agentic Commerce Search on, or (b) ACS is already on and they want to compare the engines.
 - Tenant ID, short code, and site ID.
 - The SLAS client ID, and whether the client is public or private. For a private client, tell the user to set `SFCC_SLAS_CLIENT_SECRET` in their shell; never ask them to paste the secret into the chat or write it to a file.
 - The locale and currency to test, if they differ from the site defaults.
-- Whether Business Manager shows Merchant Tools > Agentic Commerce Search for the site.
+- Whether Business Manager shows Merchant Tools > Agentic Commerce Search for the site, and whether ACS is off, provisioning, or on.
 
-Repeat the values back as a short summary and get a yes before step 1. If the user has no SLAS client, use `b2c-cli:b2c-slas` to find or create one first.
+Pass values that are not configured as flags, or have the user add them to their configuration (see the `b2c-config` skill); do not write a configuration file. Repeat the values back as a short summary, without secrets, and get a yes before step 1. If the user has no SLAS client, use the `b2c-slas` skill to find or create one first.
 
 ### 1. Check that Agentic Commerce Search is serving
 
@@ -59,7 +67,7 @@ The table lists each request and the engine that served it (`Served by`). Below 
 - ACS is not serving this site. To turn it on, open Business Manager, go to Merchant Tools > Agentic Commerce Search, choose the site in the Site dropdown, then Search Dashboard > Go to Search Preferences > Enable Agentic Commerce Search. Some releases put Search Preferences under Merchant Tools > Search > Search Preferences. Provisioning has to finish first, and `status` keeps reporting `not-serving` until it completes.
 - If Business Manager has no Merchant Tools > Agentic Commerce Search menu, the feature is not available on that instance yet. Stop, and tell the user to ask their Salesforce account team to make it available. Do not call this a permissions problem. Only when the menu is there but the Enable toggle is read-only does their Business Manager role need write access to the Agentic Commerce Search module.
 
-Wait for the user to say ACS is on, then run `status` again. Continue only when it reports `serving`.
+For goal (a), before and after: capture the native baseline now (steps 2 and 3 with `--search-mode lexical`), then stop for the user to turn ACS on. Otherwise wait for the user to say ACS is on, then run `status` again. Continue only when it reports `serving`.
 
 **`unknown`: ask first.** Read the warnings; they say which case applies. If you used single-word queries, run `status` again with multi-word ones. If requests failed, check the site ID, the SLAS client, and `--locale` and `--currency`. If the API did not report the engine that served each request (`effectiveSearchMode`), fallbacks cannot be detected. If it stays `unknown`, ask the user to confirm in Business Manager (Merchant Tools > Agentic Commerce Search > Search Dashboard) that ACS is enabled and provisioning has finished, and wait for the answer. If they confirm, continue and say in the report that the engine could not be verified from the responses. If that menu does not exist, the feature is not available on the instance yet; handle it as `not-serving`.
 
@@ -155,7 +163,7 @@ jq -r '[.results[].refinements[]] | group_by(.attributeId)[] | [.[0].attributeId
 
 Explain what you found: the facets both engines return, any only one returns, and the attribute IDs that `--refine` takes (custom attributes start with `c_`). Then **ask the user** and wait for the answers:
 
-1. **Add `--refine orderable_only=true`?** ACS shows products that cannot be ordered by default (its Show Only Orderable Products setting is off), while native search may hide them, depending on the site's Show Orderable Products Only search preference and each product's Searchable If Unavailable setting. Without the refinement, totals and top results can differ because of unavailable products rather than ranking. With it on both engines, the two engines are compared like for like. To compare with what shoppers see on the storefront, use the storefront's own rule instead, which differs per site: `b2c-cli:b2c-storefront-search` step 7f finds it from the server log or by comparing SCAPI totals with and without `orderable_only` against the storefront totals. It counts toward the limit of 9 refinements.
+1. **Add `--refine orderable_only=true`?** ACS shows products that cannot be ordered by default (its Show Only Orderable Products setting is off), while native search may hide them, depending on the site's Show Orderable Products Only search preference and each product's Searchable If Unavailable setting. Without the refinement, totals and top results can differ because of unavailable products rather than ranking. With it on both engines, the two engines are compared like for like. To compare with what shoppers see on the storefront, use the storefront's own rule instead, which differs per site: the `b2c-storefront-search` skill step 7f finds it from the server log or by comparing SCAPI totals with and without `orderable_only` against the storefront totals. It counts toward the limit of 9 refinements.
 2. **Add one or two facet value refinements?** Pick values both engines return with a healthy count, such as a color or a brand. To list the values of one attribute, most frequent first:
 
    ```bash
@@ -190,14 +198,13 @@ Run `diff` for each pair and read the results as described below. Compare browse
 
 ### 8. Build the HTML report
 
-`scripts/build-acs-report.mjs` (next to this file; Node only, no install) turns the captures into one plain-language HTML page. It finds every `scapi-lexical<suffix>.json` + `scapi-semantic<suffix>.json` pair in the folder, and `analysis<suffix>.json` when there is one. It only reads them; the captures stay as they are.
+`b2c search report` [BETA] turns the captures into one plain-language HTML page. It finds every `scapi-lexical<suffix>.json` + `scapi-semantic<suffix>.json` pair in the folder, and `analysis<suffix>.json` when there is one. It only reads them; the captures stay as they are.
 
 ```bash
-node "<skill base directory>/scripts/build-acs-report.mjs" --dir . --output acs-report.html
-open acs-report.html
+b2c search report --dir . --output acs-report.html
 ```
 
-`--exclude <regex>` skips suffixes, for example `--exclude '^-24'` for the `-24` captures `b2c-cli:b2c-storefront-search` writes; `--title` replaces the default title. The page has two tables, each with an **Agentic Commerce Search** column, a **Native search** column, and a **Comparison** column of short pointers:
+`--exclude <regex>` skips suffixes, for example `--exclude '^-24'` for the `-24` captures the `b2c-storefront-search` skill writes; `--title` replaces the default title. The page has two tables, each with an **Agentic Commerce Search** column, a **Native search** column, and a **Comparison** column of short pointers:
 
 1. **Search results**: one row per query, with each engine's result count and first 5 products (the rest of the top 10 behind "Show more"). Products in both top 10 lists are green; the same name under another product ID is yellow. The comparison says how many of the top 10 are the same, whether the first product is the same, and flags zero results and large count gaps.
 2. **Sorting, filters, and category pages**: one row per variant, with zero results, whether each price sort is applied (and the queries it is not applied on), and the engine that answered; then the sort options and filters each engine offers, and the ones only one engine offers.
