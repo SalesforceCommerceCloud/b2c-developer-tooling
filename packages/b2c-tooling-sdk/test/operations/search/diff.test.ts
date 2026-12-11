@@ -6,15 +6,17 @@
 
 import {expect} from 'chai';
 import {
-  compareRankedLists,
-  compareRefinements,
   diffSearchCaptures,
-  priceOrderOf,
-  SEARCH_CAPTURE_SCHEMA_VERSION,
   type ScapiSearchCaptureRequest,
   type SearchCapture,
   type SearchCaptureEntry,
 } from '@salesforce/b2c-tooling-sdk/operations/search';
+import {
+  compareRankedLists,
+  compareRefinements,
+  priceOrderOf,
+  SEARCH_CAPTURE_SCHEMA_VERSION,
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 
 function entry(query: string, ids: string[], overrides: Partial<SearchCaptureEntry> = {}): SearchCaptureEntry {
   return {

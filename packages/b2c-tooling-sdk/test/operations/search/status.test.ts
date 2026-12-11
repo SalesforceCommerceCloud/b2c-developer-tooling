@@ -11,10 +11,10 @@ import {createShopperSearchClient} from '@salesforce/b2c-tooling-sdk/clients';
 import {
   checkSearchModes,
   MAX_STATUS_QUERIES,
-  SEARCH_CAPTURE_SCHEMA_VERSION,
   type RequestedSearchMode,
   type SearchModeStatus,
 } from '@salesforce/b2c-tooling-sdk/operations/search';
+import {SEARCH_CAPTURE_SCHEMA_VERSION} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 
 const SHORT_CODE = 'kv7kzm78';
 const ORG_ID = 'f_ecom_abcd_123';

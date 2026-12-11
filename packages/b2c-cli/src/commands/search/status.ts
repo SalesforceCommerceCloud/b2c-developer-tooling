@@ -8,12 +8,16 @@ import {ERROR_CODE, TableRenderer, type ColumnDef} from '@salesforce/b2c-tooling
 import {getGuestToken} from '@salesforce/b2c-tooling-sdk/slas';
 import {
   checkSearchModes,
+  DEFAULT_SEARCH_WAIT_POLL_SECONDS,
+  DEFAULT_SEARCH_WAIT_TIMEOUT_SECONDS,
   MAX_STATUS_QUERIES,
-  normalizeQueries,
+  waitForSearchMode,
   type AgenticCommerceSearchState,
   type SearchModeProbe,
   type SearchModeStatus,
+  type WaitForSearchModeResult,
 } from '@salesforce/b2c-tooling-sdk/operations/search';
+import {normalizeQueries} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import {ShopperSearchCommand} from '../../utils/search/shopper.js';
 import {t, withDocs} from '../../i18n/index.js';
 
@@ -28,6 +32,16 @@ const COLUMNS: Record<string, ColumnDef<SearchModeProbe>> = {
 };
 
 const tableRenderer = new TableRenderer(COLUMNS);
+
+/** What `--json` returns: the status, and with `--wait-for` how the wait ended. */
+export type SearchStatusResult = SearchModeStatus & {
+  wait?: Omit<WaitForSearchModeResult, 'status'> & {for: AgenticCommerceSearchState};
+};
+
+/** Seconds as `45s` below two minutes, otherwise as `30 min`. */
+function duration(seconds: number): string {
+  return seconds < 120 ? `${seconds}s` : `${Math.round(seconds / 60)} min`;
+}
 
 const STATE_LABELS: Record<AgenticCommerceSearchState, string> = {
   'not-serving': 'not serving',
@@ -50,6 +64,7 @@ export default class SearchStatusCommand extends ShopperSearchCommand<typeof Sea
     '<%= config.bin %> <%= command.id %> --tenant-id abcd_123 --short-code kv7kzm78 --site-id RefArch --slas-client-id my-client --query "red dress" --query "leather ankle boots"',
     '<%= config.bin %> <%= command.id %> --site-id RefArch --slas-client-id my-client -q "wool winter coat" -q "running shoes for women"',
     '<%= config.bin %> <%= command.id %> --site-id RefArch --slas-client-id my-client --slas-client-secret sk_xxx --query "red dress" --locale en-US --currency USD --json',
+    '<%= config.bin %> <%= command.id %> --site-id RefArch --slas-client-id my-client -q "wool winter coat" -q "running shoes for women" --wait-for not-serving',
   ];
 
   static flags = {
@@ -63,11 +78,27 @@ export default class SearchStatusCommand extends ShopperSearchCommand<typeof Sea
     }),
     locale: Flags.string({description: 'Locale to search in, for example en-US', helpGroup: 'SEARCH'}),
     currency: Flags.string({description: 'Currency for prices, for example USD', helpGroup: 'SEARCH'}),
+    'wait-for': Flags.string({
+      description:
+        'Check again until Agentic Commerce Search reaches this state, for example after switching it in Business Manager. Exits with an error when the wait runs out',
+      options: ['serving', 'not-serving'],
+      helpGroup: 'WAIT',
+    }),
+    timeout: Flags.integer({
+      description: `Seconds to wait with --wait-for (default: ${DEFAULT_SEARCH_WAIT_TIMEOUT_SECONDS})`,
+      min: 1,
+      helpGroup: 'WAIT',
+    }),
+    'poll-interval': Flags.integer({
+      description: `Seconds between checks with --wait-for (default: ${DEFAULT_SEARCH_WAIT_POLL_SECONDS})`,
+      min: 1,
+      helpGroup: 'WAIT',
+    }),
   };
 
-  protected operations = {checkSearchModes, getGuestToken};
+  protected operations = {checkSearchModes, getGuestToken, waitForSearchMode};
 
-  async run(): Promise<SearchModeStatus> {
+  async run(): Promise<SearchStatusResult> {
     const queries = normalizeQueries((this.flags.query as string[] | undefined) ?? []);
     if (queries.length === 0) {
       this.error(
@@ -104,15 +135,24 @@ export default class SearchStatusCommand extends ShopperSearchCommand<typeof Sea
       );
     }
 
-    const status = await this.operations.checkSearchModes(client, {
-      organizationId,
-      siteId,
-      shortCode,
-      queries,
-      locale: this.flags.locale,
-      currency: this.flags.currency,
-    });
+    const check = () =>
+      this.operations.checkSearchModes(client, {
+        organizationId,
+        siteId,
+        shortCode,
+        queries,
+        locale: this.flags.locale,
+        currency: this.flags.currency,
+      });
 
+    const want = this.flags['wait-for'] as AgenticCommerceSearchState | undefined;
+    if (want) return this.waitFor(want, check);
+
+    return this.report(await check());
+  }
+
+  /** Prints the status, or errors when every request failed. */
+  private report(status: SearchModeStatus): SearchModeStatus {
     const failed = status.probes.filter((probe) => probe.error !== undefined);
     if (failed.length === status.probes.length) {
       const [first] = failed;
@@ -160,5 +200,57 @@ export default class SearchStatusCommand extends ShopperSearchCommand<typeof Sea
     for (const warning of status.warnings) this.warn(warning);
 
     return status;
+  }
+
+  /** Repeats the check until the state is reached; errors when the wait runs out. */
+  private async waitFor(
+    want: AgenticCommerceSearchState,
+    check: () => Promise<SearchModeStatus>,
+  ): Promise<SearchStatusResult> {
+    const timeoutSeconds = this.flags.timeout ?? DEFAULT_SEARCH_WAIT_TIMEOUT_SECONDS;
+    const pollIntervalSeconds = this.flags['poll-interval'] ?? DEFAULT_SEARCH_WAIT_POLL_SECONDS;
+    if (!this.jsonEnabled()) {
+      this.log(
+        t(
+          'commands.search.status.waiting',
+          'Waiting until Agentic Commerce Search is {{state}} (a check every {{interval}}s, up to {{duration}})...',
+          {state: STATE_LABELS[want], interval: pollIntervalSeconds, duration: duration(timeoutSeconds)},
+        ),
+      );
+    }
+    const result = await this.operations.waitForSearchMode(check, want, {
+      timeoutSeconds,
+      pollIntervalSeconds,
+      onPoll: (poll) => {
+        if (this.jsonEnabled()) return;
+        const clock = new Date().toTimeString().slice(0, 8);
+        this.log(
+          poll.state
+            ? t('commands.search.status.poll', '  {{clock}} Agentic Commerce Search: {{state}}', {
+                clock,
+                state: STATE_LABELS[poll.state],
+              })
+            : t('commands.search.status.pollFailed', '  {{clock}} The check failed: {{error}}', {
+                clock,
+                error: poll.error?.split('\n')[0],
+              }),
+        );
+      },
+    });
+    if (!result.reached) {
+      this.error(
+        t(
+          'commands.search.status.waitTimedOut',
+          'Agentic Commerce Search was not {{state}} after {{duration}} (last check: {{last}}). Check the switch in Business Manager > Merchant Tools > Agentic Commerce Search > Search Preferences, then run the command again.',
+          {
+            state: STATE_LABELS[want],
+            duration: duration(result.elapsedSeconds),
+            last: result.status ? STATE_LABELS[result.status.agenticCommerceSearch] : 'failed',
+          },
+        ),
+      );
+    }
+    const {status, ...wait} = result;
+    return {...this.report(status!), wait: {for: want, ...wait}};
   }
 }

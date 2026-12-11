@@ -7,12 +7,6 @@
 import {expect} from 'chai';
 import {
   analyzeSearchSources,
-  DEFAULT_ANALYSIS_MAX_EXAMPLES,
-  DEFAULT_ANALYSIS_MAX_QUERIES,
-  DEFAULT_SEARCH_ANALYSIS_THRESHOLDS,
-  SEARCH_CAPTURE_SCHEMA_VERSION,
-  SEARCH_FINDING_CODES,
-  SEARCH_SOURCE_PAIR_IDS,
   SEARCH_SOURCE_ROLES,
   type AnalyzeSearchSourcesOptions,
   type CapturedRefinement,
@@ -24,6 +18,14 @@ import {
   type SearchSourceAnalysis,
   type SearchSources,
 } from '@salesforce/b2c-tooling-sdk/operations/search';
+import {
+  DEFAULT_ANALYSIS_MAX_EXAMPLES,
+  DEFAULT_ANALYSIS_MAX_QUERIES,
+  DEFAULT_SEARCH_ANALYSIS_THRESHOLDS,
+  SEARCH_CAPTURE_SCHEMA_VERSION,
+  SEARCH_FINDING_CODES,
+  SEARCH_SOURCE_PAIR_IDS,
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 
 const CAPTURED_AT = '2026-01-01T00:00:00.000Z';
 

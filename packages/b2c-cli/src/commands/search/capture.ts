@@ -9,16 +9,18 @@ import {ERROR_CODE, TableRenderer, type ColumnDef} from '@salesforce/b2c-tooling
 import {getGuestToken} from '@salesforce/b2c-tooling-sdk/slas';
 import {
   captureProductSearch,
-  checkRefinements,
   DEFAULT_CAPTURE_LIMIT,
   MAX_CAPTURE_LIMIT,
   MAX_REFINEMENTS,
-  normalizeQueries,
-  parseQueryFile,
-  priceOrderOf,
   type SearchCapture,
   type SearchCaptureEntry,
 } from '@salesforce/b2c-tooling-sdk/operations/search';
+import {
+  checkRefinements,
+  normalizeQueries,
+  parseQueryFile,
+  priceOrderOf,
+} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import {ShopperSearchCommand} from '../../utils/search/shopper.js';
 import {readTextInput} from '../../utils/slas/client.js';
 import {t, withDocs} from '../../i18n/index.js';
