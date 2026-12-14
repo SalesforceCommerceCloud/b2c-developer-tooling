@@ -15,6 +15,7 @@ import {
   normalize,
   parseOptions,
   pendingPhrase,
+  rangeFormat,
   stripTemplateText,
   tidy,
   type ParsedOption,
@@ -96,7 +97,22 @@ export function readChoice(
   defs: OptionDef[],
   opts: {multi?: boolean; placeholders?: Array<RegExp | string>} = {},
 ): ChoiceRead {
-  const {options, freeText} = parseOptions(seg.lines);
+  const parsed = parseOptions(seg.lines);
+  const {options} = parsed;
+  let {freeText} = parsed;
+  if (!options.some((o) => defs.some((d) => d.match.test(o.text)))) {
+    // No checkboxes: when two or more lines each start with one of this question's options, read
+    // them as options, so a choice shown by highlight, bold, strikethrough, or deletion counts.
+    const optionLines = seg.lines.filter((l) => defs.some((d) => d.match.test(l.text)));
+    if (optionLines.length > 1) {
+      for (const l of optionLines)
+        options.push({state: 'unchecked', text: l.text, ...rangeFormat(l, 0, l.text.length)});
+      freeText = seg.lines
+        .filter((l) => !optionLines.includes(l))
+        .map((l) => l.text)
+        .join('\n');
+    }
+  }
   const ours: Array<{def: OptionDef; o: ParsedOption}> = [];
   // In a shared segment, text outside this question's options may answer another question.
   const extras: string[] = [seg.shared ? '' : freeText];

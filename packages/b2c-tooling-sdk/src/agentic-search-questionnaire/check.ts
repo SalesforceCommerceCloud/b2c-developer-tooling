@@ -203,7 +203,8 @@ export function checkQuestionnaire(
     reviews.push({
       ref,
       formSays: '<provided, redacted>',
-      action: 'A password is written in the form. Remove it from the document and share it through a secure channel.',
+      action:
+        "An API key, client secret, or token is written in the form. The form doesn't ask for one: remove it from the document.",
       whomToAsk: 'Whoever wrote it in',
     });
   }

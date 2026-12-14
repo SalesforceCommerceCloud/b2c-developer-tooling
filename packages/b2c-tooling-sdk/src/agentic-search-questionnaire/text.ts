@@ -262,7 +262,7 @@ export interface ParsedOption {
 }
 
 /** Formatting shared by every non-space character in [from, to) of a line, or undefined when mixed. */
-function rangeFormat(
+export function rangeFormat(
   line: QuestionnaireLine,
   from: number,
   to: number,

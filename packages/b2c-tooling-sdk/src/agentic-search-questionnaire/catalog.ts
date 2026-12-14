@@ -801,10 +801,8 @@ function environmentEvaluation(seg: Segment, toFill: string, keyField: boolean):
   const labels = [
     'Business Manager URL:',
     'Storefront URL:',
-    'Storefront Username(if applicable):',
-    'Storefront Username (if applicable):',
-    'Storefront Password (if applicable):',
-    'Storefront Password(if applicable):',
+    // Credential labels go only when left empty, so a filled-in username or password keeps its label.
+    /^[ \t]*Storefront (Username|Password) ?\(if applicable\):?[ \t]*$/m,
   ];
   const text = tidy(stripTemplateText(linesText(seg.lines), labels));
   if (!hasContent(text)) return evaluation('missing', '', {reason: 'The URLs are blank.', toFill});

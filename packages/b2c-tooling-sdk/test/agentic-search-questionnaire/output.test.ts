@@ -74,6 +74,30 @@ describe('agentic-search-questionnaire reading and output', () => {
       expect(f?.selected).to.deep.equal(['sitegenesis']);
     });
 
+    for (const [label, props] of [
+      ['highlighted', '<w:highlight w:val="yellow"/>'],
+      ['bold', '<w:b/>'],
+    ]) {
+      it(`reads a ${label} option as selected when the form has no checkboxes`, async () => {
+        const doc = await parseQuestionnaire(
+          await docx([[question], [['SFCC SiteGenesis', '']], [['SFCC SFRA', props]]]),
+          'form.docx',
+        );
+        const f = checkQuestionnaire(doc, {today: TODAY}).fields.find((x) => x.id === 'site.architecture');
+        expect(f?.status).to.equal('complete');
+        expect(f?.selected).to.deep.equal(['sfra']);
+      });
+    }
+
+    it('reads the option left when the others are struck through and there are no checkboxes', async () => {
+      const doc = await parseQuestionnaire(
+        await docx([[question], [['SFCC SiteGenesis', '<w:strike/>']], [['SFCC SFRA', '']]]),
+        'form.docx',
+      );
+      const f = checkQuestionnaire(doc, {today: TODAY}).fields.find((x) => x.id === 'site.architecture');
+      expect(f?.selected).to.deep.equal(['sfra']);
+    });
+
     it('rejects a file that is not a Word document', async () => {
       let error: unknown;
       try {
@@ -116,6 +140,22 @@ describe('agentic-search-questionnaire reading and output', () => {
       });
     }
 
+    it('keeps the template labels on filled-in credentials and accepts a staging password shared later', async () => {
+      const staging =
+        'Business Manager URL: https://staging.example.com/on/demandware.store/Sites-Site<br>Storefront URL: https://staging-us.example.com<br>Storefront Username (if applicable):<br>Storefront Password (if applicable): will share separately';
+      const result = await check([
+        [
+          '6.1',
+          `Provide B2C DEV instance URLs and storefront credentials:<br>${urls}<br>Storefront Password (if applicable): s3cret!<br>Provide B2C Staging instance URLs and storefront credentials:<br>${staging}`,
+        ],
+      ]);
+      const dev = result.fields.find((x) => x.id === 'env.dev');
+      const stg = result.fields.find((x) => x.id === 'env.staging');
+      expect(dev?.formSays).to.contain('Storefront Password (if applicable): s3cret!');
+      expect(stg?.status).to.equal('complete');
+      expect(stg?.formSays).not.to.contain('Storefront Username');
+    });
+
     for (const written of ['API key: abc123xyz', 'Client secret: abc123xyz', 'Access token: abc123xyz']) {
       it(`redacts "${written}"`, async () => {
         const result = await check([
@@ -123,6 +163,8 @@ describe('agentic-search-questionnaire reading and output', () => {
         ]);
         expect(JSON.stringify(result)).not.to.contain('abc123xyz');
         expect(result.secretRefs).to.deep.equal(['6.1']);
+        expect(result.reviews.find((r) => r.ref === '6.1')?.action).to.match(/API key, client secret, or token/);
+        expect(JSON.stringify(result.reviews)).not.to.match(/password/i);
       });
     }
   });
