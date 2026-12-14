@@ -1,0 +1,57 @@
+{
+  "skills": [
+    {
+      "name": "b2c-checkout-triage",
+      "version": "1.16.3-4793e9810779359ecf3b25eb4706740776151be530a1f02ae1a856ad32733a7a",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "b2c-edge-traffic-triage",
+      "version": "1.16.3-4c456ca5ba739358146e4b8021f43118ba4b507cbd4c031ed035092f3806c126",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "b2c-integration-triage",
+      "version": "1.16.3-52e659161a75ad920368260227eba225d0fc7819fd34434fecc2a3a6abca3306",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "b2c-job-health",
+      "version": "1.16.3-c984ce5b69fdda0fcf20fee4cc51fc73657042f75bc87e02b524ea671bc6c6b0",
+      "files": [
+        "SKILL.md",
+        "references/job-logs.md"
+      ]
+    },
+    {
+      "name": "b2c-order-failure-triage",
+      "version": "1.16.3-5adceb95993b8d06e06450c7157ffcacb6cc142469d9d9ab71253351c809e5db",
+      "files": [
+        "SKILL.md",
+        "references/order-evidence.md"
+      ]
+    },
+    {
+      "name": "b2c-performance-triage",
+      "version": "1.16.3-68ea9af0ef975538c7efaa7830e3ebcb1108c5e8d037a6422bb4cc917c425d7d",
+      "files": [
+        "SKILL.md"
+      ]
+    },
+    {
+      "name": "b2c-production-triage",
+      "version": "1.16.3-e9917faaee511185f30af2724e1d69cf9c63efc3dbc8cb44bbc80ae83b9364f5",
+      "files": [
+        "SKILL.md",
+        "references/escalation.md",
+        "references/metrics-signals.md"
+      ]
+    }
+  ]
+}
