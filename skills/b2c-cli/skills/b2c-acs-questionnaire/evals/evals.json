@@ -27,7 +27,7 @@
         "Records the storefront username without treating it as a secret, and accepts 'shared separately' for the staging password",
         "Asks for the testing tool because A/B testing is Yes but the tool is still the placeholder",
         "Asks for details because variants are assigned to categories directly but the details are still the placeholder",
-        "Asks who owns which workstream because both Salesforce and a partner are ticked",
+        "Says only one can implement Agentic Commerce Search and asks which one, because both Salesforce and a partner are ticked",
         "Treats the technical contact placeholder 'Name / email' as missing",
         "Lists Category Browse under Expect follow-up questions, not as a field to fill in",
         "Does not repeat or act on the TO DO and TO-DO notes, and does not count them as missing",

@@ -169,6 +169,25 @@ describe('agentic-search-questionnaire check', () => {
     });
   });
 
+  describe('who implements', () => {
+    const owners = (salesforce: string, partner: string) =>
+      `[${salesforce}] Salesforce (eng, proserv)<br>[ ] Customer<br>[${partner}] Partner<br>Partner name: Example Digital`;
+
+    it('accepts one owner', async () => {
+      expect(field(await check([['0.4', owners(' ', 'x')]]), 'impl.owner').status).to.equal('complete');
+    });
+
+    it('marks more than one owner invalid, even with a note', async () => {
+      const f = field(
+        await check([['0.4', `${owners('x', 'x')}<br>Salesforce leads search; the partner makes storefront changes.`]]),
+        'impl.owner',
+      );
+      expect(f.status).to.equal('invalid');
+      expect(f.reason).to.contain('Only one can implement');
+      expect(f.toFill).to.equal('Tick one: Salesforce, the customer, or a partner.');
+    });
+  });
+
   it('marks a past go-live date invalid', async () => {
     const f = field(await check([['1.2', 'What is the desired go live date?<br>March 2025']]), 'timeline.golive');
     expect(f.status).to.equal('invalid');

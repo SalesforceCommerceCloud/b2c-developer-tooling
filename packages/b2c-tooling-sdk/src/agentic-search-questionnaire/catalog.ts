@@ -987,26 +987,18 @@ const SPECS: Spec[] = [
     whyItMatters: 'Makes clear who leads the project and makes the storefront changes.',
     whereToFind: 'Your project lead.',
     whomToAsk: 'Your project lead',
-    ask: 'Who makes the storefront changes, and who owns each workstream (search, Shopper Agent)?',
-    toFill: 'Tick who implements: Salesforce, the customer, or a partner.',
+    ask: 'Who implements Agentic Commerce Search: Salesforce, the customer, or a partner?',
+    toFill: 'Tick one: Salesforce, the customer, or a partner.',
     anchors: [/who is responsible for implementing[^?\n]*\??/i],
     evaluate: (seg, _ctx, toFill) => {
-      const read = readChoice(seg, OWNERS.defs, {multi: true});
-      const result = choiceEvaluation(read, OWNERS.labels, {multi: true, toFill});
-      if (result.status !== 'complete' || read.selected.length < 2) return result;
-      if (hasContent(read.extra)) {
-        return {
-          ...result,
-          status: 'unsure',
-          reason: 'More than one owner is ticked. Read the note to see whether it says who owns which workstream.',
-          toFill: 'Say who owns which workstream (search, Shopper Agent, storefront changes).',
-        };
-      }
+      const read = readChoice(seg, OWNERS.defs);
+      const result = choiceEvaluation(read, OWNERS.labels, {toFill});
+      if (read.selected.length < 2 || read.unclear) return result;
       return {
         ...result,
-        status: 'incomplete',
-        reason: 'More than one owner is ticked, with no note on who owns which workstream.',
-        toFill: 'Say who owns which workstream (search, Shopper Agent, storefront changes).',
+        status: 'invalid',
+        reason: 'More than one is ticked. Only one can implement Agentic Commerce Search.',
+        toFill: 'Tick one: Salesforce, the customer, or a partner.',
       };
     },
   },
