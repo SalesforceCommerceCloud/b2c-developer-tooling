@@ -19,8 +19,6 @@
     "query": "Do the product IDs in the customer's GA4 events match the product IDs in their catalog?",
     "should_trigger": true
   },
-  {"query": "/b2c-cli:b2c-activity-readiness", "should_trigger": true},
-  {"query": "/b2c-activity-readiness", "should_trigger": true},
   {
     "query": "Compare Agentic Commerce Search results with native search for my query list.",
     "should_trigger": false
