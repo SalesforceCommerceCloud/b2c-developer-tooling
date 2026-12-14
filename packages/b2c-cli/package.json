@@ -425,6 +425,14 @@
           }
         }
       },
+      "agentic-search": {
+        "description": "[BETA] Agentic Commerce Search onboarding tools\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html",
+        "subtopics": {
+          "readiness": {
+            "description": "[BETA] Review downloaded Business Manager exports for Agentic Commerce Search\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html"
+          }
+        }
+      },
       "scaffold": {
         "description": "Generate project scaffolds for cartridges, APIs, and components\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/scaffold.html"
       },
