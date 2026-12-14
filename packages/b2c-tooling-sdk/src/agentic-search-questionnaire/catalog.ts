@@ -794,7 +794,12 @@ function availabilityEvaluation(seg: Segment, toFill: string): Evaluation {
 
 /** The text without the storefront username and password answers. */
 function withoutCredentials(text: string): string {
-  return text.replaceAll(/\b(user ?name|pass(word|code)?|pwd)\b[^:\n]{0,30}:[^.;\n]*/gi, ' ');
+  return (
+    text
+      // A line that starts with the label, even when the colon was typed over.
+      .replaceAll(/^[ \t]*(storefront[ \t]*)?(user ?name|password|passcode|pwd)[^\n]*/gim, ' ')
+      .replaceAll(/\b(user ?name|pass(word|code)?|pwd)\b[^:\n]{0,30}:[^.;\n]*/gi, ' ')
+  );
 }
 
 function environmentEvaluation(seg: Segment, toFill: string, keyField: boolean): Evaluation {

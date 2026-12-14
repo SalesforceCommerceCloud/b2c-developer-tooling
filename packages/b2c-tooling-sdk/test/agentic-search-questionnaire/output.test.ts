@@ -127,6 +127,8 @@ describe('agentic-search-questionnaire reading and output', () => {
       'Storefront Username (if applicable): storefront<br>Storefront Password (if applicable): s3cret!',
       'Storefront Password: will share separately',
       'Storefront Password: we will not share it',
+      // The "(if applicable):" part of the label typed over.
+      'Storefront Usernamestorefront<br>Storefront Password will share separately',
       '',
     ]) {
       it(`keeps the storefront credentials and accepts "${written}"`, async () => {
