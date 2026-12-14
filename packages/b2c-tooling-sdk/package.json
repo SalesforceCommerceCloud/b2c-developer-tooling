@@ -165,10 +165,10 @@
       "types": "./dist/esm/operations/content/index.d.ts",
       "default": "./dist/esm/operations/content/index.js"
     },
-    "./operations/search-readiness": {
-      "development": "./src/operations/search-readiness/index.ts",
-      "types": "./dist/esm/operations/search-readiness/index.d.ts",
-      "default": "./dist/esm/operations/search-readiness/index.js"
+    "./operations/agentic-search-readiness": {
+      "development": "./src/operations/agentic-search-readiness/index.ts",
+      "types": "./dist/esm/operations/agentic-search-readiness/index.d.ts",
+      "default": "./dist/esm/operations/agentic-search-readiness/index.js"
     },
     "./operations/cip": {
       "development": "./src/operations/cip/index.ts",

@@ -134,14 +134,6 @@
       "content": {
         "description": "Export, list, and validate Page Designer content"
       },
-      "search": {
-        "description": "[BETA] Prepare B2C Commerce data for Agentic Commerce Search",
-        "subtopics": {
-          "readiness": {
-            "description": "[BETA] Review downloaded Business Manager exports for Agentic Commerce Search\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html"
-          }
-        }
-      },
       "cip": {
         "description": "Run CIP analytics SQL and curated reports\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/cip.html"
       },
@@ -430,6 +422,14 @@
           },
           "ide": {
             "description": "Set up IDE integrations for B2C CLI configuration\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/ide-integration.html"
+          }
+        }
+      },
+      "agentic-search": {
+        "description": "[BETA] Agentic Commerce Search onboarding tools\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html",
+        "subtopics": {
+          "readiness": {
+            "description": "[BETA] Review downloaded Business Manager exports for Agentic Commerce Search\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html"
           }
         }
       },
