@@ -10,7 +10,7 @@ The `agentic-search` commands are in beta. Checks, output fields, and flags may 
 
 Tools for onboarding a site to Agentic Commerce Search. The `agentic-search questionnaire` commands check the discovery questionnaire that a customer or partner fills in before onboarding. They read the form, find missing, placeholder, and invalid answers, and write a report of what to fill in and why, then a completed copy once every required answer is filled in.
 
-The commands run locally on the file you give them. They need no credentials or instance, and they don't read or change any configuration. Passwords written in the form are replaced with `<provided, redacted>` when the form is read, and never appear in any output. Keep the form and the files the commands write out of version control: they contain site configuration and contact details.
+The commands run locally on the file you give them. They need no credentials or instance, and they don't read or change any configuration. Storefront usernames and passwords are kept as written, because the form asks for them; an answer that they won't be shared, or will be shared separately, is accepted. API keys, client secrets, and tokens, which the form doesn't ask for, are replaced with `<provided, redacted>` when the form is read and never appear in any output. Keep the form and the files the commands write out of version control: they contain site configuration and contact details.
 
 The `b2c-acs-questionnaire` agent skill uses these commands to check a form and work through the gaps in chat.
 
@@ -50,7 +50,7 @@ A decisions file sets the status of a field by its ID:
 
 ## b2c agentic-search questionnaire read
 
-Print the questionnaire as Markdown, with passwords redacted. With `--json`, print the parsed sections and rows.
+Print the questionnaire as Markdown. With `--json`, print the parsed sections and rows.
 
 ### Usage
 

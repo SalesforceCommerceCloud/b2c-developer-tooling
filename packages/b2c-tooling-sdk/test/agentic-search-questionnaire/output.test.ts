@@ -85,7 +85,7 @@ describe('agentic-search-questionnaire reading and output', () => {
     });
   });
 
-  describe('preparer notes and passwords', () => {
+  describe('preparer notes, credentials, and secrets', () => {
     it('drops TO DO lines and notes after an answer', () => {
       const lines = dropPreparerNotes([
         {text: 'TO DO: send the files:', spans: []},
@@ -96,24 +96,35 @@ describe('agentic-search-questionnaire reading and output', () => {
       expect(lines.map((l) => l.text).filter(Boolean)).to.deep.equal(['Yes.']);
     });
 
+    const urls =
+      'Business Manager URL: https://dev.example.com/on/demandware.store/Sites-Site<br>Storefront URL: https://dev-us.example.com';
+
     for (const written of [
-      'Storefront Password: s3cret!',
-      'password is s3cret!',
-      'Storefront Password (if applicable): s3cret!',
+      'Storefront Username (if applicable): storefront<br>Storefront Password (if applicable): s3cret!',
+      'Storefront Password: will share separately',
+      'Storefront Password: we will not share it',
+      '',
     ]) {
-      it(`redacts "${written}"`, async () => {
+      it(`keeps the storefront credentials and accepts "${written}"`, async () => {
         const result = await check([
-          ['6.1', `Provide B2C DEV instance URLs and storefront credentials:<br>${written}`],
+          ['6.1', `Provide B2C DEV instance URLs and storefront credentials:<br>${urls}<br>${written}`],
         ]);
-        expect(JSON.stringify(result)).not.to.contain('s3cret');
-        expect(result.passwordRefs).to.deep.equal(['6.1']);
+        const f = result.fields.find((x) => x.id === 'env.dev');
+        expect(f?.status).to.equal('complete');
+        if (written.includes('s3cret')) expect(f?.formSays).to.contain('s3cret!');
+        expect(result.secretRefs).to.deep.equal([]);
       });
     }
 
-    it('keeps "shared separately" as written', async () => {
-      const result = await check([['6.1', 'Storefront Password: shared separately']]);
-      expect(result.passwordRefs).to.deep.equal([]);
-    });
+    for (const written of ['API key: abc123xyz', 'Client secret: abc123xyz', 'Access token: abc123xyz']) {
+      it(`redacts "${written}"`, async () => {
+        const result = await check([
+          ['6.1', `Provide B2C DEV instance URLs and storefront credentials:<br>${urls}<br>${written}`],
+        ]);
+        expect(JSON.stringify(result)).not.to.contain('abc123xyz');
+        expect(result.secretRefs).to.deep.equal(['6.1']);
+      });
+    }
   });
 
   describe('report', () => {

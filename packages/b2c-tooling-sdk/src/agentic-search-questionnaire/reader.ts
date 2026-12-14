@@ -6,8 +6,9 @@
 /**
  * Read a discovery questionnaire from a Word (.docx), HTML, or Markdown file into sections
  * and rows, keeping the formatting that shows which option was picked (bold, highlight,
- * strikethrough). Passwords are masked and preparer notes are dropped while reading, so no
- * caller ever sees them.
+ * strikethrough). Preparer notes are dropped while reading. Storefront usernames and passwords are
+ * kept, because the form asks for them; API keys, client secrets, and tokens, which it does not
+ * ask for, are masked so no caller ever sees them.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -22,7 +23,7 @@ import type {
   QuestionnaireSpan,
 } from './types.js';
 
-/** Text written in place of a password or other secret. */
+/** Text written in place of an API key, client secret, or token. */
 export const REDACTED = '<provided, redacted>';
 
 /** Error reading a questionnaire file. */
@@ -559,7 +560,7 @@ function tableSection(rows: Cell[][]): Omit<QuestionnaireSection, 'notes' | 'tit
 
 /** Build sections from blocks: each table with the heading and notes above it. */
 function buildDocument(blocks: Block[], format: QuestionnaireDocument['format']): QuestionnaireDocument {
-  const doc: QuestionnaireDocument = {format, title: '', intro: [], sections: [], passwordRefs: []};
+  const doc: QuestionnaireDocument = {format, title: '', intro: [], sections: [], secretRefs: []};
   let pendingTitle = '';
   let pendingNotes: string[] = [];
   for (const block of blocks) {
@@ -583,7 +584,7 @@ function buildDocument(blocks: Block[], format: QuestionnaireDocument['format'])
   for (const section of doc.sections) {
     for (const row of section.rows) {
       row.answer = dropPreparerNotes(row.answer);
-      if (maskSecrets(row.answer)) doc.passwordRefs.push(row.ref);
+      if (maskSecrets(row.answer)) doc.secretRefs.push(row.ref);
     }
   }
   return doc;
@@ -622,16 +623,16 @@ export function dropPreparerNotes(lines: QuestionnaireLine[]): QuestionnaireLine
   return out;
 }
 
-const SECRET_LABEL = /\b(pass(?:word|code|phrase)?|pwd|secret|api[\s-]?key|access[\s-]?key|token)\b[^:\n]{0,30}:/gi;
+const SECRET_LABEL = /\b((?:client[\s-]?)?secret|api[\s-]?key|access[\s-]?key|token)\b[^:\n]{0,30}:/gi;
 const SAFE_SECRET_VALUE =
-  /^(\(?if applicable\)?|shared separately|sent separately|provided separately|(will be )?(shared|sent|provided) (separately|securely|via|through|by|over|in)\b.*|via\b.*|through\b.*|n\/?a|none|not applicable|not required|no password|not needed|no|tbd|to be shared.*|<provided, redacted>)$/i;
+  /^(\(?if applicable\)?|shared separately|sent separately|provided separately|(will be )?(shared|sent|provided) (separately|securely|via|through|by|over|in)\b.*|via\b.*|through\b.*|n\/?a|none|not applicable|not required|not needed|no|tbd|to be shared.*|<provided, redacted>)$/i;
 const LABEL_START = /[.;]\s+(?=\p{Lu})|\s+(?=\p{Lu}[\p{L}\d ()/-]{0,40}:)/u;
 
 function isSafeSecretValue(value: string): boolean {
   return SAFE_SECRET_VALUE.test(value.trim().replace(/[.]+$/, ''));
 }
 
-/** Replace a written-out password or secret with REDACTED. Returns true when one was found. */
+/** Replace a written-out API key, client secret, or token with REDACTED. Storefront passwords are kept. Returns true when one was found. */
 export function maskSecrets(lines: QuestionnaireLine[]): boolean {
   let found = false;
   for (let i = 0; i < lines.length; i++) {
@@ -655,15 +656,6 @@ export function maskSecrets(lines: QuestionnaireLine[]): boolean {
       if (isSafeSecretValue(value)) continue;
       const leading = valueRaw.length - valueRaw.trimStart().length;
       text = text.slice(0, start) + valueRaw.slice(0, leading) + REDACTED + text.slice(start + leading + value.length);
-      changed = true;
-      found = true;
-    }
-    const inline = text.match(/\b(password|passcode|pwd)\s+(is|=)\s+(\S+)/i);
-    if (inline?.index !== undefined && inline[3] !== REDACTED) {
-      text =
-        text.slice(0, inline.index) +
-        `${inline[1]} ${inline[2]} ${REDACTED}` +
-        text.slice(inline.index + inline[0].length);
       changed = true;
       found = true;
     }
@@ -719,7 +711,7 @@ export async function readQuestionnaire(filePath: string): Promise<Questionnaire
   return parseQuestionnaire(content, filePath);
 }
 
-/** The form as plain Markdown: headings, notes, and one block per row. Passwords stay masked. */
+/** The form as plain Markdown: headings, notes, and one block per row. API keys, client secrets, and tokens stay masked. */
 export function questionnaireToMarkdown(doc: QuestionnaireDocument): string {
   const out: string[] = [`# ${doc.title}`, ''];
   for (const p of doc.intro) out.push(p, '');

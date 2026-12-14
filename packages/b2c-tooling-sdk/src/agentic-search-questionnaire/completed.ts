@@ -43,7 +43,7 @@ const KIND_LABEL: Record<QuestionnaireChatAnswer['kind'], string> = {
 
 /**
  * The completed questionnaire: the form's sections and rows in their order, each answer as
- * written (passwords redacted, preparer notes removed) plus the answers given in the chat, then
+ * written (API keys, client secrets, and tokens redacted; preparer notes removed) plus the answers given in the chat, then
  * the changes from the original and any rows that aren't in the catalog.
  */
 export function buildCompletedCopy(

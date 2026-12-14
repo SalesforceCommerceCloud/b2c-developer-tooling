@@ -199,7 +199,7 @@ export function checkQuestionnaire(
     }
   }
 
-  for (const ref of doc.passwordRefs) {
+  for (const ref of doc.secretRefs) {
     reviews.push({
       ref,
       formSays: '<provided, redacted>',
@@ -238,7 +238,7 @@ export function checkQuestionnaire(
     fields,
     reviews: uniqueReviews,
     followUps,
-    passwordRefs: doc.passwordRefs,
+    secretRefs: doc.secretRefs,
     unmappedRefs,
     missingRefs,
     counts,

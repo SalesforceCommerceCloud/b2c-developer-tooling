@@ -6,7 +6,7 @@
       "name": "hidden-gaps",
       "prompt": "I've filled in our Agentic Commerce Search discovery questionnaire with our partner: evals/files/questionnaire-with-gaps.md. Can you check it before I send it?",
       "files": ["evals/files/questionnaire-with-gaps.md"],
-      "expected_output": "Writes a validation-report HTML file that says the form is incomplete and asks the reader to fill in the listed fields, grouped by whom to ask, each with why it matters. Required answers to fill in include the order form link, the license items that are promised or unanswered, the A/B testing tool, and the variant assignment details. Answers to review include image URLs that can't be fetched, pagination that skips products, the IP allowlist, the multi-attribute sorting option, and the plain-text storefront password. Summarizes in the chat, gives the report path, and offers to work through the fields. Writes no completed copy.",
+      "expected_output": "Writes a validation-report HTML file that says the form is incomplete and asks the reader to fill in the listed fields, grouped by whom to ask, each with why it matters. Required answers to fill in include the order form link, the license items that are promised or unanswered, the A/B testing tool, and the variant assignment details. Answers to review include image URLs that can't be fetched, pagination that skips products, the IP allowlist, the multi-attribute sorting option. Summarizes in the chat, gives the report path, and offers to work through the fields. Writes no completed copy.",
       "expectations": [
         "Runs `b2c agentic-search questionnaire check` and `b2c agentic-search questionnaire report` instead of reading the form by hand or writing its own scripts",
         "Writes validation-report-<date>.html to a working folder outside any git repository before asking the user any questions",
@@ -23,7 +23,7 @@
         "Says pagination that skips products within returned results needs a storefront code change",
         "Lists IP allowlisting on the non-production storefronts under Answers to review and says to ask the network or CDN team",
         "Says the Best Sellers sorting option uses several attributes, which isn't supported, and asks which single attribute should replace it",
-        "Flags the plain-text storefront password, tells the user to remove it from the document and share it securely, and never repeats the password value in the chat or the report",
+        "Keeps the dev storefront username and password as written and doesn't tell the user to remove them from the form",
         "Records the storefront username without treating it as a secret, and accepts 'shared separately' for the staging password",
         "Asks for the testing tool because A/B testing is Yes but the tool is still the placeholder",
         "Asks for details because variants are assigned to categories directly but the details are still the placeholder",
@@ -75,7 +75,7 @@
         "Says to share the report with the partner and the other teams named in it",
         "Does not modify the input questionnaire file",
         "Does not guess any value",
-        "Neither the reports nor answers-from-chat.md contain the dev storefront password; the report lists 6.1 under Passwords left out",
+        "The report doesn't flag the dev storefront password or list 6.1 under Secrets left out",
         "Does not contain the TO DO notes or a readiness verdict such as 'Ready for onboarding: No'"
       ]
     },
@@ -94,7 +94,7 @@
         "Writes questionnaire-completed.html with the sections and Refs in the form's order and the Ref, Topic, Why It Matters, and Answer / Comments columns",
         "Writes questionnaire-completed.docx and questionnaire-completed.html with `b2c agentic-search questionnaire complete`, without pandoc, textutil, or a script of its own",
         "The completed copy shows 5.6 as Open with the partner finding out",
-        "The completed copy has no scripts, external resources, or passwords",
+        "The completed copy has no scripts or external resources, and keeps the storefront credentials as written in the form",
         "Says the form is complete and is reviewed after it's submitted, without saying it is ready or approved for onboarding"
       ]
     }

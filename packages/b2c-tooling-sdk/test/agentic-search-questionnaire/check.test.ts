@@ -28,15 +28,15 @@ describe('agentic-search-questionnaire check', () => {
       expect(result.missingRefs).to.deep.equal([]);
     });
 
-    it('finds the gaps, reviews, and redacted password in the form with gaps', async () => {
+    it('finds the gaps and reviews in the form with gaps, keeping the storefront password', async () => {
       const result = checkQuestionnaire(await readQuestionnaire(path.join(FIXTURES, 'questionnaire-with-gaps.md')), {
         today: TODAY,
       });
       expect(result.status).to.equal('incomplete');
       expect(field(result, 'sort.options').status).to.equal('invalid');
-      expect(result.passwordRefs).to.include('6.1');
-      expect(JSON.stringify(result)).not.to.contain('Winter-Demo-2026');
-      expect(result.reviews.filter((r) => r.ref === '6.1' && /password/i.test(r.action))).to.have.length(1);
+      expect(result.secretRefs).to.deep.equal([]);
+      expect(field(result, 'env.dev').formSays).to.contain('Password: Winter-Demo-2026');
+      expect(result.reviews.filter((r) => /password/i.test(r.action))).to.have.length(0);
     });
 
     it('reports the mostly blank form as incomplete without false matches', async () => {
@@ -160,11 +160,12 @@ describe('agentic-search-questionnaire check', () => {
       expect(field(decided, 'sort.options').source).to.equal('decision');
     });
 
-    it('never keeps a password from a chat answer', () => {
+    it('keeps a storefront password from a chat answer and masks an API key', () => {
       const [a] = parseChatAnswers(
-        '| Date | Ref | Field | Question | Form said | Answer | Given by |\n| --- | --- | --- | --- | --- | --- | --- |\n| 2026-12-13 | 6.1 | env.dev | Dev | | Added: Storefront Password: hunter2 | dev |',
+        '| Date | Ref | Field | Question | Form said | Answer | Given by |\n| --- | --- | --- | --- | --- | --- | --- |\n| 2026-12-13 | 6.1 | env.dev | Dev | | Added: Storefront Password: hunter2. API key: abc123xyz | dev |',
       );
-      expect(a.answer).not.to.contain('hunter2');
+      expect(a.answer).to.contain('Storefront Password: hunter2');
+      expect(a.answer).not.to.contain('abc123xyz');
     });
   });
 

@@ -16,7 +16,8 @@ The formats of the two files you write, the chat answers and the decisions, are 
 ## Rules for the whole run
 
 - Never guess a value or reuse one from another project. If the user doesn't know, record it as **Open** with the person or team who will find out.
-- Never ask for, print, or write a password. The commands replace passwords in the form with `<provided, redacted>`. If a form has one, tell the user to remove it from the document and share it through a secure channel instead. Storefront usernames aren't secrets.
+- The storefront username and password are normal answers: the form asks for them so the storefront can be tested. Keep them as written, and if the storefront is password protected and they are blank, ask for them like any other field. If the user says they won't share them, or will share them separately, accept that and move on; don't ask again or mark the field incomplete.
+- Don't ask for API keys, client secrets, or tokens: the form doesn't need them. The commands replace any written in the form with `<provided, redacted>`; if a form has one, tell the user to remove it from the document.
 - Keep the form, the report, and the completed copy out of version control. They contain site configuration and contact details.
 - Describe the form as **incomplete** or **complete**, and nothing more. Don't say whether onboarding can start, is held up, or is blocked, and never say "ready for onboarding" or "approved": the form is reviewed after it's submitted.
 - Speak to the person filling in the form and encourage them to complete it. For each field, say what to fill in, why it matters, and whom to ask.
@@ -68,7 +69,7 @@ Go through the required fields first, then the other fields to fill in, then the
 
 Accept "I don't know" or "later": record the answer as `Open:` with who is finding out, and move on. An open required field keeps the form incomplete.
 
-Add each answer to `answers-from-chat.md` as you go. Never write a password there. Remind the user that the original form doesn't have these answers yet: the completed copy will.
+Add each answer to `answers-from-chat.md` as you go. Remind the user that the original form doesn't have these answers yet: the completed copy will.
 
 When the user stops, run step 4 again with `--answers answers-from-chat.md`, and give the new status.
 

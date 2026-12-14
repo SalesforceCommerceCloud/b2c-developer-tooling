@@ -792,6 +792,11 @@ function availabilityEvaluation(seg: Segment, toFill: string): Evaluation {
   return evaluation('complete', formSays, {selected: ['yes'], data: {override: override.selected}, followUps});
 }
 
+/** The text without the storefront username and password answers. */
+function withoutCredentials(text: string): string {
+  return text.replaceAll(/\b(user ?name|pass(word|code)?|pwd)\b[^:\n]{0,30}:[^.;\n]*/gi, ' ');
+}
+
 function environmentEvaluation(seg: Segment, toFill: string, keyField: boolean): Evaluation {
   const labels = [
     'Business Manager URL:',
@@ -804,9 +809,12 @@ function environmentEvaluation(seg: Segment, toFill: string, keyField: boolean):
   const text = tidy(stripTemplateText(linesText(seg.lines), labels));
   if (!hasContent(text)) return evaluation('missing', '', {reason: 'The URLs are blank.', toFill});
   const urls = findUrls(text);
-  // A password written in the form gets its review item from the check (passwordRefs).
+  // Storefront usernames and passwords are optional and kept as written. Any answer for them is
+  // accepted, including that they won't be shared, so it isn't checked for pending wording.
   const dedicated =
-    /dedicated|not shared|isn't shared|is not shared|shared with|exclusive|only (used )?(by|for) this/i.test(text);
+    /dedicated|not shared|isn't shared|is not shared|shared with|exclusive|only (used )?(by|for) this/i.test(
+      withoutCredentials(text),
+    );
   const followUps =
     keyField && !dedicated
       ? [
@@ -816,7 +824,7 @@ function environmentEvaluation(seg: Segment, toFill: string, keyField: boolean):
           },
         ]
       : undefined;
-  const pending = pendingPhrase(text.replace(REDACTED, ' '));
+  const pending = pendingPhrase(withoutCredentials(text).replace(REDACTED, ' '));
   if (pending) return evaluation('incomplete', text, {reason: `The answer says "${pending}".`, toFill, followUps});
   if (urls.length < 2)
     return evaluation('incomplete', text, {
@@ -1963,7 +1971,7 @@ const SPECS: Spec[] = [
     whomToAsk: 'Your technical contact',
     ask: 'Is this environment dedicated to this project, and not reset by others?',
     toFill:
-      'Fill in the dev Business Manager URL and storefront URL. Share any password through a secure channel, not the form.',
+      'Fill in the dev Business Manager URL and storefront URL, and the storefront username and password if the storefront is password protected.',
     anchors: [/provide b2c dev instance[^:\n]*:/i, /\bdev\b[^:\n]{0,25}:/i],
     evaluate: (seg, _ctx, toFill) => environmentEvaluation(seg, toFill, true),
   },
@@ -1977,7 +1985,7 @@ const SPECS: Spec[] = [
     whomToAsk: 'Your technical contact',
     ask: 'What are the staging Business Manager and storefront URLs?',
     toFill:
-      'Fill in the staging Business Manager URL and storefront URL. Share any password through a secure channel, not the form.',
+      'Fill in the staging Business Manager URL and storefront URL, and the storefront username and password if the storefront is password protected.',
     anchors: [/provide b2c staging instance[^:\n]*:/i, /\bstaging\b[^:\n]{0,25}:/i],
     evaluate: (seg, _ctx, toFill) => environmentEvaluation(seg, toFill, false),
   },

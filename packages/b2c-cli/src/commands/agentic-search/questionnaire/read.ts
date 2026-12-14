@@ -18,7 +18,7 @@ export default class AgenticSearchQuestionnaireRead extends BaseCommand<typeof A
   static description = withDocs(
     t(
       'commands.agenticSearch.questionnaire.read.description',
-      '[BETA] Read an Agentic Commerce Search discovery questionnaire and print it as Markdown, with passwords redacted',
+      '[BETA] Read an Agentic Commerce Search discovery questionnaire and print it as Markdown',
     ),
     '/cli/agentic-search.html#b2c-agentic-search-questionnaire-read',
   );

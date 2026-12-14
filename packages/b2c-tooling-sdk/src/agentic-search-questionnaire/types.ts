@@ -41,7 +41,8 @@ export interface QuestionnaireSection {
 /**
  * A questionnaire read from a .docx, .html, or Markdown file.
  *
- * Passwords are already replaced with `<provided, redacted>`, and preparer notes
+ * API keys, client secrets, and tokens are already replaced with `<provided, redacted>`
+ * (storefront usernames and passwords are kept, because the form asks for them), and preparer notes
  * (lines starting with TO DO or TO-DO) are removed.
  */
 export interface QuestionnaireDocument {
@@ -50,8 +51,8 @@ export interface QuestionnaireDocument {
   /** Text outside the section tables, such as the introduction. */
   intro: string[];
   sections: QuestionnaireSection[];
-  /** Refs whose answers had a password or other secret written in them. */
-  passwordRefs: string[];
+  /** Refs whose answers had an API key, client secret, or token written in them. */
+  secretRefs: string[];
 }
 
 /** Status of one field after the checks. `unsure` means a person or agent has to decide. */
@@ -121,7 +122,8 @@ export interface QuestionnaireCheckResult {
   fields: QuestionnaireFieldResult[];
   reviews: QuestionnaireReviewItem[];
   followUps: QuestionnaireFollowUp[];
-  passwordRefs: string[];
+  /** Refs whose answers had an API key, client secret, or token written in them. */
+  secretRefs: string[];
   /** Refs found in the form that aren't in the catalog. Kept as additional information. */
   unmappedRefs: string[];
   /** Catalog refs that weren't found in the form. */

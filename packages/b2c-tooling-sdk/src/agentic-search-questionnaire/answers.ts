@@ -58,7 +58,7 @@ export function parseChatAnswers(markdown: string): QuestionnaireChatAnswer[] {
   return answers;
 }
 
-/** An answer with any password written in it replaced by `<provided, redacted>`. */
+/** An answer with any API key, client secret, or token written in it replaced by `<provided, redacted>`. */
 function masked(answer: string): string {
   const lines = plainLines(answer);
   maskSecrets(lines);

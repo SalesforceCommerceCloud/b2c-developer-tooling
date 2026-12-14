@@ -56,11 +56,11 @@ describe('agentic-search questionnaire', () => {
     await fs.rm(dir, {recursive: true, force: true});
   });
 
-  it('read returns the form with the password redacted', async () => {
+  it('read returns the form with the storefront password as written', async () => {
     const doc = await createCommand(AgenticSearchQuestionnaireRead, WITH_GAPS).run();
     expect(doc.sections.length).to.be.greaterThan(5);
-    expect(JSON.stringify(doc)).to.include('<provided, redacted>');
-    expect(JSON.stringify(doc)).to.not.include('Winter-Demo-2026');
+    expect(JSON.stringify(doc)).to.include('Winter-Demo-2026');
+    expect(JSON.stringify(doc)).to.not.include('<provided, redacted>');
   });
 
   it('read reports a missing file without a stack trace', async () => {
@@ -110,7 +110,6 @@ describe('agentic-search questionnaire', () => {
     expect(path.basename(second.file)).to.equal('validation-report-2026-12-13-2.html');
     const html = await fs.readFile(first.file, 'utf8');
     expect(html).to.include('Form incomplete');
-    expect(html).to.not.include('Winter-Demo-2026');
   });
 
   it('complete refuses an incomplete form and writes nothing', async () => {

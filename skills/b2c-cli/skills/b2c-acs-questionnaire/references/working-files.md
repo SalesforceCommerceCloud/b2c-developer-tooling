@@ -1,6 +1,6 @@
 # Working Files
 
-The skill writes two files in the working folder and passes them back to the `b2c agentic-search questionnaire` commands. Neither file may contain a password.
+The skill writes two files in the working folder and passes them back to the `b2c agentic-search questionnaire` commands. Neither file may contain an API key, client secret, or token; storefront usernames and passwords may be recorded like any other answer.
 
 ## answers-from-chat.md
 

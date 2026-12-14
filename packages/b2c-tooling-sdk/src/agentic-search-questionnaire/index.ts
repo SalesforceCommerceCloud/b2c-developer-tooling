@@ -14,8 +14,9 @@
  * with a reason, so a person or agent decides and passes the decision back with
  * {@link QuestionnaireDecisions}.
  *
- * Passwords written in the form are replaced with `<provided, redacted>` when the form is read,
- * and never appear in any output.
+ * Storefront usernames and passwords are kept as written, because the form asks for them. API
+ * keys, client secrets, and tokens, which it does not ask for, are replaced with
+ * `<provided, redacted>` when the form is read and never appear in any output.
  *
  * @example
  * ```typescript

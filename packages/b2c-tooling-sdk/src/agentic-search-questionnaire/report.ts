@@ -170,10 +170,10 @@ export function renderReport(result: QuestionnaireCheckResult, options: RenderRe
       `${s.done.length} of ${s.fields.length}`,
       escapeHtml([...new Set(s.done.map((f) => f.ref))].join(', ')),
     ]);
-  out.push(table(['Section', 'Complete', 'Refs'], sectionRows), '<h2>Passwords left out</h2>');
+  out.push(table(['Section', 'Complete', 'Refs'], sectionRows), '<h2>Secrets left out</h2>');
   out.push(
-    result.passwordRefs.length > 0
-      ? `<p>A password was written in ${escapeHtml(result.passwordRefs.join(', '))}. It isn't shown here. Remove it from the document and share it through a secure channel.</p>`
+    result.secretRefs.length > 0
+      ? `<p>An API key, client secret, or token was written in ${escapeHtml(result.secretRefs.join(', '))}. It isn't shown here. The form doesn't ask for one: remove it from the document.</p>`
       : '<p>None.</p>',
     '</body>',
     '</html>',
