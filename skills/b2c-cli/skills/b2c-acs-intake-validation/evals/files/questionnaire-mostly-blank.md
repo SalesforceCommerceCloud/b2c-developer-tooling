@@ -4,60 +4,57 @@ Synthetic test fixture. The template's prompt text is left in most answer cells.
 
 ## Account | Intake Information
 
-| Topic                  | Why It Matters                      | Answer / Comments                                                                                         |
-| ---------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Account Information    | Clear cross-functional ownership    | Account Name: Example Home Goods. Account AE: Name / email. Commerce AE: Name / email                     |
-| Search Solution        | Determines the data extraction path | [ ] Native SF ECOM Search (lexical) [x] Third-party. Vendor: Example Search Co. Replacing: [ ] Yes [ ] No |
-| Signed Order Form      | Prevents project roadblocks         | Link to the record                                                                                        |
-| Implementation Partner | Clarifies project leadership        | [x] TBD. Discuss contracting Professional Services? [x] Yes                                               |
+| Ref | Topic                  | Why It Matters                      | Answer / Comments                                                                                         |
+| --- | ---------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 0.1 | Account Information    | Clear cross-functional ownership    | Account Name: Example Home Goods. Account AE: Name / email. Commerce AE: Name / email                     |
+| 0.2 | Search Solution        | Determines the data extraction path | [ ] Native SF ECOM Search (lexical) [x] Third-party. Vendor: Example Search Co. Replacing: [ ] Yes [ ] No |
+| 0.3 | Signed Order Form      | Prevents project roadblocks         | Signed Order Form:                                                                                        |
+| 0.4 | Implementation Partner | Clarifies project leadership        | [ ] Salesforce (eng, proserv) [ ] Customer [ ] Partner                                                    |
 
 ## Business & Operations
 
-| Topic                     | Why It Matters              | Answer / Comments               |
-| ------------------------- | --------------------------- | ------------------------------- |
-| Project Governance (RACI) | Faster setup and alignment  | Technical Contact: Name / email |
-| Timeline                  | Avoids scheduling conflicts | Month, year                     |
+| Ref | Topic                        | Why It Matters              | Answer / Comments               |
+| --- | ---------------------------- | --------------------------- | ------------------------------- |
+| 1.1 | Project Governance (RACI)    | Faster setup and alignment  | Technical Contact: Name / email |
+| 1.2 | Operational & Timeline Risks | Avoids scheduling conflicts | Month, year                     |
+| 1.4 | A/B Testing                  | May alter the timeline      | [ ] Yes or [ ] No               |
 
 ## Feature Scope
 
-| Topic                | Why It Matters                       | Answer / Comments                                                              |
-| -------------------- | ------------------------------------ | ------------------------------------------------------------------------------ |
-| Realm & Site Rollout | Models train on real production data | Realm ID: zz01-staging. Site ID: Example Home Goods US. Locale: Default locale |
-| Realm type           | Test realms need approval            | [x] Test realm. Production realm ID:                                           |
-| Site Architecture    | Technical compatibility              | [x] PWA Kit                                                                    |
-| Adoption Pattern     | Rollout sequencing                   | [x] On-Site Search only                                                        |
-| Capability Alignment | Matches business expectations        | [x] On-Site Search [x] Browse                                                  |
+| Ref | Topic                         | Why It Matters                       | Answer / Comments                                                                                                                             |
+| --- | ----------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.1 | Realm & Site Rollout          | Models train on real production data | Production Realm Details: Realm ID: zz01-staging. Site ID: Example Home Goods US. Test Realm Details: Realm ID: wxyz. Site ID: homegoods_test |
+| 2.2 | Site Architecture             | Technical compatibility              | [x] SFC PWA                                                                                                                                   |
+| 2.3 | Capability / Adoption Pattern | Rollout sequencing                   | [x] On-Site Search                                                                                                                            |
+| 2.4 | Capability Alignment          | Matches business expectations        | [x] On-Site Search [x] Category Browse                                                                                                        |
 
 ## Activity Data
 
-| Topic                | Why It Matters                           | Customer Action     |
-| -------------------- | ---------------------------------------- | ------------------- |
-| Activity data source | Prevents training delays                 | [x] Adobe Analytics |
-| Days of activity     | Modeling needs at least 90 days          | 60 days             |
-| Production data      | Prevents training on non-production data | Provide details     |
+| Ref | Topic                                       | Why It Matters           | Customer Action                       |
+| --- | ------------------------------------------- | ------------------------ | ------------------------------------- |
+| 3.1 | Activity data source                        | Prevents training delays | [x] Adobe Analytics. We have 60 days. |
+| 3.2 | Production Data Required for Model Training | Production data required | [ ] Yes or [ ] No                     |
 
 ## Catalog Data
 
-| Topic                 | Why It Matters                         | Answer / Comments      |
-| --------------------- | -------------------------------------- | ---------------------- |
-| Language / Locales    | Primary language for embeddings        | Default locale         |
-| Product Merchandising | Aligns tiles with catalog records      | [ ] Master [ ] Variant |
-| Product Slicing       | Product slicing isn't supported        | [ ] Yes [ ] No         |
-| Catalog Size          | Catalog bloat slows extraction         | Enter total # of items |
-| Image URL Resolution  | Environment-specific URLs break images | [ ] Yes [ ] No         |
+| Ref | Topic                                   | Why It Matters                    | Answer / Comments      |
+| --- | --------------------------------------- | --------------------------------- | ---------------------- |
+| 4.1 | Language / Locales                      | Primary language for embeddings   | Language / locale      |
+| 4.2 | Product Merchandising                   | Aligns tiles with catalog records | [ ] Master [ ] Variant |
+| 4.3 | Catalog Size and Optimization           | Reduces processing                | Enter total # of items |
+| 4.4 | Product Image Accessibility and Hosting | Images must be reachable          | [ ] Yes or [ ] No      |
 
 ## Current-State Search Implementation
 
-| Topic         | Why It Matters                       | Answer / Comments    |
-| ------------- | ------------------------------------ | -------------------- |
-| Custom Logic  | Unmapped logic causes review defects | Provide details      |
-| Sorting Rules | Preserves ranking                    | List rule attributes |
-| Pagination    | ACS returns only the current page    | Provide details      |
+| Ref  | Topic                               | Why It Matters                       | Answer / Comments                                       |
+| ---- | ----------------------------------- | ------------------------------------ | ------------------------------------------------------- |
+| 5.2  | Custom Search / Sorting Rules Logic | Unmapped logic causes review defects | Provide function & logic details                        |
+| 5.8  | Storefront Sorting Options          | Preserves ranking                    | Sorting option name: Product attribute: Sort direction: |
+| 5.11 | Search Results Pagination           | ACS returns only the current page    | [ ] Yes or [ ] No                                       |
 
 ## Environments
 
-| Topic               | Why It Matters               | Answer / Comments     |
-| ------------------- | ---------------------------- | --------------------- |
-| Dev / Staging       | Prevents work stoppages      | Business Manager URL: |
-| Sandbox Expiry      | Stability                    | [ ] Yes [x] No        |
-| Sandbox–Prod Parity | Prevents configuration drift | [ ] Yes [ ] No        |
+| Ref | Topic          | Why It Matters               | Answer / Comments                                                        |
+| --- | -------------- | ---------------------------- | ------------------------------------------------------------------------ |
+| 6.1 | Dev / Staging  | Prevents work stoppages      | Business Manager URL: Storefront URL: IP allowlisting: [ ] Yes or [ ] No |
+| 6.2 | DEV-PRD Parity | Prevents configuration drift | [ ] Yes or [ ] No                                                        |
