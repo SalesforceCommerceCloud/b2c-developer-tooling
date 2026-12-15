@@ -7,11 +7,6 @@
 import {expect} from 'chai';
 import {McpE2EClient} from './stdio-client.js';
 
-interface PromptMessage {
-  role: string;
-  content: {type: string; text?: string; resource?: {uri: string; mimeType: string; text: string}};
-}
-
 describe('prompts over real stdio', function () {
   this.timeout(30_000);
 
@@ -37,27 +32,8 @@ describe('prompts over real stdio', function () {
     });
   });
 
-  it('serves a selected prompt with the packaged skill embedded', async () => {
-    await withClient({args: ['--tools', 'config_inspect'], env: {SFCC_PROMPTS: 'check-setup'}}, async (client) => {
-      const capabilities = client.initializeResult?.capabilities as Record<string, unknown>;
-      expect(capabilities).to.have.property('prompts');
-      const {prompts} = (await client.call('prompts/list')) as {prompts: {name: string}[]};
-      expect(prompts.map((prompt) => prompt.name)).to.deep.equal(['check-setup']);
-      const {messages} = (await client.call('prompts/get', {
-        name: 'check-setup',
-        arguments: {goal: 'deploy code'},
-      })) as {messages: PromptMessage[]};
-      expect(messages[0].content.resource?.uri).to.equal('skill://mcp/b2c-mcp-config/SKILL.md');
-      const skill = (await client.call('resources/read', {uri: 'skill://mcp/b2c-mcp-config/SKILL.md'})) as {
-        contents: {text: string}[];
-      };
-      expect(messages[0].content.resource?.text).to.equal(skill.contents[0].text);
-      expect(messages[1].content.text).to.include('to deploy code').and.include('config_inspect');
-    });
-  });
-
-  it('does not serve a prompt whose tools are not enabled', async () => {
-    await withClient({args: ['--tools', 'docs_search', '--prompts', 'check-setup']}, async (client) => {
+  it('serves nothing for --prompts all while no prompt ships', async () => {
+    await withClient({args: ['--tools', 'config_inspect'], env: {SFCC_PROMPTS: 'all'}}, async (client) => {
       const capabilities = client.initializeResult?.capabilities as Record<string, unknown>;
       expect(capabilities).to.not.have.property('prompts');
     });

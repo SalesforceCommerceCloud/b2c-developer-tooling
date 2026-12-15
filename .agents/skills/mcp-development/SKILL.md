@@ -158,6 +158,10 @@ an existing prompt or skill. Record that decision in the pull request.
   servers advertise no prompts.
 - `prompts/get` sends `PROMPT_GET` telemetry and a `CONTENT_READ` for the
   embedded skill (`via: prompts/get`).
+- No prompt ships yet; `PROMPTS` is empty. The `check-setup` example in the git
+  history of `src/prompts/` shows a complete definition.
+- Try one locally with `pnpm sandbox claude --prompts <name>`; Claude Code shows it
+  as `/mcp__b2c-dx-local__<name>`.
 - Before making a prompt default, check over the wire how Claude Code and Codex
   show it, then document it in `docs/mcp` with a changeset.
 

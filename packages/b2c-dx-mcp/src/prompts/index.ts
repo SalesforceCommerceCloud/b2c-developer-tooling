@@ -8,14 +8,13 @@ import {getLogger} from '@salesforce/b2c-tooling-sdk/logging';
 import {skillRead} from '../guidance.js';
 import type {B2CDxMcpServer} from '../server.js';
 import type {McpPrompt} from '../utils/types.js';
-import {checkSetupPrompt} from './check-setup.js';
 
 /**
  * Every prompt the server can serve. None is served unless `--prompts` names it (or `all`).
  * Keep this list short: each prompt is a user-facing command and a compatibility contract. Adding one, or serving one
  * by default, needs MCP maintainer review (see the Prompts section of the mcp-development skill).
  */
-export const PROMPTS: readonly McpPrompt[] = [checkSetupPrompt];
+export const PROMPTS: readonly McpPrompt[] = [];
 
 export interface PromptRegistration {
   /** Names from `--prompts`; `all` selects every prompt. Unset or empty serves none. */
