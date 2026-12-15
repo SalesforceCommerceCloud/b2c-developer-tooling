@@ -91,6 +91,26 @@ export interface McpTool<T extends ZodRawShape = ZodRawShape> extends McpToolCon
 }
 
 /**
+ * A user-started workflow served as an MCP prompt (`prompts/list`, `prompts/get`). Clients show prompts as slash
+ * commands or in a prompt picker; the model never starts one. Keep the workflow itself in a skill and embed it.
+ */
+export interface McpPrompt {
+  /** Lowercase, hyphenated; clients show it as the command name. */
+  name: string;
+  title: string;
+  /** One line for the client's picker: what the workflow does for the user. */
+  description: string;
+  /** Prompt arguments. MCP sends them as strings, so use (optional) string fields only. */
+  arguments?: ZodRawShape;
+  /** Tools the workflow relies on. The prompt is served only when every one is registered. */
+  tools: readonly string[];
+  /** `skill://` URI of the skill embedded ahead of the instructions, so clients need no resource support. */
+  skill?: string;
+  /** The user message, built from the arguments. */
+  instructions(args: Record<string, string | undefined>): string;
+}
+
+/**
  * Startup flags passed to the MCP server.
  */
 export interface StartupFlags {
@@ -113,4 +133,6 @@ export interface StartupFlags {
    * They replace bundled and live contracts with the same id in scapi_search and scapi_execute.
    */
   scapiSchemas?: readonly ScapiSchemaDocument[];
+  /** Prompt names to serve (`--prompts` / `SFCC_PROMPTS`, experimental), or `all`. Unset serves none. */
+  prompts?: string[];
 }

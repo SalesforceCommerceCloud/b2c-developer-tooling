@@ -56,6 +56,7 @@ Options:
   --state <dir>         Sandbox state (default: ~/.cache/b2c-dx-sandbox)
   --keep-session        Reuse sessions from the previous run instead of starting signed out
   --toolsets <list>     MCP toolsets (default: all)
+  --prompts <list>      Experimental MCP prompts to serve (comma-separated names, or all; default: none)
   --no-mcp-debug        Start the MCP server without debug logs (default: debug JSON logs on stderr,
                         shown in the client's MCP log)
   --no-build            vscode: skip building the extension
@@ -102,6 +103,7 @@ const {values: opts} = parseArgs({
     state: {type: 'string', default: join(homedir(), '.cache', 'b2c-dx-sandbox')},
     'keep-session': {type: 'boolean', default: false},
     toolsets: {type: 'string', default: 'all'},
+    prompts: {type: 'string'},
     'no-mcp-debug': {type: 'boolean', default: false},
     'no-build': {type: 'boolean', default: false},
     protocol: {type: 'string', default: '2026-07-28'},
@@ -217,6 +219,7 @@ const mcpArgs = [
   opts.toolsets!,
   '--project-directory',
   projectDir,
+  ...(opts.prompts ? ['--prompts', opts.prompts] : []),
   ...(opts['no-mcp-debug'] ? [] : ['--log-level', 'debug', '--jsonl']),
 ];
 
@@ -258,7 +261,10 @@ function interactiveShell(): [string, string[]] {
     // zsh reads startup files from ZDOTDIR; source the user's own, then prepend.
     const userDir = process.env.ZDOTDIR ?? homedir();
     env.SANDBOX_USER_ZDOTDIR = userDir;
-    writeFileSync(join(rcDir, '.zshenv'), '[ -f "$SANDBOX_USER_ZDOTDIR/.zshenv" ] && . "$SANDBOX_USER_ZDOTDIR/.zshenv"\n');
+    writeFileSync(
+      join(rcDir, '.zshenv'),
+      '[ -f "$SANDBOX_USER_ZDOTDIR/.zshenv" ] && . "$SANDBOX_USER_ZDOTDIR/.zshenv"\n',
+    );
     writeFileSync(
       join(rcDir, '.zshrc'),
       'ZDOTDIR="$SANDBOX_USER_ZDOTDIR"\n[ -f "$ZDOTDIR/.zshrc" ] && . "$ZDOTDIR/.zshrc"\n' + prepend,

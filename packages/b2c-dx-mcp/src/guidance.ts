@@ -149,7 +149,8 @@ export function createGuidanceTool(): McpTool {
 }
 
 /** `skill://<collection>/<entry>/<path>` identifies entry `<collection>/<entry>`; `skill://index` is `index`. */
-function skillRead(uri: string): ContentRead {
+/** Telemetry record for a skill file returned to the client. */
+export function skillRead(uri: string): ContentRead {
   const [collection, entry] = uri.slice('skill://'.length).split('/');
   return {contentType: 'skill', contentId: entry ? `${collection}/${entry}` : collection, contentUri: uri};
 }
@@ -224,8 +225,12 @@ function catalogSkillSource(catalog: GuidanceCatalog, server: B2CDxMcpServer): S
 
 /**
  * Serve the catalog through the MCP skills extension (SEP-2640): skills/list and skills/get, the `skill://` resource
- * template, resources/directory/read, and an index plus featured skills in resources/list.
+ * template, resources/directory/read, and an index plus featured skills in resources/list. Returns a reader over the
+ * same catalog.
  */
-export function registerGuidanceResources(server: B2CDxMcpServer, includeSharedSkills = true): void {
-  server.serveSkills(catalogSkillSource(catalogLoader(includeSharedSkills ? undefined : ['mcp'])(), server));
+export function registerGuidanceResources(server: B2CDxMcpServer, includeSharedSkills = true): (uri: string) => string {
+  const catalog = catalogLoader(includeSharedSkills ? undefined : ['mcp'])();
+  server.serveSkills(catalogSkillSource(catalog, server));
+  // The same catalog, for prompts that embed a skill.
+  return (uri) => catalog.readResource(uri);
 }

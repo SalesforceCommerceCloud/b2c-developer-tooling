@@ -132,6 +132,35 @@ scoped by site/date; LIMIT bounds output, not database work. Public analytics do
 lead with business/developer questions, example prompts, access, and exports;
 query mechanics and acknowledgment belong in agent skills.
 
+## Prompts
+
+MCP prompts are workflows the user starts from the client's slash commands or
+prompt picker; the model never starts one. Keep them scarce: each one takes a
+permanent slot in every user's command menu, and its name and arguments become a
+public contract (removing or renaming it is breaking). Default to a skill. Propose
+a prompt only for a user-started, task-shaped workflow with a few string arguments
+that users would otherwise have to phrase from scratch. Reference guidance and
+"read before this tool" content stay skills.
+
+A new prompt, or exposing one by default, needs additional review beyond the
+usual code review: agree with the MCP maintainers that the workflow warrants a
+command, that its name and arguments are stable, and that it does not duplicate
+an existing prompt or skill. Record that decision in the pull request.
+
+- Define an `McpPrompt` in `src/prompts/` and add it to `PROMPTS`. Keep the
+  workflow in a skill and point `skill` at its `SKILL.md`; the prompt embeds it as
+  a resource ahead of a short instruction built from the arguments.
+- `tools` lists every tool the workflow needs. The prompt is served only when all
+  of them are registered, so it follows `--toolsets` and `--tools`.
+- Exposure is opt-in and experimental: the hidden `--prompts` flag
+  (`SFCC_PROMPTS`) names prompts or `all`; the default serves none. The SDK
+  declares the `prompts` capability only when one is registered, so default
+  servers advertise no prompts.
+- `prompts/get` sends `PROMPT_GET` telemetry and a `CONTENT_READ` for the
+  embedded skill (`via: prompts/get`).
+- Before making a prompt default, check over the wire how Claude Code and Codex
+  show it, then document it in `docs/mcp` with a changeset.
+
 ## Conditional result guidance
 
 Add guidance when an observed condition changes the next action: source warnings,

@@ -12,6 +12,7 @@ import {
 } from '@modelcontextprotocol/server';
 import type {
   CallToolResult,
+  GetPromptResult,
   Implementation,
   ToolAnnotations,
   ServerOptions,
@@ -27,10 +28,16 @@ import {getLogger} from '@salesforce/b2c-tooling-sdk/logging';
 import {redactAccessTokens} from '@salesforce/b2c-tooling-sdk/clients';
 import {BrowserLoginContinuations} from './utils/browser-login.js';
 import {ProjectDirectoryGate} from './utils/project-directory-gate.js';
-import type {ContentRead, McpToolConfig, ToolContext} from './utils/types.js';
+import type {ContentRead, McpPrompt, McpToolConfig, ToolContext} from './utils/types.js';
 
 /** Requests that identify a stateless client besides tools/call. */
-const CLIENT_RECORDING_METHODS = ['resources/read', 'skills/list', 'skills/get', 'resources/directory/read'];
+const CLIENT_RECORDING_METHODS = [
+  'prompts/get',
+  'resources/read',
+  'skills/list',
+  'skills/get',
+  'resources/directory/read',
+];
 
 /**
  * Agent ids, matching environment agent detection, for MCP clients that name
@@ -175,6 +182,27 @@ export class B2CDxMcpServer extends McpServer {
         this.recordRequestClient(context);
         return next(request, context);
       });
+    }
+  }
+
+  /**
+   * Register a prompt. `build` answers each `prompts/get` with the parsed arguments. Register before connecting;
+   * the SDK declares the `prompts` capability with the first prompt.
+   */
+  public addPrompt(prompt: McpPrompt, build: (args: Record<string, string | undefined>) => GetPromptResult): void {
+    const get = (args: Record<string, string | undefined>): GetPromptResult => {
+      this.telemetry?.sendEventAndFlush('PROMPT_GET', {promptName: prompt.name}).catch((error: unknown) => {
+        getLogger().debug({err: error, promptName: prompt.name}, '[mcp] telemetry sendEventAndFlush failed');
+      });
+      return build(args);
+    };
+    const config = {title: prompt.title, description: prompt.description};
+    if (prompt.arguments) {
+      this.registerPrompt(prompt.name, {...config, argsSchema: z.object(prompt.arguments)}, (args) =>
+        get(args as Record<string, string | undefined>),
+      );
+    } else {
+      this.registerPrompt(prompt.name, config, () => get({}));
     }
   }
 

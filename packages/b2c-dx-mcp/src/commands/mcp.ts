@@ -246,6 +246,13 @@ export default class McpServerCommand extends BaseCommand<typeof McpServerComman
       env: 'SFCC_TOOLS',
       parse: async (input) => input.toLowerCase(),
     }),
+    prompts: Flags.string({
+      description:
+        'Experimental: MCP prompts to serve (comma-separated names, or all). Default: none, and no prompts capability.',
+      env: 'SFCC_PROMPTS',
+      hidden: true,
+      parse: async (input) => input.toLowerCase(),
+    }),
     'docs-topics': Flags.string({
       description:
         'Limit the documentation exposed by the docs tools to these categories (comma-separated allowlist). ' +
@@ -450,6 +457,10 @@ export default class McpServerCommand extends BaseCommand<typeof McpServerComman
       // (dw.json `docs-categories`, SFCC_DOCS_CATEGORIES, package.json).
       docsTopics: this.flags['docs-topics'] ?? this.resolvedConfig?.values.docsCategories?.join(','),
       scapiSchemas: await this.loadLocalScapiSchemas(),
+      prompts: this.flags.prompts
+        ?.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
     };
 
     // Add toolsets to telemetry attributes
