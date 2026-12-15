@@ -6,8 +6,6 @@
 
 import {
   McpServer,
-  ProtocolError,
-  ProtocolErrorCode,
   CLIENT_INFO_META_KEY,
   PROTOCOL_VERSION_META_KEY,
   CLIENT_CAPABILITIES_META_KEY,
@@ -30,14 +28,6 @@ import {redactAccessTokens} from '@salesforce/b2c-tooling-sdk/clients';
 import {BrowserLoginContinuations} from './utils/browser-login.js';
 import {ProjectDirectoryGate} from './utils/project-directory-gate.js';
 import type {ContentRead, McpToolConfig, ToolContext} from './utils/types.js';
-
-function isCanonicalUri(uri: string): boolean {
-  try {
-    return new URL(uri).href === uri;
-  } catch {
-    return false;
-  }
-}
 
 /** Requests that identify a stateless client besides tools/call. */
 const CLIENT_RECORDING_METHODS = ['resources/read', 'skills/list', 'skills/get', 'resources/directory/read'];
@@ -346,14 +336,6 @@ export class B2CDxMcpServer extends McpServer {
    * template, and resources/directory/read when the source reads directories. Register before connecting.
    */
   public serveSkills(source: SkillSource): void {
-    // The SDK template matches URL-normalized URIs; refuse spellings that only resolve after dot-segment folding.
-    this.server.use('resources/read', (request, context, next) => {
-      const uri = (request.params as undefined | {uri?: unknown})?.uri;
-      if (typeof uri === 'string' && uri.startsWith('skill://') && !isCanonicalUri(uri)) {
-        throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Use a canonical skill URI.', {code: 'INVALID_URI'});
-      }
-      return next(request, context);
-    });
     new SkillsExtension({
       source,
       // Stable for the server's lifetime; a package update restarts it. Sent on 2026-07-28 only.

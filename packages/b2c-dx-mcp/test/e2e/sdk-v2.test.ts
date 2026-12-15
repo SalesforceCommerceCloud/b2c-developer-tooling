@@ -73,7 +73,10 @@ for (const mode of modes) {
       expect(result.isError).to.equal(true);
       expect(result.structuredContent).to.have.nested.property('error.code', 'NOT_FOUND');
       await Promise.all(
-        ['skill://mcp/../mcp/b2c-mcp-debugger/SKILL.md', 'skill://mcp/b2c-mcp-%64ebugger/SKILL.md'].map(async (uri) => {
+        [
+          'skill://mcp/b2c-mcp-debugger/../../../../package.json',
+          'skill://mcp/b2c-mcp-debugger/%2e%2e/%2e%2e/%2e%2e/%2e%2e/package.json',
+        ].map(async (uri) => {
           let rejected = false;
           try {
             await client.readResource({uri});

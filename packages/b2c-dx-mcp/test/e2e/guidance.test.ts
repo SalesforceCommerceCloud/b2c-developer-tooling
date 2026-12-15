@@ -63,6 +63,11 @@ describe('guidance over real stdio', function () {
         resources: {uri: string}[];
       };
       expect(root.resources.map((resource) => resource.uri)).to.deep.equal(['skill://mcp']);
+      // Joined onto the skills directory as a raw path, this would reach the unexposed b2c-cli collection.
+      const escaped = await restricted.request('traversal', 'resources/read', {
+        uri: 'skill://mcp/../b2c-cli/b2c-code/SKILL.md',
+      });
+      expect(escaped.error).to.exist;
       for (const id of [
         'b2c-cli/b2c-code',
         'b2c-ops/b2c-job-health',
@@ -175,22 +180,18 @@ describe('guidance over real stdio', function () {
     expect(templates.resourceTemplates[0].uriTemplate).to.equal('skill://{+path}');
   });
 
-  it('returns structured errors without success-schema rejection and rejects raw resource traversal', async () => {
+  it('returns structured errors without success-schema rejection and rejects resource traversal', async () => {
     const response = await call({id: 'mcp/unknown'});
     expect(response.isError).to.equal(true);
     expect(response.structuredContent.error?.code).to.equal('NOT_FOUND');
-    for (const suffix of ['../server/SKILL.md', '%2e%2e/server/SKILL.md', 'SKILL.md?x=1']) {
-      const result = await client.request(`invalid-${suffix}`, 'resources/read', {
-        uri: `skill://mcp/b2c-mcp-server/${suffix}`,
-      });
-      expect(result.error, suffix).to.exist;
-    }
+    // Escapes from the skills directory toward package files, raw and percent-encoded.
     for (const uri of [
-      'skill://mcp/../mcp/b2c-mcp-debugger/SKILL.md',
-      'skill://mcp/b2c-mcp-%64ebugger/SKILL.md',
-      'skill://mcp/b2c-mcp-debugger/SKILL.md?x=1',
+      'skill://mcp/b2c-mcp-server/../../../../package.json',
+      'skill://mcp/b2c-mcp-server/%2e%2e/%2e%2e/%2e%2e/%2e%2e/package.json',
+      'skill://mcp/b2c-mcp-server/..%2F..%2F..%2F..%2Fpackage.json',
+      'skill://mcp/b2c-mcp-server/references/../../../../../../../../etc/hosts',
     ]) {
-      const result = await client.request(`invalid-${uri}`, 'resources/read', {uri});
+      const result = await client.request(`traversal-${uri}`, 'resources/read', {uri});
       expect(result.error, uri).to.exist;
     }
     const conflicting = await call({id: 'mcp/b2c-mcp-server', query: 'deploy'});
