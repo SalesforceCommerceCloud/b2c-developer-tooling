@@ -15,7 +15,6 @@ import {
 import type {
   CallToolResult,
   Implementation,
-  ReadResourceResult,
   ToolAnnotations,
   ServerOptions,
   Transport,
@@ -23,6 +22,7 @@ import type {
   ClientCapabilities,
 } from '@modelcontextprotocol/server';
 
+import {SkillsExtension, type SkillSource} from '@modelcontextprotocol/server/ext/skills';
 import {z, type ZodRawShape} from 'zod';
 import type {Telemetry} from '@salesforce/b2c-tooling-sdk/telemetry';
 import {getLogger} from '@salesforce/b2c-tooling-sdk/logging';
@@ -31,15 +31,16 @@ import {BrowserLoginContinuations} from './utils/browser-login.js';
 import {ProjectDirectoryGate} from './utils/project-directory-gate.js';
 import type {ContentRead, McpToolConfig, ToolContext} from './utils/types.js';
 
-/** MCP skills extension identifier (SEP-2640). */
-export const SKILLS_EXTENSION = 'io.modelcontextprotocol/skills';
-
-/** SDK cacheHints cover only built-in methods; skills extension results are cacheable from 2026-07-28. */
-function skillsCacheHints(context: ServerContext): {cacheScope?: 'private'; ttlMs?: number} {
-  return (context.mcpReq?.envelope as Record<string, unknown> | undefined)?.[PROTOCOL_VERSION_META_KEY]
-    ? {ttlMs: 300_000, cacheScope: 'private'}
-    : {};
+function isCanonicalUri(uri: string): boolean {
+  try {
+    return new URL(uri).href === uri;
+  } catch {
+    return false;
+  }
 }
+
+/** Requests that identify a stateless client besides tools/call. */
+const CLIENT_RECORDING_METHODS = ['resources/read', 'skills/list', 'skills/get', 'resources/directory/read'];
 
 /**
  * Agent ids, matching environment agent detection, for MCP clients that name
@@ -150,7 +151,6 @@ export class B2CDxMcpServer extends McpServer {
   /** The 2025-era client's `roots/list` result, refreshed when the client reports a change. */
   private legacyRoots?: Promise<unknown>;
   private readonly projectDirectories: ProjectDirectoryGate;
-  private readonly resourceReaders = new Map<string, (uri: string) => Promise<ReadResourceResult>>();
   private telemetry?: Telemetry;
 
   /**
@@ -179,45 +179,13 @@ export class B2CDxMcpServer extends McpServer {
     this.server.setNotificationHandler('notifications/roots/list_changed', () => {
       this.legacyRoots = undefined;
     });
-  }
-
-  /** Register after resource metadata. Resolve raw URIs before URL dot-segment normalization. */
-  public addResourceReader(prefix: string, read: (uri: string) => Promise<ReadResourceResult>): void {
-    this.resourceReaders.set(prefix, read);
-    this.server.setRequestHandler('resources/read', async (request, context) => {
-      this.recordRequestClient(context);
-      const uri = request.params.uri;
-      for (const [registeredPrefix, reader] of this.resourceReaders) {
-        if (uri.startsWith(registeredPrefix)) return reader(uri);
-      }
-      throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Resource URI is not available.');
-    });
-  }
-
-  /**
-   * Serve the MCP skills extension (SEP-2640): `skills/list` and `skills/get`.
-   * Register before connecting. `get` throws a ProtocolError for unknown skills.
-   */
-  public addSkillsExtension(skills: {list: () => unknown[]; get: (uri: string) => unknown}): void {
-    this.server.registerCapabilities({extensions: {[SKILLS_EXTENSION]: {}}});
-    this.server.setRequestHandler(
-      'skills/list',
-      {params: z.object({cursor: z.string().optional()}).loose().optional()},
-      async (params, context) => {
+    // 2026-07-28 clients skip initialize; each request's envelope names the client. Tools record it in addTool.
+    for (const method of CLIENT_RECORDING_METHODS) {
+      this.server.use(method, (request, context, next) => {
         this.recordRequestClient(context);
-        // One page: an issued cursor never exists, so any cursor is invalid.
-        if (params?.cursor !== undefined) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Invalid cursor.');
-        return {skills: skills.list(), ...skillsCacheHints(context)};
-      },
-    );
-    this.server.setRequestHandler(
-      'skills/get',
-      {params: z.object({uri: z.string()}).loose()},
-      async (params, context) => {
-        this.recordRequestClient(context);
-        return {skill: skills.get(params.uri), ...skillsCacheHints(context)};
-      },
-    );
+        return next(request, context);
+      });
+    }
   }
 
   /**
@@ -371,6 +339,27 @@ export class B2CDxMcpServer extends McpServer {
     this.telemetry?.sendEventAndFlush('CONTENT_READ', {...read, via}).catch((error: unknown) => {
       getLogger().debug({err: error, via}, '[mcp] telemetry sendEventAndFlush failed');
     });
+  }
+
+  /**
+   * Serve skills through the SDK's MCP skills extension (SEP-2640): skills/list, skills/get, the `skill://` resource
+   * template, and resources/directory/read when the source reads directories. Register before connecting.
+   */
+  public serveSkills(source: SkillSource): void {
+    // The SDK template matches URL-normalized URIs; refuse spellings that only resolve after dot-segment folding.
+    this.server.use('resources/read', (request, context, next) => {
+      const uri = (request.params as undefined | {uri?: unknown})?.uri;
+      if (typeof uri === 'string' && uri.startsWith('skill://') && !isCanonicalUri(uri)) {
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Use a canonical skill URI.', {code: 'INVALID_URI'});
+      }
+      return next(request, context);
+    });
+    new SkillsExtension({
+      source,
+      // Stable for the server's lifetime; a package update restarts it. Sent on 2026-07-28 only.
+      cacheHint: {ttlMs: 300_000, cacheScope: 'private'},
+      onWarning: (warning) => getLogger().warn({warning}, '[mcp] skills extension warning'),
+    }).attach(this);
   }
 
   /**

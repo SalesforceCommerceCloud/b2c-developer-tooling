@@ -42,7 +42,9 @@ with development patterns and operational workflows. No separate skills
 installation is needed. Skills are also served as MCP resources (`skill://` URIs),
 and assistants that support the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview)
 list the server's MCP workflow skills (`b2c-mcp-server`, `b2c-mcp-config`,
-`b2c-mcp-scapi`, `b2c-mcp-cip`, `b2c-mcp-logs`, `b2c-mcp-debugger`) alongside their own skills.
+`b2c-mcp-scapi`, `b2c-mcp-cip`, `b2c-mcp-logs`, `b2c-mcp-debugger`, `b2c-mcp-site-import`,
+`b2c-mcp-claude-artifacts`, and `b2c-setup`) alongside their own skills, fetch any other
+skill by URI, and browse the catalog folder by folder from `skill://`.
 
 <ExamplePrompt>
 
