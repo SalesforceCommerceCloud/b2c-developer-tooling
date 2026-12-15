@@ -76,6 +76,69 @@ describe('operations/search/storefront-report', () => {
     expect(withApi.missing).to.deep.equal(['SCAPI · Native']);
   });
 
+  it("shows SCAPI · ACS with the storefront's parameters where the matched capture has the search", () => {
+    write(
+      'storefront-acs-on.json',
+      capture('storefront', [
+        {query: 'jam', total: 3, hits: [hit('1', 'Jam', 5)]},
+        {query: 'tea', total: 2, hits: [hit('2', 'Tea', 4)]},
+      ]),
+    );
+    write(
+      'scapi-semantic-24.json',
+      capture('scapi', [
+        {query: 'jam', total: 7, hits: [hit('1', 'Jam', 5)]},
+        {query: 'tea', total: 9, hits: [hit('2', 'Tea', 4)]},
+      ]),
+    );
+    write(
+      'scapi-semantic-matched.json',
+      capture('scapi', [{query: 'jam', total: 3, hits: [hit('1', 'Jam', 5)]}], {refine: ['c_isRecipe=false']}),
+    );
+    const {html} = buildStorefrontReport(dir);
+    expect(html).to.include('3 results <span class="small muted"');
+    expect(html).to.include('9 results</div>');
+    expect(html).not.to.include('7 results');
+    expect(html).to.include('for 1 search, marked “storefront parameters”');
+
+    write('scapi-lexical-24.json', capture('scapi', [{query: 'tea', total: 5, hits: [hit('2', 'Tea', 4)]}]));
+    write(
+      'scapi-lexical-matched.json',
+      capture('scapi', [{query: 'tea', total: 2, hits: [hit('2', 'Tea', 4)]}], {refine: ['c_isRecipe=false']}),
+    );
+    const withNative = buildStorefrontReport(dir).html;
+    expect(withNative).not.to.include('5 results');
+    expect(withNative).to.include('<b>SCAPI · Native</b> shows the capture sent with the storefront');
+  });
+
+  it('takes the engine from the page URL and hints at a SCAPI fallback on hover', () => {
+    const page = (path: string) => (query: string) => ({
+      query,
+      total: 1,
+      hits: [hit('1', 'Jam', 5)],
+      finalUrl: `https://shop.example.com${path}${encodeURIComponent(query)}`,
+    });
+    write(
+      'storefront-acs-on.json',
+      capture('storefront', [...['jam', 'red jam'].map(page('/search?q=')), page('/search?cgid=teas&q=')('tea')]),
+    );
+    write('storefront-acs-off.json', capture('storefront', ['jam', 'red jam', 'tea'].map(page('/search?q='))));
+    write(
+      'scapi-semantic-24.json',
+      capture('scapi', [
+        {query: 'jam', total: 1, hits: [hit('1', 'Jam', 5)], effectiveSearchMode: 'lexical'},
+        {query: 'red jam', total: 1, hits: [hit('1', 'Jam', 5)], effectiveSearchMode: 'semantic'},
+        {query: 'tea', total: 1, hits: [hit('1', 'Jam', 5)], effectiveSearchMode: 'semantic'},
+      ]),
+    );
+    const {html} = buildStorefrontReport(dir);
+    expect(html.match(/<span class="eng acs">Semantic<\/span>/g)).to.have.length(2);
+    expect(html).to.include('<span class="eng native">Lexical</span>');
+    expect(html).to.include('The page URL has category ID teas (cgid)');
+    expect(html.match(/Hint: SCAPI · ACS fell back to native search/g)).to.have.length(1);
+    expect(html).not.to.include('with ACS off</span>');
+  });
+
   it('rejects a folder without captures and a file that is not a capture', () => {
     expect(() => buildStorefrontReport(dir)).to.throw('No storefront-acs-*.json or scapi-*-24*.json captures in');
     write('storefront-acs-on.json', {kind: 'other'});

@@ -129,8 +129,31 @@ describe('search storefront steps', () => {
     });
     const requests = fakeApi(cmd);
     const result = await cmd.run();
-    expect(result.lines).to.deep.equal(['  No ACS request payloads in the log; skipped.']);
+    expect(result.lines).to.deep.equal(['  No storefront search parameters found; skipped.']);
     expect(requests).to.have.length(0);
+  });
+
+  it('matched reads the parameters from the storefront pages and asks native search with ACS off', async () => {
+    write('queries.txt', 'jam\ntea\n');
+    write('storefront-acs-off.json', {
+      results: [
+        {query: 'jam', searchParams: {added: {srule: 'best-match'}, addedRefinements: ['isRecipe=false']}},
+        {query: 'tea'},
+      ],
+    });
+    const cmd: any = await createTestCommand(SearchStorefrontMatched, hooks.getConfig(), {
+      dir: tmp,
+      'queries-file': path.join(tmp, 'queries.txt'),
+      phase: 'off',
+      limit: '24',
+    });
+    const requests = fakeApi(cmd);
+    stubJsonEnabled(cmd, true);
+    const result = await cmd.run();
+    expect(requests.map((r) => [r.searchMode, r.limit, r.sort, r.refine, r.queries])).to.deep.equal([
+      ['lexical', 24, 'best-match', ['c_isRecipe=false'], ['jam', 'tea']],
+    ]);
+    expect(result.written).to.deep.equal(['scapi-lexical-matched.json']);
   });
 
   it('availability compares the totals with the site locale and currency', async () => {

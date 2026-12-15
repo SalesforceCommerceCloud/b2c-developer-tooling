@@ -495,7 +495,7 @@ export interface StorefrontMatchedGroup {
 
 /**
  * Groups the logged searches by the capture options their ACS request maps to. The searches that
- * were not logged get the options most logged searches were sent with (the storefront builds every
+ * are not in the log (not logged, or logged but not found) get the options most logged searches were sent with (the storefront builds every
  * search request the same way), unless that set names a category; redirected searches are left out.
  *
  * @param summaries - The logged searches found in the log (step 7d)
@@ -524,47 +524,117 @@ export function storefrontMatchedGroups(
     .filter((g) => !g.args.some((a) => /^cgid=/.test(a)))
     .sort((a, b) => b.queries.length - a.queries.length)[0];
   const lastSf = options.last?.results ?? [];
+  // Every search not in the log: the ones loaded without debug logging, and logged ones the read
+  // did not find (a read stopped by --max-seconds or --max-mb, for example).
   const unlogged = options.queries.filter(
     (q) =>
       !summaries.some((x) => x.query === q) &&
-      !options.loggedQueries.includes(q) &&
       !lastSf.find((r: any) => r.query?.toLowerCase() === q.toLowerCase())?.redirected,
   );
   if (main && unlogged.length > 0) {
     main.queries.push(...unlogged);
-    main.notes.push(`${unlogged.length} searches not loaded while debug logging was on use these parameters too`);
+    const missed = unlogged.filter((q) => options.loggedQueries.includes(q)).length;
+    const rest = unlogged.length - missed;
+    if (rest > 0) main.notes.push(`${rest} searches not loaded while debug logging was on use these parameters too`);
+    if (missed > 0) main.notes.push(`${missed} logged searches not found in the log use these parameters too`);
   }
   return [...groups.values()];
 }
 
 /**
- * Step 7e: the Shopper Search API with ACS, asked what the storefront asked ACS, one capture per
- * group, written to `scapi-semantic-matched.json` (parts `-<n>` merged into it when there are more).
+ * Groups the searches of a phase by the parameters the storefront page shows it applied (step 7a):
+ * the refinements and the sort rule in the "more results" or sort menu URL the page builds, which
+ * SFRA takes from its search model. No server log is needed. The searches whose page has no such
+ * URL get the parameters most searches had; redirected and failed searches are left out.
  *
  * @param dir - The folder
- * @param groups - The groups ({@link storefrontMatchedGroups})
+ * @param phase - `on` or `off`
+ * @param options - What the groups need
+ * @param options.knownIds - Attribute IDs the API returned, to name custom attributes with c_ (default:
+ *   from `scapi-semantic-<limit>.json` and `scapi-lexical-<limit>.json`)
+ * @param options.limit - Products per search, as the other API captures
+ * @param options.queries - The query list
+ * @returns The groups, largest first; none when no page showed a parameter beyond the search URL
+ */
+export function storefrontPageGroups(
+  dir: string,
+  phase: StorefrontPhase,
+  options: {knownIds?: string[]; limit?: number | string; queries: string[]},
+): StorefrontMatchedGroup[] {
+  const results: any[] = readJson(join(dir, `storefront-acs-${phase}.json`))?.results ?? [];
+  const knownIds =
+    options.knownIds ??
+    ['semantic', 'lexical'].flatMap((m) =>
+      knownAttributeIds(readJson(join(dir, `scapi-${m}-${options.limit ?? 24}.json`))),
+    );
+  const resultOf = (q: string) => results.find((r) => String(r.query).toLowerCase() === q.toLowerCase());
+  const groups = new Map<string, StorefrontMatchedGroup>();
+  const without: string[] = [];
+  for (const q of options.queries) {
+    const r = resultOf(q);
+    if (!r || r.error != null || r.redirected) continue;
+    if (!r.searchParams) {
+      without.push(q);
+      continue;
+    }
+    const {added = {}, addedRefinements = []} = r.searchParams;
+    const args: string[] = options.limit ? ['--limit', String(options.limit)] : [];
+    for (const f of [...addedRefinements].sort()) {
+      const i = String(f).indexOf('=');
+      if (i > 0) args.push('--refine', `${searchLogAttributeId(f.slice(0, i), knownIds)}=${f.slice(i + 1)}`);
+    }
+    if (added.srule) args.push('--sort', String(added.srule));
+    const key = JSON.stringify(args);
+    const g = groups.get(key) ?? {args, notes: [], queries: []};
+    g.queries.push(q);
+    groups.set(key, g);
+  }
+  const sorted = [...groups.values()].sort((a, b) => b.queries.length - a.queries.length);
+  const limitArgs = options.limit ? 2 : 0;
+  if (!sorted.some((g) => g.args.length > limitArgs)) return [];
+  const main = sorted.find((g) => !g.args.some((a) => /^cgid=/.test(a)));
+  for (const g of sorted)
+    g.notes.push(`from the "more results" or sort menu URL on ${g.queries.length} storefront pages (ACS ${phase})`);
+  if (main && without.length > 0) {
+    main.queries.push(...without);
+    main.notes.push(`${without.length} searches whose page showed no such URL use these parameters too`);
+  }
+  return sorted;
+}
+
+/**
+ * Step 7e: the Shopper Search API asked what the storefront asked for, one capture per group,
+ * written to `scapi-<mode>-matched.json` (parts `-<n>` merged into it when there are more). The
+ * groups come from the server log ({@link storefrontMatchedGroups}) or from the storefront pages
+ * ({@link storefrontPageGroups}).
+ *
+ * @param dir - The folder
+ * @param groups - The groups
  * @param capture - Runs an API capture
+ * @param mode - The engine to ask: `semantic` (ACS, default) or `lexical` (native search)
  * @returns The lines
  */
 export async function captureStorefrontMatched(
   dir: string,
   groups: StorefrontMatchedGroup[],
   capture: StorefrontApiCapture,
+  mode: 'lexical' | 'semantic' = 'semantic',
 ): Promise<{lines: string[]; written: string[]}> {
-  if (groups.length === 0) return {lines: ['  No ACS request payloads in the log; skipped.'], written: []};
+  if (groups.length === 0) return {lines: ['  No storefront search parameters found; skipped.'], written: []};
   const lines: string[] = [];
   const parts: any[] = [];
+  const file = `scapi-${mode}-matched.json`;
   let n = 0;
   for (const g of groups) {
     n++;
-    const out = groups.length === 1 ? 'scapi-semantic-matched.json' : `scapi-semantic-matched-${n}.json`;
-    lines.push(`  ${g.queries.length} queries: b2c search capture --search-mode semantic ${g.args.join(' ')}`);
+    const out = groups.length === 1 ? file : `scapi-${mode}-matched-${n}.json`;
+    lines.push(`  ${g.queries.length} queries: b2c search capture --search-mode ${mode} ${g.args.join(' ')}`.trimEnd());
     for (const note of g.notes) lines.push(`    note: ${note}`);
     const r = await runStorefrontApiCapture(
       capture,
       {
         queries: g.queries,
-        searchMode: 'semantic',
+        searchMode: mode,
         label: 'API · storefront parameters',
         ...storefrontCaptureRequestFromArgs(g.args),
       },
@@ -575,9 +645,9 @@ export async function captureStorefrontMatched(
   }
   if (groups.length > 1 && parts.length > 0) {
     const merged = {...parts[0], results: parts.flatMap((p) => p.results), parts: parts.map((p) => p.request)};
-    writeJson(join(dir, 'scapi-semantic-matched.json'), merged);
+    writeJson(join(dir, file), merged);
   }
-  return {lines, written: parts.length > 0 ? ['scapi-semantic-matched.json'] : []};
+  return {lines, written: parts.length > 0 ? [file] : []};
 }
 
 /**

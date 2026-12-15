@@ -152,6 +152,32 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
     api: NO_API ? undefined : loadLog('search-log-api-matched.json'),
   };
   const matchedCap = NO_API ? undefined : load('scapi-semantic-matched.json');
+  // Like for like: the SCAPI columns of the default order take the captures sent with the
+  // storefront's parameters (step 7e: scapi-semantic-matched.json for SCAPI · ACS, from the server log
+  // or the pages; scapi-lexical-matched.json for SCAPI · Native, from the pages) for every search
+  // they have, and the default captures for the rest.
+  const matchedCaps: Record<string, any> = {
+    sem: matchedCap,
+    lex: NO_API ? undefined : load('scapi-lexical-matched.json'),
+  };
+  const matchedQueries: Record<string, Set<string>> = {sem: new Set(), lex: new Set()};
+  const defaultCheck = checks.find((ch) => ch.suffix === '');
+  for (const key of ['sem', 'lex']) {
+    const cap = matchedCaps[key];
+    if (!cap || !defaultCheck?.caps[key]) continue;
+    const byQuery = new Map<string, any>(
+      cap.results.filter((r: any) => !r.error).map((r: any) => [String(r.query).toLowerCase(), r]),
+    );
+    defaultCheck.caps[key] = {
+      ...defaultCheck.caps[key],
+      results: defaultCheck.caps[key].results.map((r: any) => {
+        const m = byQuery.get(String(r.query).toLowerCase());
+        if (!m) return r;
+        matchedQueries[key].add(String(r.query).toLowerCase());
+        return m;
+      }),
+    };
+  }
   // Whether the storefront shows only orderable products ("b2c search storefront availability", step 7f of the run): from
   // the server log, or from SCAPI totals with and without orderable_only against the storefront.
   const availability = (() => {
@@ -438,34 +464,54 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
       ? `${s.answered} of ${plural(s.calls, 'ACS request')} answered${s.avgMs !== undefined ? `, ${ms(s.avgMs)} on average, up to ${ms(s.maxMs)}` : ''}${s.slow ? `; ${s.slow} over the slow-call threshold` : ''}`
       : 'no requests to ACS';
   // Table 1's engine column: per phase, the engine that served the storefront search, from the
-  // server log when it has the search, else from the page itself: ACS replaces the site's sort rules
-  // with its own sort options, so the sort menu of each captured page shows which engine built it.
+  // server log when it has the search, else from the page URL: a category ID (cgid) means the search
+  // went to a category page, served by native search; the search phrase without a cgid means a text
+  // search, which ACS serves with ACS on. With ACS off every search is native search.
   const logIncomplete = (key: any) => (logs[key]?.source?.files ?? []).some((f: any) => f.error || f.capped);
-  const sortIdsOf = (key: any) => new Set((base.caps[key]?.results ?? []).flatMap((r: any) => r.sortingOptions ?? []));
-  const [acsSortIds, nativeSortIds] = (() => {
-    const on = sortIdsOf('on');
-    const off = sortIdsOf('off');
-    return [new Set([...on].filter((x) => !off.has(x))), new Set([...off].filter((x) => !on.has(x)))];
-  })();
-  function pageEngine(query: any, key: any) {
+  const scapiEngine = (query: any) => {
+    const r = base.caps.sem?.results.find((x: any) => norm(x.query) === norm(query));
+    return r && ok(r) ? r.effectiveSearchMode : undefined;
+  };
+  const urlOf = (href: any) => {
+    try {
+      return href ? new URL(href) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  function pageEngine(query: any, key: any): {tone: string; text: string; why?: string} | undefined {
     const r = base.caps[key]?.results.find((x: any) => norm(x.query) === norm(query));
     if (!r) return undefined;
     if (!ok(r)) return {tone: 'muted', text: 'Page did not load'};
-    // A search sent to a category: a cgid in the final URL or in the URLs the page was built with.
+    const url = urlOf(r.finalUrl);
     const cat = r.categorySearch;
-    if (cat?.cgid && cat.signs.some((x: any) => /url|querystring/.test(x)))
+    const cgid =
+      url?.searchParams.get('cgid') ??
+      (cat?.cgid && cat.signs.some((x: any) => /url|querystring/.test(x)) ? cat.cgid : undefined);
+    if (cgid)
       return {
         tone: 'native',
-        text: `Category: ${cat.cgid}`,
-        why: `the storefront sent the search to category ${cat.cgid} (cgid in ${cat.signs.includes('final-url') ? 'the final URL' : "the page's URLs"}); category pages are served by native search`,
+        text: 'Lexical',
+        why: `the page URL has category ID ${cgid} (cgid): the storefront sent the search to a category page, served by native search`,
       };
     if (r.redirected && !(r.hits ?? []).length) return {tone: 'muted', text: 'Redirected'};
-    const ids = r.sortingOptions ?? [];
-    if (ids.some((x: any) => acsSortIds.has(x))) return {tone: 'acs', text: 'Semantic'};
-    if (ids.some((x: any) => nativeSortIds.has(x))) return {tone: 'native', text: 'Lexical'};
-    return undefined;
+    const hasQuery = url && [...url.searchParams].some(([name, value]) => name === 'q' || norm(value) === norm(query));
+    if (!hasQuery) return undefined;
+    if (key === 'off')
+      return {tone: 'native', text: 'Lexical', why: 'a text search (q in the URL, no cgid) with ACS off'};
+    // SCAPI · ACS reports the engine that served the same query: a hint, as a separate request, that
+    // the storefront search fell back to native search too.
+    const api = scapiEngine(query);
+    return {
+      tone: 'acs',
+      text: 'Semantic',
+      why:
+        api === 'lexical'
+          ? 'a text search (q in the URL, no cgid) with ACS on. Hint: SCAPI · ACS fell back to native search for this query, so the storefront search may have fallen back too'
+          : 'a text search (q in the URL, no cgid) with ACS on',
+    };
   }
-  function engineOf(query: any, key: any) {
+  function engineOf(query: any, key: any): {tone: string; text: string; title?: string} {
     if (pending(base, key)) return {tone: 'muted', text: 'Not captured yet'};
     const s = logs[key] ? logOf(query, key) : undefined;
     if (s) {
@@ -498,7 +544,7 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
     if (pg)
       return {
         ...pg,
-        title: pg.why ? `${pg.why[0].toUpperCase()}${pg.why.slice(1)} (${why})` : `From the page's sort menu (${why})`,
+        title: pg.why ? `${pg.why[0].toUpperCase()}${pg.why.slice(1)} (${why})` : why,
       };
     return {tone: 'muted', text: 'Unknown', title: why};
   }
@@ -567,7 +613,11 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
     const srv = ''; // the engine is in its own column (engineCell)
     if (r.redirected && !hits.length)
       return `${srv}<span class="info-text">Redirected to <code>${esc(pathOf(r.finalUrl))}</code></span>`;
-    const total = `${srv}<div class="total">${(r.total ?? hits.length).toLocaleString('en-US')} result${r.total === 1 ? '' : 's'}</div>`;
+    const params =
+      ch === defaultCheck && matchedQueries[key]?.has(row.query.toLowerCase())
+        ? ` <span class="small muted" title="Captured with the storefront's search parameters (scapi-${key === 'sem' ? 'semantic' : 'lexical'}-matched.json)">· storefront parameters</span>`
+        : '';
+    const total = `${srv}<div class="total">${(r.total ?? hits.length).toLocaleString('en-US')} result${r.total === 1 ? '' : 's'}${params}</div>`;
     if (!hits.length) return `${total}<span class="zero">No products</span>`;
     const other = row.hits[PARTNER[key]]?.slice(0, TOP);
     const li = (h: any) => {
@@ -2071,7 +2121,17 @@ ${missing.length ? `<p class="notice">Not captured yet: ${missing.map((c) => `${
 <p class="meta">Tables: <a href="#results">1. Search results</a> · <a href="#sorting">2. Sorting</a> · <a href="#facets">3. Filters</a>${NO_API ? '' : ' · <a href="#variants">4. Products and variants</a>'}${hasServerLog ? ` · <a href="#serverlog">${NO_API ? 4 : 5}. Server log</a>` : ''} · <a href="#actions">Problems identified</a></p>
 
 <h2 id="results">1. Search results</h2>
-<p class="hint">Each column starts with the total number of products that source reports for the search (on the storefront, the count the page shows), then lists the first ${SHOW} products (open “Show more” for the rest of the top ${TOP}). <b>Engine</b>: the engine that served the storefront search with ACS on, Semantic (ACS) or Lexical (native search). With ACS off every search should be Lexical, so that phase is shown only for a search that was not. It comes from the server log, or, for a search not in the log, from the page: Category: &lt;ID&gt; when the URL has a category ID (cgid), so the search went to a category page, otherwise the sort menu. Hover for the source.${NO_API ? '' : ` The comparison also checks the prices of the first ${TOP} products on the page against SCAPI on the same engine: whether every product has a price, and whether the page shows the SCAPI price (a price range on the tile matches when the SCAPI price is inside it).`} Pick the order to show:</p>
+<p class="hint">Each column starts with the total number of products that source reports for the search (on the storefront, the count the page shows), then lists the first ${SHOW} products (open “Show more” for the rest of the top ${TOP}). <b>Engine</b>: the engine that served the storefront search with ACS on, Semantic (ACS) or Lexical (native search). With ACS off every search should be Lexical, so that phase is shown only for a search that was not. It comes from the server log, or, for a search not in the log, from the page URL: Lexical when it has a category ID (cgid), so the search went to a category page; Semantic when it has the search phrase (q) and no cgid. With SCAPI, hovering over Semantic also says when SCAPI · ACS fell back to native search for that query, a hint that the storefront search fell back too. Hover for the source.${(
+    ['sem', 'lex'] as const
+  )
+    .filter((k) => matchedQueries[k].size)
+    .map(
+      (k) =>
+        ` <b>${k === 'sem' ? 'SCAPI · ACS' : 'SCAPI · Native'}</b> shows the capture sent with the storefront's search parameters (<code>scapi-${k === 'sem' ? 'semantic' : 'lexical'}-matched.json</code>, ${esc(matchedCaps[k].request?.refine?.join(', ') ?? 'no filter')}${matchedCaps[k].request?.sort ? `, sort ${esc(matchedCaps[k].request.sort)}` : ''}) for ${plural(matchedQueries[k].size, 'search')}, marked “storefront parameters”, and the default capture for the rest.`,
+    )
+    .join(
+      '',
+    )}${NO_API ? '' : ` The comparison also checks the prices of the first ${TOP} products on the page against SCAPI on the same engine: whether every product has a price, and whether the page shows the SCAPI price (a price range on the tile matches when the SCAPI price is inside it).`} Pick the order to show:</p>
 <div class="tabs" role="group" aria-label="Order">${checks.map((ch, i) => `<button type="button" data-t="${i}" aria-pressed="${i === 0}">${esc(checkName(ch))}</button>`).join('')}</div>
 <div class="legend"><span><i style="background:var(--both)"></i>Also in the top ${TOP} it is compared with: ACS on ↔ ACS off${NO_API ? '' : ', SCAPI · ACS ↔ Storefront ACS on, SCAPI · Native ↔ Storefront ACS off'}</span><span><i style="background:var(--twin)"></i>Same name there, under another product ID</span><span>Product IDs also match without a variation group prefix, so <code>100410</code> and <code>VG-100410</code> are the same product</span></div>
 ${checks.map((ch, i) => `<table class="t1" data-t="${i}"${i ? ' hidden' : ''}>${colgroup.replace('<col class="c1">', '<col class="c1"><col class="ce">')}${head('Search').replace('<th>Search</th>', '<th>Search</th><th>Engine</th>')}<tbody>${searchTable(ch)}</tbody></table>`).join('')}

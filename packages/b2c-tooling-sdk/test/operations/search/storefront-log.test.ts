@@ -10,14 +10,10 @@ import path from 'node:path';
 import {expect} from 'chai';
 import {http, HttpResponse} from 'msw';
 import {setupServer} from 'msw/node';
-import {createLogsClient, WebDavClient, type LogsApiEntry} from '@salesforce/b2c-tooling-sdk/clients';
-import type {LogsApiContext} from '@salesforce/b2c-tooling-sdk/operations/logs';
+import {WebDavClient} from '@salesforce/b2c-tooling-sdk/clients';
 import {
   captureArgsFromSearchLogPayload,
-  markSearchLog,
   pickSearchLogQueries,
-  readSearchLog,
-  readSearchLogFromLogsApi,
   createSearchLogParser,
   listServerLogs,
   markServerLogs,
@@ -32,9 +28,6 @@ import {MockAuthStrategy} from '../../helpers/mock-auth.js';
 
 const HOST = 'test.demandware.net';
 const BASE = `https://${HOST}/on/demandware.servlet/webdav/Sites`;
-
-const LOGS_BASE =
-  'https://kv7kzm78.api.commercecloud.salesforce.com/observability/logs/v1/organizations/f_ecom_zzxy_prd/application';
 
 const SF = 'PipelineCallServlet|101|Sites-RefArch-Site|Search-Show|PipelineCall|sess1';
 const GRID = 'PipelineCallServlet|101|Sites-RefArch-Site|Search-UpdateGrid|PipelineCall|sess1';
@@ -254,6 +247,10 @@ describe('operations/search/storefront-log', () => {
         {query: 'shirt', why: 'given'},
         {query: 'jacket', why: 'given'},
       ]);
+      expect(pickSearchLogQueries(queries, {given: ['shirt'], sortQueries: ['jacket', 'shirt']})).to.deep.equal([
+        {query: 'jacket', why: 'sort search'},
+        {query: 'shirt', why: 'sort search'},
+      ]);
       expect(() => pickSearchLogQueries(queries, {given: ['socks']})).to.throw('not in the query list: socks');
       expect(pickSearchLogQueries(queries, {all: true})).to.have.length(queries.length);
       expect(pickSearchLogQueries(['xzqk shrit'], {})).to.deep.equal([{query: 'xzqk shrit', why: 'first'}]);
@@ -434,142 +431,6 @@ describe('operations/search/storefront-log', () => {
       const result = await readSearchLogSinceMark(webdav, undefined, HOST, {maxSeconds: -1});
       expect(result.source.files).to.have.length(1);
       expect(result.source.files[0].error).to.equal('stopped after -1 s (--max-seconds); the rest was not read');
-    });
-
-    describe('through the Logs API, or the debug log over WebDAV', () => {
-      const FROM = '2026-01-01T10:00:00.000Z';
-      const UNTIL = {markedAt: '2026-01-01T10:01:00.000Z', server: HOST};
-      let logsApi: LogsApiContext;
-      let bodies: Array<Record<string, unknown>>;
-      let apiStatus: number | undefined;
-      let apiEntries: LogsApiEntry[];
-
-      /** The fixture lines as Logs API entries, newest first like the API. */
-      const toEntries = (text: string): LogsApiEntry[] =>
-        text
-          .split('\n')
-          .map((l, i) => {
-            const [, time, level, thread, category, message] = l.match(/^\[(.+) GMT\] (\w+) (\S+) (\S+) \[\] (.*)$/)!;
-            return {
-              logEntryId: `e${i}`,
-              timestamp: Date.parse(`${time.replace(' ', 'T')}Z`),
-              severity: level.toLowerCase(),
-              category,
-              thread,
-              message,
-            } as LogsApiEntry;
-          })
-          .reverse();
-
-      beforeEach(() => {
-        logsApi = {
-          client: createLogsClient({shortCode: 'kv7kzm78', tenantId: 'zzxy_prd'}, new MockAuthStrategy()),
-          tenantId: 'zzxy_prd',
-          shortCode: 'kv7kzm78',
-        };
-        bodies = [];
-        apiStatus = undefined;
-        apiEntries = toEntries(LOG);
-        server.use(
-          http.post(`${LOGS_BASE}/log-entries/search`, async ({request}) => {
-            if (apiStatus) return HttpResponse.json({title: 'Forbidden'}, {status: apiStatus});
-            const body = (await request.json()) as {advanced?: string; severity?: string[]};
-            bodies.push(body);
-            const phrases = [...(body.advanced ?? '').matchAll(/text:(?:"([^"]+)"|(\S+))/g)].map((m) => m[1] ?? m[2]);
-            const data = apiEntries.filter((e) =>
-              body.severity ? body.severity.includes(e.severity) : phrases.some((p) => e.message?.includes(p)),
-            );
-            return HttpResponse.json({data, limit: 500, offset: 0, total: data.length});
-          }),
-        );
-      });
-
-      it('reads the search lines between the marks, after the entries settle', async () => {
-        const waits: number[] = [];
-        const result = await readSearchLogFromLogsApi(logsApi, {markedAt: FROM}, HOST, {
-          until: UNTIL,
-          sleep: async (ms) => {
-            waits.push(ms);
-          },
-        });
-        expect(waits).to.deep.equal([]);
-        expect(bodies.map((b) => [b.from, b.to])).to.deep.equal([
-          [Date.parse(FROM) / 1000, Date.parse(UNTIL.markedAt) / 1000],
-          [Date.parse(FROM) / 1000, Date.parse(UNTIL.markedAt) / 1000],
-        ]);
-        expect(bodies[0].advanced).to.include('text:"Cimulate product search"');
-        expect(bodies[1].severity).to.deep.equal(['warn', 'error', 'fatal']);
-        expect(result.searches.map((s) => [s.source, s.pipeline, s.mode])).to.deep.equal([
-          ['storefront', 'Search-Show', 'SEMANTIC'],
-          ['storefront', 'Search-UpdateGrid', 'SEMANTIC'],
-          ['api', 'productSearch', 'LEXICAL'],
-        ]);
-        expect(result.searches[0].calls[0]).to.include({totalHits: 12, ms: 2000});
-        expect(result.searches[0].calls[0].warnings).to.deep.equal(['WARN: search slow, token=… kept out']);
-        expect(result.events).to.have.length(1);
-        expect(result.source.files).to.deep.equal([{name: 'Logs API', entries: 17}]);
-
-        const now = new Date().toISOString();
-        await readSearchLogFromLogsApi(logsApi, {markedAt: FROM}, HOST, {
-          until: {markedAt: now, server: HOST},
-          sleep: async (ms) => {
-            waits.push(ms);
-          },
-        });
-        expect(waits).to.have.length(1);
-        expect(waits[0]).to.be.within(29_000, 30_000);
-      });
-
-      it('marks for the Logs API with the file sizes, so the read can fall back', async () => {
-        files = {'server-blade1-20260101.log': 'abc'};
-        const auto = await markSearchLog({server: HOST, webdav, logsApi}, 'auto');
-        expect(auto).to.deep.include({via: 'api'});
-        expect(auto.mark.files).to.have.length(1);
-        const api = await markSearchLog({server: HOST, webdav, logsApi}, 'api');
-        expect(api.mark).not.to.have.property('files');
-        const none = await markSearchLog({server: HOST, webdav}, 'auto');
-        expect(none.via).to.equal('webdav');
-        await markSearchLog({server: HOST, webdav}, 'api').then(
-          () => expect.fail('expected an error'),
-          (error: Error) => expect(error.message).to.include('The Logs API needs'),
-        );
-        server.use(http.all(`${BASE}/Logs/internal/*`, () => new HttpResponse(null, {status: 403})));
-        const denied = await markSearchLog({server: HOST, webdav, logsApi}, 'auto');
-        expect(denied.warning).to.include('cannot fall back to WebDAV');
-      });
-
-      it('uses the Logs API with auto, and falls back to WebDAV without it, when it is refused or finds nothing', async () => {
-        files = {'server-blade1-20260101.log': `${LOG}\n`};
-        const mark = {markedAt: FROM, server: HOST, files: []};
-        const opts = {until: UNTIL};
-
-        const api = await readSearchLog({server: HOST, webdav, logsApi}, mark, 'auto', opts);
-        expect(api).to.deep.include({via: 'api'});
-        expect(api).not.to.have.property('fallback');
-        expect(ranges).to.deep.equal([]);
-
-        const noClient = await readSearchLog({server: HOST, webdav}, mark, 'auto', opts);
-        expect(noClient).to.deep.include({via: 'webdav'});
-        expect(noClient.fallback).to.include('The Logs API needs');
-        expect(noClient.searches).to.have.length(3);
-
-        apiEntries = [];
-        const empty = await readSearchLog({server: HOST, webdav, logsApi}, mark, 'auto', opts);
-        expect(empty).to.deep.include({via: 'webdav', fallback: 'The Logs API returned no search lines.'});
-
-        apiStatus = 403;
-        const refused = await readSearchLog({server: HOST, webdav, logsApi}, mark, 'auto', opts);
-        expect(refused.via).to.equal('webdav');
-        expect(refused.fallback).to.match(/^The Logs API is not available/);
-        await readSearchLog({server: HOST, webdav, logsApi}, mark, 'api', opts).then(
-          () => expect.fail('expected an error'),
-          (error: Error) => expect(error.name).to.equal('LogsApiRequestError'),
-        );
-        await readSearchLog({server: HOST, webdav, logsApi}, {markedAt: FROM, server: HOST}, 'auto', opts).then(
-          () => expect.fail('expected an error'),
-          (error: Error) => expect(error.message).to.include('The mark has no log file sizes'),
-        );
-      });
     });
   });
 });

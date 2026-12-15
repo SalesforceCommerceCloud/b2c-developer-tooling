@@ -13,7 +13,7 @@ import {ux} from '@oclif/core';
 import {
   SEARCH_LOG_WEBDAV_CAVEAT,
   type SearchLog,
-  type SearchLogSourceReadResult,
+  type SearchLogReadResult,
   type ServerLogMark,
 } from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import SearchStorefrontLogMark from '../../../../src/commands/search/storefront/log/mark.js';
@@ -30,7 +30,6 @@ import {
 
 const HOST = 'test.demandware.net';
 const MB = 2 ** 20;
-const NOT_SET = 'NOTE: Not using the Logs API: SFCC_LOGS_API is not set (the Logs API is in closed beta).';
 const CAVEAT = `NOTE: ${SEARCH_LOG_WEBDAV_CAVEAT}`;
 
 const MARK: ServerLogMark = {
@@ -64,11 +63,10 @@ describe('search storefront log', () => {
   let cwd: string;
   let stdout: sinon.SinonStub;
   const webdav = {};
-  const savedFlag = process.env.SFCC_LOGS_API;
+  const LOGIN = {hostname: HOST, username: 'bm-user', password: 'access-key'};
 
   beforeEach(async () => {
     await hooks.beforeEach();
-    delete process.env.SFCC_LOGS_API;
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'b2c-search-log-'));
     cwd = process.cwd();
     process.chdir(tmp);
@@ -80,13 +78,11 @@ describe('search storefront log', () => {
     process.chdir(cwd);
     fs.rmSync(tmp, {recursive: true, force: true});
     hooks.afterEach();
-    if (savedFlag === undefined) delete process.env.SFCC_LOGS_API;
-    else process.env.SFCC_LOGS_API = savedFlag;
   });
 
-  async function instanceCommand(Command: any, flags: Record<string, unknown>) {
+  async function instanceCommand(Command: any, flags: Record<string, unknown>, values: object = LOGIN) {
     const cmd: any = await createTestCommand(Command, hooks.getConfig(), flags);
-    sinon.stub(cmd, 'resolvedConfig').get(() => ({values: {hostname: HOST}, hasB2CInstanceConfig: () => true}));
+    sinon.stub(cmd, 'resolvedConfig').get(() => ({values, hasB2CInstanceConfig: () => true}));
     sinon.stub(cmd, 'instance').get(() => ({webdav}));
     return cmd;
   }
@@ -97,50 +93,34 @@ describe('search storefront log', () => {
     const cmd = await instanceCommand(SearchStorefrontLogMark, {output: 'mark.json'});
     const calls: unknown[][] = [];
     cmd.operations = {
-      async markSearchLog(...args: unknown[]) {
+      async markServerLogs(...args: unknown[]) {
         calls.push(args);
-        return {mark: MARK, via: 'webdav'};
+        return MARK;
       },
     };
     const result = await cmd.run();
-    expect(calls).to.deep.equal([[{server: HOST, webdav}, 'webdav']]);
+    expect(calls).to.deep.equal([[webdav, HOST]]);
     expect(result).to.deep.equal(MARK);
     expect(JSON.parse(fs.readFileSync('mark.json', 'utf8'))).to.deep.equal(MARK);
-    expect(printed()).to.deep.equal(['Marked 1 server log files.', NOT_SET, CAVEAT]);
+    expect(printed()).to.deep.equal(['Marked 1 server log files.', CAVEAT]);
   });
 
-  it('mark for the Logs API prints no caveat', async () => {
-    process.env.SFCC_LOGS_API = '1';
-    const cmd = await instanceCommand(SearchStorefrontLogMark, {output: 'mark.json', source: 'api'});
-    const calls: unknown[][] = [];
-    cmd.operations = {
-      async markSearchLog(...args: unknown[]) {
-        calls.push(args);
-        return {mark: {markedAt: 'now', server: HOST}, via: 'api', warning: 'no sizes'};
-      },
-    };
-    await cmd.run();
-    expect(calls[0][1]).to.equal('api');
-    expect(printed()).to.deep.equal([
-      'Marked the time; the read uses the Logs API (no log file sizes).',
-      'WARN: no sizes',
-    ]);
-    const auto = await instanceCommand(SearchStorefrontLogMark, {output: 'mark.json'});
-    auto.operations = {markSearchLog: async () => ({mark: MARK, via: 'webdav'})};
-    stdout.resetHistory();
-    await auto.run();
-    expect(printed()[1]).to.match(/^NOTE: Not using the Logs API: The Logs API needs a short code/);
-  });
-
-  it('mark rejects the Logs API without SFCC_LOGS_API', async () => {
-    const cmd = await instanceCommand(SearchStorefrontLogMark, {output: 'mark.json', source: 'api'});
-    await expectError(() => cmd.run(), 'SFCC_LOGS_API');
+  it('mark and read need the WebDAV access key', async () => {
+    const mark = await instanceCommand(SearchStorefrontLogMark, {output: 'mark.json'}, {hostname: HOST});
+    await expectError(() => mark.run(), 'set SFCC_USERNAME and SFCC_PASSWORD');
+    fs.writeFileSync('mark.json', JSON.stringify(MARK));
+    const read = await instanceCommand(
+      SearchStorefrontLogRead,
+      {mark: 'mark.json', output: 'log.json'},
+      {hostname: HOST, username: 'bm-user'},
+    );
+    await expectError(() => read.run(), 'WebDAV access key');
   });
 
   it('mark reports a refused login', async () => {
     const cmd = await instanceCommand(SearchStorefrontLogMark, {output: 'mark.json'});
     cmd.operations = {
-      async markSearchLog() {
+      async markServerLogs() {
         throw new Error('WebDAV login failed (HTTP 401): check the username and access key.');
       },
     };
@@ -160,30 +140,28 @@ describe('search storefront log', () => {
       'max-seconds': 30,
     });
     const calls: unknown[][] = [];
-    const read: SearchLogSourceReadResult = {
+    const read: SearchLogReadResult = {
       ...log(
         [{name: 'internal/server-blade1-20260101.log', from: 100, size: 3 * MB, bytes: 3 * MB}],
         ['storefront', 'storefront', 'api'],
       ),
       nextMark: {...MARK, markedAt: 'next'},
-      via: 'webdav',
     };
     cmd.operations = {
-      async readSearchLog(...args: unknown[]) {
+      async readSearchLogSinceMark(...args: unknown[]) {
         calls.push(args);
         return read;
       },
     };
     const result = await cmd.run();
     expect(calls[0]).to.deep.equal([
-      {server: HOST, webdav},
+      webdav,
       MARK,
-      'webdav',
+      HOST,
       {maxBytes: 10 * MB, maxSeconds: 30, until: {...MARK, markedAt: 'end'}},
     ]);
     const written = JSON.parse(fs.readFileSync('log.json', 'utf8'));
     expect(written).not.to.have.property('nextMark');
-    expect(written).not.to.have.property('via');
     expect(written.searches).to.have.length(3);
     expect(JSON.parse(fs.readFileSync('next.json', 'utf8')).markedAt).to.equal('next');
     expect(result).to.deep.include({
@@ -192,56 +170,23 @@ describe('search storefront log', () => {
       storefront: 2,
       api: 1,
       nextMark: 'next.json',
-      via: 'webdav',
-      fallback: 'SFCC_LOGS_API is not set (the Logs API is in closed beta).',
       warnings: [SEARCH_LOG_WEBDAV_CAVEAT],
     });
-    expect(printed()).to.deep.equal([
-      'Read 3 MB from 1 files in 3 s: 3 searches (2 storefront, 1 API).',
-      NOT_SET,
-      CAVEAT,
-    ]);
+    expect(result).not.to.have.property('via');
+    expect(printed()).to.deep.equal(['Read 3 MB from 1 files in 3 s: 3 searches (2 storefront, 1 API).', CAVEAT]);
   });
 
-  it('read through the Logs API prints the entries and no caveat; a fallback prints why', async () => {
-    process.env.SFCC_LOGS_API = '1';
+  it('read warns on a capped file', async () => {
     fs.writeFileSync('mark.json', JSON.stringify(MARK));
-    const cmd = await instanceCommand(SearchStorefrontLogRead, {mark: 'mark.json', output: 'log.json'});
-    const calls: unknown[][] = [];
+    const cmd = await instanceCommand(SearchStorefrontLogRead, {mark: 'mark.json', output: 'log.json', 'max-mb': 1});
     cmd.operations = {
-      async readSearchLog(...args: unknown[]) {
-        calls.push(args);
-        return {
-          ...log([{name: 'Logs API', entries: 42, capped: true}], ['storefront']),
-          nextMark: MARK,
-          via: 'api',
-        };
-      },
-    };
-    const result = await cmd.run();
-    expect(calls[0][2]).to.equal('auto');
-    expect(result).to.deep.include({via: 'api'});
-    expect(result).not.to.have.property('warnings');
-    expect(printed()).to.deep.equal([
-      'Read 42 log entries from the Logs API in 3 s: 1 searches (1 storefront, 0 API).',
-      'WARN: Logs API: stopped at the entry limit; later searches may be missing.',
-    ]);
-
-    const fallback = await instanceCommand(SearchStorefrontLogRead, {mark: 'mark.json', output: 'log.json'});
-    fallback.operations = {
-      readSearchLog: async () => ({
-        ...log([{name: 'a', size: MB, bytes: MB}], ['storefront']),
+      readSearchLogSinceMark: async () => ({
+        ...log([{name: 'a', size: 3 * MB, bytes: MB, capped: true}], ['storefront']),
         nextMark: MARK,
-        via: 'webdav',
-        fallback: 'The Logs API returned no search lines.',
       }),
     };
-    stdout.resetHistory();
-    await fallback.run();
-    expect(printed().slice(1)).to.deep.equal([
-      'NOTE: Not using the Logs API: The Logs API returned no search lines.',
-      CAVEAT,
-    ]);
+    await cmd.run();
+    expect(printed()[1]).to.equal('WARN: a: read the first 1 MB of 3 MB (--max-mb); later searches are missing.');
   });
 
   it('read uses the default limits and rejects a missing mark file', async () => {
@@ -249,9 +194,9 @@ describe('search storefront log', () => {
     const cmd = await instanceCommand(SearchStorefrontLogRead, {mark: 'mark.json', output: 'log.json'});
     const calls: any[][] = [];
     cmd.operations = {
-      async readSearchLog(...args: unknown[]) {
+      async readSearchLogSinceMark(...args: unknown[]) {
         calls.push(args);
-        return {...log([]), nextMark: MARK, via: 'webdav'};
+        return {...log([]), nextMark: MARK};
       },
     };
     stubJsonEnabled(cmd, true);
@@ -347,6 +292,7 @@ describe('search storefront log', () => {
         'WARN: a: read 2 MB of 600 MB, then stopped after 600 s (--max-seconds); x',
         'WARN: b: 1 parts (4 MB) failed 3 times and were skipped (HTTP 503); searches in them are missing.',
         'WARN: c: read the first 10 MB of 20 MB (--max-mb); later searches are missing.',
+        CAVEAT,
         'NOTE: 630 MB were written to the server log during the searches. Debug logging in Business Manager\n' +
           '  covers every system logger, not only search, so log fewer searches (--log-query) for a faster read.',
       ]);

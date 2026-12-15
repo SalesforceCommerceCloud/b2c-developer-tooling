@@ -47,6 +47,9 @@ export default class SearchStorefrontLogSummaryCommand extends BaseCommand<typeo
     }),
   };
 
+  // A step of "b2c search storefront run", hidden from help; run, capture, and report are the public commands.
+  static hidden = true;
+
   protected operations = {summarizeStorefrontLog};
 
   async run(): Promise<StorefrontLogSummaryResult> {

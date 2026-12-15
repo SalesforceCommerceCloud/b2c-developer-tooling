@@ -119,7 +119,7 @@ export default class SearchStorefrontCaptureCommand extends BaseCommand<typeof S
       min: 1,
     }),
     headed: Flags.boolean({description: 'Show the browser'}),
-    user: Flags.string({description: 'Storefront Basic auth username', env: 'SFCC_STOREFRONT_USER'}),
+    'storefront-user': Flags.string({description: 'Storefront Basic auth username', env: 'SFCC_STOREFRONT_USER'}),
     ...Object.fromEntries(
       (Object.entries(SELECTOR_FLAGS) as Array<[keyof StorefrontSelectors, string]>).map(([key, flag]) => [
         flag,
@@ -227,13 +227,13 @@ export default class SearchStorefrontCaptureCommand extends BaseCommand<typeof S
       );
     }
 
-    const username = flags.user;
+    const username = flags['storefront-user'];
     const password = process.env.SFCC_STOREFRONT_PASSWORD;
     if (Boolean(username) !== Boolean(password)) {
       this.error(
         t(
           'commands.search.storefront.capture.login',
-          'Set both SFCC_STOREFRONT_USER (or --user) and SFCC_STOREFRONT_PASSWORD, or neither.',
+          'Set both SFCC_STOREFRONT_USER (or --storefront-user) and SFCC_STOREFRONT_PASSWORD, or neither.',
         ),
         {code: ERROR_CODE.VALIDATION},
       );

@@ -6,17 +6,16 @@
 import fs from 'node:fs';
 import {Flags, ux} from '@oclif/core';
 import {ERROR_CODE, InstanceCommand} from '@salesforce/b2c-tooling-sdk/cli';
-import {markSearchLog, type ServerLogMark} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
+import {markServerLogs, type ServerLogMark} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import {t, withDocs} from '../../../../i18n/index.js';
-import {logsSourceFlags} from '../../../../utils/logs/api.js';
-import {searchLogWebDavNotes} from '../../../../utils/search/search-log.js';
-import {searchLogClients} from '../../../../utils/search/search-log-source.js';
+import {SEARCH_LOG_WEBDAV_CAVEAT} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
+import {requireWebDavAccessKey} from '../../../../utils/search/search-log.js';
 
 export default class SearchStorefrontLogMarkCommand extends InstanceCommand<typeof SearchStorefrontLogMarkCommand> {
   static description = withDocs(
     t(
       'commands.search.storefront.log.mark.description',
-      '[BETA] Record the size of each internal server log file before the storefront searches\n\nWrites the time and the size of each Logs/internal/server-*.log file now, so "b2c search storefront log read" reads only what the searches add. With the Logs API (closed beta: SFCC_LOGS_API=1 and an API client with the sfcc.logs scope) the read uses the time; otherwise it reads the debug log over WebDAV from the sizes, which is slow for many searches, so load only a few ("b2c search storefront log pick"). The WebDAV login comes from the instance configuration (SFCC_USERNAME and SFCC_PASSWORD with a WebDAV access key, an API client, or the browser sign-in). Nothing on the instance changes.',
+      '[BETA] Record the size of each internal server log file before the storefront searches\n\nWrites the time and the size of each Logs/internal/server-*.log file now, so "b2c search storefront log read" reads only what the searches add, from the debug log over WebDAV, which is slow for many searches, so load only a few ("b2c search storefront log pick"). The WebDAV login is a Business Manager user and its WebDAV access key, set in SFCC_USERNAME and SFCC_PASSWORD (or dw.json); the user needs read access to Logs. Nothing on the instance changes.',
     ),
     '/cli/search.html#b2c-search-storefront-log',
   );
@@ -28,35 +27,26 @@ export default class SearchStorefrontLogMarkCommand extends InstanceCommand<type
   static flags = {
     ...InstanceCommand.baseFlags,
     output: Flags.string({char: 'o', description: 'Mark file to write', required: true}),
-    ...logsSourceFlags,
   };
 
-  protected operations = {markSearchLog};
+  // A step of "b2c search storefront run", hidden from help; run, capture, and report are the public commands.
+  static hidden = true;
+
+  protected operations = {markServerLogs};
 
   async run(): Promise<ServerLogMark> {
     this.requireServer();
-    const {clients, source, notTried} = searchLogClients(
-      this.instance,
-      this.resolvedConfig.values.hostname!,
-      this.flags.source,
-      (message) => this.error(message, {code: ERROR_CODE.VALIDATION}),
-    );
-    let result: Awaited<ReturnType<typeof markSearchLog>>;
+    requireWebDavAccessKey(this.resolvedConfig.values, (message) => this.error(message, {code: ERROR_CODE.VALIDATION}));
+    let mark: ServerLogMark;
     try {
-      result = await this.operations.markSearchLog(clients, source);
+      mark = await this.operations.markServerLogs(this.instance.webdav, this.resolvedConfig.values.hostname!);
     } catch (error) {
       this.error((error as Error).message);
     }
-    const {mark} = result;
     fs.writeFileSync(this.flags.output, JSON.stringify(mark, null, 2));
     if (!this.jsonEnabled()) {
-      ux.stdout(
-        mark.files
-          ? `Marked ${mark.files.length} server log files.`
-          : 'Marked the time; the read uses the Logs API (no log file sizes).',
-      );
-      if (result.warning) ux.stdout(`WARN: ${result.warning}`);
-      if (result.via === 'webdav') for (const line of searchLogWebDavNotes(notTried)) ux.stdout(line);
+      ux.stdout(`Marked ${mark.files?.length ?? 0} server log files.`);
+      ux.stdout(`NOTE: ${SEARCH_LOG_WEBDAV_CAVEAT}`);
     }
     return mark;
   }

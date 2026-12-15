@@ -56,6 +56,9 @@ export default class SearchStorefrontLogPickCommand extends BaseCommand<typeof S
     'rest-output': Flags.string({description: 'File to write the other searches to'}),
   };
 
+  // A step of "b2c search storefront run", hidden from help; run, capture, and report are the public commands.
+  static hidden = true;
+
   protected operations = {pickSearchLogQueries};
 
   async run(): Promise<SearchLogPickResult> {

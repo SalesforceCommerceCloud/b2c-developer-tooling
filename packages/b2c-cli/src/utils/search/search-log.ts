@@ -13,23 +13,27 @@ export interface SearchLogCommandResult {
   api: number;
   files: SearchLog['source']['files'];
   nextMark?: string;
-  /** Where a read got the lines: the Logs API or the debug log over WebDAV. */
-  via?: 'api' | 'webdav';
-  /** Why the read fell back from the Logs API to WebDAV. */
-  fallback?: string;
-  /** The caveat of the WebDAV read, when it was used. */
+  /** The caveat of the WebDAV read, after a read. */
   warnings?: string[];
 }
 
 /**
- * The lines printed when the debug log is read over WebDAV: why the Logs API was not used, if it
- * was tried or could have been, and the caveat.
+ * Stops with what to set when the WebDAV access key is missing: the server log is read over WebDAV
+ * with a Business Manager user and its access key only.
  *
- * @param fallback - Why the Logs API was not used
- * @returns The lines
+ * @param values - The resolved configuration
+ * @param values.username - The Business Manager user
+ * @param values.password - Its WebDAV access key
+ * @param error - Reports the missing login
  */
-export function searchLogWebDavNotes(fallback?: string): string[] {
-  return [...(fallback ? [`NOTE: Not using the Logs API: ${fallback}`] : []), `NOTE: ${SEARCH_LOG_WEBDAV_CAVEAT}`];
+export function requireWebDavAccessKey(
+  values: {password?: string; username?: string},
+  error: (message: string) => never,
+): void {
+  if (!values.username || !values.password)
+    error(
+      'The server log is read over WebDAV with a Business Manager user and its WebDAV access key: set SFCC_USERNAME and SFCC_PASSWORD (the access key) in your shell, or username and password in dw.json.',
+    );
 }
 
 const mb = (bytes: number) => (bytes / 2 ** 20).toFixed(0);
@@ -44,21 +48,17 @@ const mb = (bytes: number) => (bytes / 2 ** 20).toFixed(0);
  * @param options.mode - `read` or `parse`
  * @param options.maxMb - The MB limit of a read
  * @param options.fileCount - The number of files parsed
- * @param options.via - Where a read got the lines
- * @param options.fallback - Why a read fell back to WebDAV
  * @returns The lines, in order
  */
 export function searchLogReport(
   log: SearchLog,
-  options: {fallback?: string; fileCount?: number; maxMb?: number; mode: 'parse' | 'read'; via?: 'api' | 'webdav'},
+  options: {fileCount?: number; maxMb?: number; mode: 'parse' | 'read'},
 ): string[] {
   const files = log.source.files ?? [];
   const lines: string[] = [];
   const read = files.reduce((a, f) => a + (f.bytes ?? 0), 0);
-  const api = options.mode === 'read' && options.via === 'api';
-  const what = api
-    ? `${files.reduce((a, f) => a + (f.entries ?? 0), 0)} log entries from the Logs API in ${log.source.seconds} s`
-    : options.mode === 'read'
+  const what =
+    options.mode === 'read'
       ? `${mb(read)} MB from ${files.length} files in ${log.source.seconds} s`
       : `${options.fileCount} files`;
   lines.push(
@@ -74,13 +74,9 @@ export function searchLogReport(
         `WARN: ${f.name}: ${f.skippedParts} parts (${mb(f.skippedBytes ?? 0)} MB) failed 3 times and were skipped (${f.partError}); searches in them are missing.`,
       );
     if (f.capped)
-      lines.push(
-        api
-          ? `WARN: ${f.name}: stopped at the entry limit; later searches may be missing.`
-          : `WARN: ${f.name}: read the first ${options.maxMb} MB${of} (--max-mb); later searches are missing.`,
-      );
+      lines.push(`WARN: ${f.name}: read the first ${options.maxMb} MB${of} (--max-mb); later searches are missing.`);
   }
-  if (options.mode === 'read' && options.via === 'webdav') lines.push(...searchLogWebDavNotes(options.fallback));
+  if (options.mode === 'read') lines.push(`NOTE: ${SEARCH_LOG_WEBDAV_CAVEAT}`);
   const written = files.reduce((a, f) => a + (f.size ?? 0), 0) / 2 ** 20;
   if (written > 500)
     lines.push(
@@ -103,16 +99,14 @@ export function searchLogReport(
  * @param log - The search log
  * @param output - The file it was written to
  * @param nextMark - The file the next mark was written to
- * @param read - Where a read got the lines, and why it fell back
- * @param read.via - The Logs API or WebDAV
- * @param read.fallback - Why the Logs API was not used
+ * @param read - Whether it was a read over WebDAV (adds its caveat)
  * @returns The result
  */
 export function searchLogResult(
   log: SearchLog,
   output: string,
   nextMark?: string,
-  read?: {fallback?: string; via: 'api' | 'webdav'},
+  read = false,
 ): SearchLogCommandResult {
   return {
     output,
@@ -121,8 +115,6 @@ export function searchLogResult(
     api: log.searches.filter((s) => s.source === 'api').length,
     files: log.source.files,
     ...(nextMark && {nextMark}),
-    ...(read && {via: read.via}),
-    ...(read?.fallback && {fallback: read.fallback}),
-    ...(read?.via === 'webdav' && {warnings: [SEARCH_LOG_WEBDAV_CAVEAT]}),
+    ...(read && {warnings: [SEARCH_LOG_WEBDAV_CAVEAT]}),
   };
 }

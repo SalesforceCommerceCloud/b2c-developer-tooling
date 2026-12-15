@@ -132,6 +132,7 @@ describe('search storefront run', () => {
 
   it('runs one storefront-only phase in the steps of the script', async () => {
     const {calls} = await runCommand({...storefrontOnly, phase: 'on'});
+    expect(steps()).not.to.include('7e');
     expect(steps()).to.deep.equal(['1', '2', '3', '4', '5', '5b', '7', '7a', '7b', '8']);
     expect(calls.map((c) => [c.id, argValue(c.argv, '--output')])).to.deep.equal([
       ['search:storefront:capture', 'probe-acs-on.json'],
@@ -175,6 +176,7 @@ describe('search storefront run', () => {
       '4',
       '5',
       '6',
+      '7e',
       '7f',
       '6b',
       '5b',
@@ -187,6 +189,7 @@ describe('search storefront run', () => {
       '3',
       '4',
       '5',
+      '7e',
       '5b',
       '7',
       '7a',
@@ -211,6 +214,8 @@ describe('search storefront run', () => {
     const text = printed().join('\n');
     expect(text).to.include('Agentic Commerce Search is serving again.');
     expect(text).to.include('Report: storefront-acs-report.html');
+    // Without the server log and without page parameters, the matched captures are skipped.
+    expect(text).to.include('No storefront search parameters found; skipped.');
   });
 
   it('stops when ACS is not serving for phase on', async () => {
@@ -233,15 +238,34 @@ describe('search storefront run', () => {
 
   it('passes the storefront login to the capture, and wants both its parts', async () => {
     process.env.SFCC_STOREFRONT_PASSWORD = 'set-in-the-environment';
-    const {calls} = await runCommand({...storefrontOnly, phase: 'on', user: 'shopper'});
+    const {calls} = await runCommand({...storefrontOnly, phase: 'on', 'storefront-user': 'shopper'});
     expect(
-      calls.every((c) => c.id !== 'search:storefront:capture' || argValue(c.argv, '--user') === 'shopper'),
+      calls.every((c) => c.id !== 'search:storefront:capture' || argValue(c.argv, '--storefront-user') === 'shopper'),
     ).to.equal(true);
     expect(calls.flatMap((c) => c.argv).join(' ')).not.to.include('set-in-the-environment');
     delete process.env.SFCC_STOREFRONT_PASSWORD;
-    const error = await runCommand({...storefrontOnly, user: 'shopper'}).catch((error_: unknown) => error_);
+    const error = await runCommand({...storefrontOnly, 'storefront-user': 'shopper'}).catch(
+      (error_: unknown) => error_,
+    );
     expect((error as StorefrontRunStop).exitCode).to.equal(2);
-    expect((error as Error).message).to.match(/^Set both SFCC_STOREFRONT_USER/);
+    expect((error as Error).message).to.match(/^SFCC_STOREFRONT_PASSWORD is not set\. Set both SFCC_STOREFRONT_USER/);
+  });
+
+  it('stops on a login variable that is set but empty', async () => {
+    process.env.SFCC_STOREFRONT_PASSWORD = '  ';
+    process.env.SFCC_SLAS_CLIENT_SECRET = '';
+    try {
+      const error = await runCommand({...storefrontOnly, 'storefront-user': 'shopper'}).catch(
+        (error_: unknown) => error_,
+      );
+      expect((error as StorefrontRunStop).exitCode).to.equal(2);
+      expect((error as Error).message).to.match(
+        /^SFCC_STOREFRONT_PASSWORD, SFCC_SLAS_CLIENT_SECRET are set but empty \(was Enter pressed/,
+      );
+    } finally {
+      delete process.env.SFCC_STOREFRONT_PASSWORD;
+      delete process.env.SFCC_SLAS_CLIENT_SECRET;
+    }
   });
 
   it('runs storefront only when no SCAPI settings are configured', async () => {

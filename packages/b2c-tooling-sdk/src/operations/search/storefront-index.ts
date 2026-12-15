@@ -12,10 +12,10 @@
  *   query with a Playwright browser the caller loads with {@link loadPlaywright},
  *   and returns captures in the layout of `operations/search` with
  *   `request.source` `storefront`.
- * - {@link markSearchLog} and {@link readSearchLog} read the search lines the
- *   instance's server log got during the searches (debug logging on): through the
- *   Logs API when the instance has an API client, else from the debug log over
- *   WebDAV. {@link summarizeSearchLog} says per query which engine served it and
+ * - {@link markServerLogs} and {@link readSearchLogSinceMark} read the search
+ *   lines the instance's server log got during the searches (debug logging on),
+ *   from the debug log over WebDAV with a Business Manager user and its WebDAV
+ *   access key. {@link summarizeSearchLog} says per query which engine served it and
  *   what the storefront asked Agentic Commerce Search for.
  * - {@link buildStorefrontReport} builds the HTML report of the storefront with
  *   Agentic Commerce Search on and off, next to the Shopper Search API.
@@ -94,23 +94,14 @@ export {
   DEFAULT_SEARCH_LOG_IDLE_MS,
   DEFAULT_SEARCH_LOG_MAX_MB,
   DEFAULT_SEARCH_LOG_MAX_SECONDS,
-  markSearchLog,
   pickSearchLogQueries,
-  readSearchLog,
-  readSearchLogFromLogsApi,
-  SEARCH_LOG_NO_LOGS_API,
   SEARCH_LOG_WEBDAV_CAVEAT,
 } from './storefront-log.js';
 export type {
   PickSearchLogQueriesOptions,
-  ReadSearchLogFromLogsApiOptions,
   ReadSearchLogOptions,
-  SearchLogClients,
   SearchLogLastResult,
-  SearchLogMarkResult,
   SearchLogQueryPick,
-  SearchLogSource,
-  SearchLogSourceReadResult,
   SearchLog,
   SearchLogCall,
   SearchLogEvent,
@@ -151,6 +142,7 @@ export {
   storefrontFailedSearches,
   storefrontLogSteps,
   storefrontMatchedGroups,
+  storefrontPageGroups,
   storefrontQueryLists,
   storefrontSortId,
   storefrontSortMenu,

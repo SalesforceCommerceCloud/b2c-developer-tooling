@@ -51,6 +51,9 @@ export default class SearchStorefrontNotesCommand extends BaseCommand<typeof Sea
     'storefront-only': Flags.boolean({description: 'Leave the Shopper Search API out', default: false}),
   };
 
+  // A step of "b2c search storefront run", hidden from help; run, capture, and report are the public commands.
+  static hidden = true;
+
   protected operations = {
     storefrontApiApplied,
     storefrontAppliedParams,

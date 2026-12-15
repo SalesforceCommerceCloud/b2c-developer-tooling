@@ -134,7 +134,13 @@ describe('search storefront capture', () => {
     process.env.SFCC_STOREFRONT_PASSWORD = 'pw';
     fs.writeFileSync('sort.txt', 'JAM\n');
     const {cmd, calls} = await command(
-      {user: 'me', 'tile-selector': '.tile', 'sort-queries-file': 'sort.txt', sorts: 'top', concurrency: 1},
+      {
+        'storefront-user': 'me',
+        'tile-selector': '.tile',
+        'sort-queries-file': 'sort.txt',
+        sorts: 'top',
+        concurrency: 1,
+      },
       {captures: [{capture: capture([JAM])}, {capture: capture([JAM], 'top'), order: {name: 'top', sort: 'top'}}]},
     );
     await cmd.run();
@@ -184,7 +190,10 @@ describe('search storefront capture', () => {
   });
 
   it('rejects a login without a password, a query file without queries and bad sorts', async () => {
-    await expectError(async () => (await command({user: 'me'})).cmd.run(), 'Set both SFCC_STOREFRONT_USER');
+    await expectError(
+      async () => (await command({'storefront-user': 'me'})).cmd.run(),
+      'Set both SFCC_STOREFRONT_USER',
+    );
     fs.writeFileSync('empty.txt', '# none\n');
     await expectError(
       async () => (await command({'queries-file': 'empty.txt'})).cmd.run(),

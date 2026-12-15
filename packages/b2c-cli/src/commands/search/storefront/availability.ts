@@ -57,6 +57,9 @@ export default class SearchStorefrontAvailabilityCommand extends ShopperSearchCo
     currency: Flags.string({description: 'Currency for prices', helpGroup: 'SEARCH'}),
   };
 
+  // A step of "b2c search storefront run", hidden from help; run, capture, and report are the public commands.
+  static hidden = true;
+
   protected operations = {captureProductSearch, checkStorefrontAvailability, getGuestToken, storefrontLogSteps};
 
   async run(): Promise<StorefrontAvailabilityResult> {

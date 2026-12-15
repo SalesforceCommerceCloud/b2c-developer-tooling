@@ -25,6 +25,7 @@ import {
   storefrontCategorySearches,
   storefrontFailedSearches,
   storefrontMatchedGroups,
+  storefrontPageGroups,
   storefrontQueryLists,
   storefrontSortSets,
   summarizeStorefrontLog,
@@ -188,6 +189,55 @@ describe('operations/search/storefront-run', () => {
       expect(groups[0].notes.at(-1)).to.equal(
         '1 searches not loaded while debug logging was on use these parameters too',
       );
+    });
+
+    it('gives logged searches the read did not find the main options too', () => {
+      const groups = storefrontMatchedGroups([summary('a', 'acs')], {
+        knownIds: [],
+        queries: ['a', 'b', 'c'],
+        loggedQueries: ['a', 'b'],
+      });
+      expect(groups[0].queries).to.deep.equal(['a', 'b', 'c']);
+      expect(groups[0].notes.slice(-2)).to.deep.equal([
+        '1 searches not loaded while debug logging was on use these parameters too',
+        '1 logged searches not found in the log use these parameters too',
+      ]);
+    });
+
+    it('groups the searches by the parameters the storefront pages applied', () => {
+      fs.writeFileSync(
+        path.join(dir, 'storefront-acs-on.json'),
+        JSON.stringify({
+          results: [
+            {query: 'a', searchParams: {added: {srule: 'best-match'}, addedRefinements: ['isRecipe=false']}},
+            {query: 'b', searchParams: {added: {srule: 'best-match'}, addedRefinements: ['isRecipe=false']}},
+            {query: 'c', searchParams: {added: {}, addedRefinements: ['cgid=jams']}},
+            {query: 'd'},
+            {query: 'e', redirected: '/x'},
+          ],
+        }),
+      );
+      fs.writeFileSync(
+        path.join(dir, 'scapi-semantic-24.json'),
+        JSON.stringify({results: [{query: 'a', refinements: [{attributeId: 'brand'}]}]}),
+      );
+      const groups = storefrontPageGroups(dir, 'on', {limit: 24, queries: ['a', 'b', 'c', 'd', 'e']});
+      expect(groups.map((g) => [g.args, g.queries])).to.deep.equal([
+        [
+          ['--limit', '24', '--refine', 'c_isRecipe=false', '--sort', 'best-match'],
+          ['a', 'b', 'd'],
+        ],
+        [['--limit', '24', '--refine', 'cgid=jams'], ['c']],
+      ]);
+      expect(groups[0].notes.at(-1)).to.equal('1 searches whose page showed no such URL use these parameters too');
+    });
+
+    it('finds no page groups when the pages applied nothing beyond the search URL', () => {
+      fs.writeFileSync(
+        path.join(dir, 'storefront-acs-off.json'),
+        JSON.stringify({results: [{query: 'a', searchParams: {added: {}, addedRefinements: []}}]}),
+      );
+      expect(storefrontPageGroups(dir, 'off', {limit: 24, queries: ['a']})).to.deep.equal([]);
     });
 
     it('captures the matched groups with the storefront options', async () => {

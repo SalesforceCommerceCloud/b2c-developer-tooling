@@ -19,10 +19,6 @@ import {createInterface} from 'node:readline';
 import {Readable} from 'node:stream';
 import {HTTPError} from '../../errors/http-error.js';
 import type {WebDavClient} from '../../clients/webdav.js';
-import type {LogsApiEntry} from '../../clients/logs.js';
-import {logEntryKey} from '../logs/api/adapter.js';
-import {LogsApiRequestError} from '../logs/api/errors.js';
-import {searchLogEntriesRange, type LogsApiContext, type LogsApiQuery} from '../logs/api/search.js';
 
 /** The log folder, relative to `Logs/`. */
 const LOG_DIR = 'internal/';
@@ -52,11 +48,7 @@ export interface ServerLogFile {
   lastModified?: string;
 }
 
-/**
- * The size of each server log file at one moment, taken before (or right after) the searches. A
- * mark for the Logs API alone has the time only: without `files`, the log cannot be read over
- * WebDAV from it.
- */
+/** The size of each server log file at one moment, taken before (or right after) the searches. */
 export interface ServerLogMark {
   markedAt: string;
   server: string;
@@ -121,8 +113,6 @@ export interface SearchLogFileRead {
   partError?: string;
   /** Why the read of the file stopped early. */
   error?: string;
-  /** Log entries read (Logs API). */
-  entries?: number;
 }
 
 /** The search lines of a log, in the `search-log` layout. */
@@ -839,6 +829,8 @@ function editDistance(a: string, b: string): number {
  * - a nonsense control (no vowel, or a letter three times in a row): whether ACS answers it;
  * - one search whose page failed or timed out in the last run: whether ACS timed out or did not answer.
  *
+ * Given searches replace the roles, but the sort searches are still logged first.
+ *
  * Searches the storefront redirected in the last run are left out: a redirect has no search. The
  * storefront sends the same parameters for every search, so these are enough to learn them.
  *
@@ -863,6 +855,8 @@ export function pickSearchLogQueries(
     const list = options.given.map((q) => q.trim()).filter(Boolean);
     const unknown = list.filter((q) => !queries.some((x) => x.toLowerCase() === q.toLowerCase()));
     if (unknown.length > 0) throw new Error(`--log-query queries not in the query list: ${unknown.join(', ')}`);
+    // The sort searches are logged too, so the API sorts are sent with the storefront's parameters.
+    for (const q of options.sortQueries ?? []) add(q, 'sort search');
     for (const q of queries) if (list.some((x) => x.toLowerCase() === q.toLowerCase())) add(q, 'given');
     return picks;
   }
@@ -907,226 +901,11 @@ export function pickSearchLogQueries(
   return picks;
 }
 
-// --- Logs API, or the debug log over WebDAV ------------------------------------------------------
+// --- The debug log over WebDAV ----------------------------------------------------------------
 
-/** Where the search lines are read from: see {@link readSearchLog}. */
-export type SearchLogSource = 'api' | 'auto' | 'webdav';
-
-/**
- * The caveat of reading the debug log over WebDAV, shown whenever a read takes that path (chosen,
- * or as the fallback when the Logs API cannot be used).
- */
+/** The caveat of reading the debug log over WebDAV, shown with every read. */
 export const SEARCH_LOG_WEBDAV_CAVEAT =
   'The search lines are read from the debug log over WebDAV. Debug logging in Business Manager writes every system logger\n' +
   '  to the server log, often gigabytes in minutes, and WebDAV reads it at about 1 MB/s, so a read of many searches is slow\n' +
   '  and can time out. Load only a few searches while debug logging is on ("b2c search storefront log pick"), turn it off\n' +
-  '  right after them, and keep --max-mb and --max-seconds as limits. An API client with the sfcc.logs scope and\n' +
-  '  SFCC_LOGS_API=1 read the same lines through the Logs API (closed beta) instead, without the download.';
-
-/** Why the Logs API cannot be used without an API client. */
-export const SEARCH_LOG_NO_LOGS_API =
-  'The Logs API needs a short code, tenant ID, and API client credentials (client credentials or JWT) with the sfcc.logs scope.';
-
-/** The clients a mark or a read can use. */
-export interface SearchLogClients {
-  /** Instance host, kept in the mark and the log. */
-  server: string;
-  webdav: WebDavClient;
-  /** The Logs API, when the instance has an API client, a short code, and a tenant ID. */
-  logsApi?: LogsApiContext;
-}
-
-/** The outcome of {@link markSearchLog}. */
-export interface SearchLogMarkResult {
-  mark: ServerLogMark;
-  /** Where the read is expected to go: `api` when the Logs API is used, else `webdav`. */
-  via: 'api' | 'webdav';
-  /** The log file sizes could not be read, so the read cannot fall back to WebDAV. */
-  warning?: string;
-}
-
-/**
- * Takes the mark before the searches. With the Logs API only the time counts, but with `auto` the
- * log file sizes are recorded too, so the read can fall back to the debug log over WebDAV.
- *
- * @param clients - The WebDAV client, and the Logs API when available
- * @param source - `webdav`, `api`, or `auto` (the Logs API when available)
- * @returns The mark and where the read is expected to go
- */
-export async function markSearchLog(
-  clients: SearchLogClients,
-  source: SearchLogSource = 'webdav',
-): Promise<SearchLogMarkResult> {
-  if (source === 'api' && !clients.logsApi) throw new Error(SEARCH_LOG_NO_LOGS_API);
-  if (source === 'webdav' || !clients.logsApi)
-    return {mark: await markServerLogs(clients.webdav, clients.server), via: 'webdav'};
-  const mark: ServerLogMark = {markedAt: new Date().toISOString(), server: clients.server};
-  if (source === 'api') return {mark, via: 'api'};
-  try {
-    mark.files = await listServerLogs(clients.webdav);
-  } catch (error) {
-    return {
-      mark,
-      via: 'api',
-      warning: `The log file sizes could not be read (${(error as Error).message}), so the read cannot fall back to WebDAV.`,
-    };
-  }
-  return {mark, via: 'api'};
-}
-
-/** Options for {@link readSearchLogFromLogsApi} and {@link readSearchLog}. */
-export interface ReadSearchLogFromLogsApiOptions extends ReadSearchLogOptions {
-  /** Most entries read from the Logs API per query (default 20,000). */
-  maxEntries?: number;
-  /**
-   * Wait until this long after the end of the window before reading, so the entries reach the
-   * Logs API (default 30,000 ms).
-   */
-  settleMs?: number;
-}
-
-/** The outcome of {@link readSearchLog}: the log, where it was read from, and why it fell back. */
-export interface SearchLogSourceReadResult extends SearchLogReadResult {
-  via: 'api' | 'webdav';
-  /** Why the Logs API was not used, when `auto` fell back to WebDAV. */
-  fallback?: string;
-}
-
-/**
- * The lines the search-log parser keeps, as Logs API queries: the search messages and circuit
- * breaker lines at any level, and every warning or error (the parser keeps those of a search).
- */
-const LOGS_API_SEARCH_QUERIES: LogsApiQuery[] = [
-  {
-    advanced: [
-      '"Executing controller"',
-      '"Searching in category"',
-      '"effective search mode"',
-      '"Cimulate product search"',
-      '"Search returned"',
-      'CircuitBreaker',
-    ]
-      .map((t) => `text:${t}`)
-      .join(' OR '),
-  },
-  {severity: ['warn', 'error', 'fatal']},
-];
-
-/** A Logs API entry as a server log line, the layout the parser reads. */
-function apiEntryLine(e: LogsApiEntry): string {
-  const time = new Date(e.timestamp).toISOString().replace('T', ' ').replace('Z', ' GMT');
-  return `[${time}] ${e.severity.toUpperCase()} ${e.thread || '-'} ${e.category || '-'} [] ${e.message ?? ''}`;
-}
-
-/**
- * Reads the search lines written between the mark and the `until` mark (or now) through the Logs
- * API: the server filters the entries, so nothing large is downloaded. Debug logging must still be
- * on while the searches run.
- *
- * @param logsApi - The Logs API of the instance
- * @param mark - The mark taken before the searches
- * @param server - Instance host, kept in the result
- * @param options - The end mark and the entry limit
- * @returns The search log, with the mark where the read stopped
- * @throws LogsApiRequestError when the API rejects a request
- */
-export async function readSearchLogFromLogsApi(
-  logsApi: LogsApiContext,
-  mark: Pick<ServerLogMark, 'markedAt'>,
-  server: string,
-  options: ReadSearchLogFromLogsApiOptions = {},
-): Promise<SearchLogReadResult> {
-  const {
-    until,
-    maxEntries = 20_000,
-    settleMs = 30_000,
-    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
-  } = options;
-  const from = Date.parse(mark.markedAt);
-  if (Number.isNaN(from)) throw new Error('The mark has no valid markedAt time.');
-  const to = until ? Date.parse(until.markedAt) : Date.now();
-  const wait = to + settleMs - Date.now();
-  if (wait > 0) await sleep(wait);
-  const started = Date.now();
-  const seen = new Set<string>();
-  const entries: LogsApiEntry[] = [];
-  let capped = false;
-  for (const query of LOGS_API_SEARCH_QUERIES) {
-    const result = await searchLogEntriesRange(logsApi, query, {from, to, maxEntries});
-    capped ||= result.truncated;
-    // Newest first; reversed, entries of the same millisecond keep the order they were written in.
-    for (const e of [...result.entries].reverse()) {
-      const key = logEntryKey(e);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      entries.push(e);
-    }
-  }
-  entries.sort((a, b) => a.timestamp - b.timestamp);
-  const parser = createSearchLogParser();
-  for (const e of entries) parser.line(apiEntryLine(e));
-  return {
-    ...parser.result(),
-    source: {
-      server,
-      markedAt: mark.markedAt,
-      until: until?.markedAt,
-      readAt: new Date().toISOString(),
-      seconds: Math.round((Date.now() - started) / 1000),
-      files: [{name: 'Logs API', entries: entries.length, ...(capped && {capped: true})}],
-    },
-    nextMark: {markedAt: new Date().toISOString(), server, ...(until?.files && {files: until.files})},
-  };
-}
-
-/**
- * Reads the search lines since the mark from the chosen source:
- *
- * - `webdav`: the debug log over WebDAV ({@link readSearchLogSinceMark}); see {@link SEARCH_LOG_WEBDAV_CAVEAT}.
- * - `api`: the Logs API ({@link readSearchLogFromLogsApi}).
- * - `auto`: the Logs API when the instance has an API client; else, or when the API is not
- *   available or finds no search line, the debug log over WebDAV, with the reason in `fallback`.
- *
- * @param clients - The WebDAV client, and the Logs API when available
- * @param mark - The mark taken before the searches
- * @param source - Where to read
- * @param options - Limits and the end mark
- * @returns The search log, where it was read from, and the mark where the read stopped
- */
-export async function readSearchLog(
-  clients: SearchLogClients,
-  mark: ServerLogMark,
-  source: SearchLogSource = 'webdav',
-  options: ReadSearchLogFromLogsApiOptions = {},
-): Promise<SearchLogSourceReadResult> {
-  const webdav = async (fallback?: string): Promise<SearchLogSourceReadResult> => {
-    if (!mark.files)
-      throw new Error(
-        `${fallback ? `${fallback} ` : ''}The mark has no log file sizes (it was taken for the Logs API), so the log cannot be read over WebDAV from it. Take a new mark with --source webdav or auto and run the searches again.`,
-      );
-    const result = await readSearchLogSinceMark(clients.webdav, mark, clients.server, options);
-    return {...result, via: 'webdav', ...(fallback && {fallback})};
-  };
-  if (source === 'webdav') return webdav();
-  if (!clients.logsApi) {
-    if (source === 'api') throw new Error(SEARCH_LOG_NO_LOGS_API);
-    return webdav(SEARCH_LOG_NO_LOGS_API);
-  }
-  let result: SearchLogReadResult;
-  try {
-    result = await readSearchLogFromLogsApi(clients.logsApi, mark, clients.server, options);
-  } catch (error) {
-    if (source === 'api' || !(error instanceof LogsApiRequestError) || !error.isUnavailable) throw error;
-    return webdav(`The Logs API is not available (${error.message}).`);
-  }
-  if (source === 'auto' && result.searches.length === 0 && mark.files)
-    return webdav('The Logs API returned no search lines.');
-  if (source === 'auto' && !result.nextMark.files) {
-    try {
-      result.nextMark.files = await listServerLogs(clients.webdav);
-    } catch {
-      // The next read can still use the Logs API.
-    }
-  }
-  return {...result, via: 'api'};
-}
+  '  right after them, and keep --max-mb and --max-seconds as limits.';

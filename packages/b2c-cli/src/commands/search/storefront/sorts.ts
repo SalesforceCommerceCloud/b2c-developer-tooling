@@ -60,6 +60,9 @@ export default class SearchStorefrontSortsCommand extends BaseCommand<typeof Sea
     force: Flags.boolean({description: 'ACS off: continue when the page still lists the ACS sort IDs', default: false}),
   };
 
+  // A step of "b2c search storefront run", hidden from help; run, capture, and report are the public commands.
+  static hidden = true;
+
   protected operations = {matchStorefrontApiSorts, planStorefrontSorts, saveStorefrontSortPlan, staleStorefrontSorts};
 
   async run(): Promise<StorefrontSortsResult> {

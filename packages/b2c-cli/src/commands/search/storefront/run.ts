@@ -9,24 +9,24 @@ import fs from 'node:fs';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {Flags, ux} from '@oclif/core';
 import {extractInstanceFlags, InstanceCommand, loadConfig} from '@salesforce/b2c-tooling-sdk/cli';
-import {isLogsApiEnabled, LOGS_API_FLAG_ENV} from '@salesforce/b2c-tooling-sdk/operations/logs';
 import type {ResolvedB2CConfig} from '@salesforce/b2c-tooling-sdk/config';
 import {createShopperSearchClient, toOrganizationId} from '@salesforce/b2c-tooling-sdk';
 import {captureProductSearch, checkSearchModes} from '@salesforce/b2c-tooling-sdk/operations/search';
 import {
   captureStorefrontApiSorts,
   captureStorefrontMatched,
+  storefrontPageGroups,
   checkStorefrontAvailability,
   cleanStorefrontQueries,
   DEFAULT_SEARCH_LOG_MAX_MB,
   DEFAULT_SEARCH_LOG_MAX_SECONDS,
   loadPlaywright,
-  markSearchLog,
+  markServerLogs,
   matchStorefrontApiSorts,
   mergeStorefrontCaptures,
   pickSearchLogQueries,
   planStorefrontSorts,
-  readSearchLog,
+  readSearchLogSinceMark,
   runStorefrontApiCapture,
   saveStorefrontSortPlan,
   staleStorefrontSorts,
@@ -49,7 +49,6 @@ import {
 import {getGuestToken} from '@salesforce/b2c-tooling-sdk/slas';
 import {t, withDocs} from '../../../i18n/index.js';
 import {searchLogReport} from '../../../utils/search/search-log.js';
-import {searchLogClients} from '../../../utils/search/search-log-source.js';
 import {shopperSearchFlags, type ShopperSearchConnection} from '../../../utils/search/shopper.js';
 import {createStorefrontPrompt, type StorefrontPrompt} from '../../../utils/search/storefront-prompt.js';
 import {shopperStorefrontCapture} from '../../../utils/search/storefront-run.js';
@@ -99,7 +98,7 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
   static description = withDocs(
     t(
       'commands.search.storefront.run.description',
-      '[BETA] Run the storefront search test with ACS on and ACS off, and build the report\n\nOne command for the whole test, the steps of "b2c search storefront" in order. The site, the SLAS client, and the instance for the server log come from the toolkit configuration (flags, SFCC_* variables, dw.json; see "b2c setup inspect"), and the storefront login from --user (SFCC_STOREFRONT_USER) and SFCC_STOREFRONT_PASSWORD; it writes no configuration and asks for no secret. It checks the inputs first, checks with the Shopper Search API that Agentic Commerce Search is in the state the phase needs, probes the search page, captures the storefront (every query, then the sort orders on the sort searches) and, with the SCAPI settings, the Shopper Search API with ACS and native search, optionally reads the server log, and builds the report. By default (--phase both) it runs phase "on", then waits while you switch ACS off in Business Manager, runs phase "off", builds one report, and waits for ACS to be switched back on. It never changes Business Manager. Without SCAPI settings the run is storefront only. Needs Playwright in the working folder.',
+      '[BETA] Run the storefront search test with ACS on and ACS off, and build the report\n\nOne command for the whole test, the steps of "b2c search storefront" in order. The site, the SLAS client, and the instance for the server log come from the toolkit configuration (flags, SFCC_* variables, dw.json; see "b2c setup inspect"), and the storefront login from --storefront-user (SFCC_STOREFRONT_USER) and SFCC_STOREFRONT_PASSWORD; it writes no configuration and asks for no secret. It checks the inputs first, checks with the Shopper Search API that Agentic Commerce Search is in the state the phase needs, probes the search page, captures the storefront (every query, then the sort orders on the sort searches) and, with the SCAPI settings, the Shopper Search API with ACS and native search, optionally reads the server log, and builds the report. By default (--phase both) it runs phase "on", then waits while you switch ACS off in Business Manager, runs phase "off", builds one report, and waits for ACS to be switched back on. It never changes Business Manager. Without SCAPI settings the run is storefront only. Needs Playwright in the working folder.',
     ),
     '/cli/search.html#b2c-search-storefront-run',
   );
@@ -119,7 +118,7 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
       options: ['both', 'on', 'off'],
     }),
     'base-url': Flags.string({description: 'Storefront origin, for example https://www.example.com'}),
-    user: Flags.string({
+    'storefront-user': Flags.string({
       description: 'Storefront Basic auth username; the password comes from SFCC_STOREFRONT_PASSWORD',
       env: 'SFCC_STOREFRONT_USER',
     }),
@@ -180,7 +179,7 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
     }),
     'log-all': Flags.boolean({description: 'With --server-log: load every search while debug logging is on'}),
     'no-matched-api': Flags.boolean({
-      description: "With --server-log: skip the API capture with the storefront's parameters",
+      description: "Skip the API captures with the storefront's parameters (step 7e)",
     }),
     'no-availability-check': Flags.boolean({description: 'Skip step 7f, the orderable only check'}),
     force: Flags.boolean({description: 'Continue when a check does not match the phase (no waiting)'}),
@@ -195,8 +194,8 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
     getGuestToken,
     isInteractive: () => Boolean(process.stdin.isTTY && process.stdout.isTTY),
     loadPlaywright,
-    markSearchLog,
-    readSearchLog,
+    markServerLogs,
+    readSearchLogSinceMark,
     runCommand: (id: string, argv: string[]): Promise<unknown> => this.config.runCommand(id, argv),
     sleep: (ms: number): Promise<unknown> => sleep(ms),
   };
@@ -340,14 +339,30 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
     const env = process.env;
     const values = this.resolvedConfig.values;
     step(1, 'Logins and site settings');
+    // A variable set to nothing (Enter pressed at a hidden prompt without pasting) would otherwise
+    // read as "not set" and change the run silently, for example a private SLAS client used as public.
+    const blank = (names: readonly string[]) => names.filter((n) => env[n] !== undefined && !env[n]!.trim());
+    const failBlank = (names: string[]) => {
+      if (names.length > 0)
+        fail(
+          `${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} set but empty (was Enter pressed without pasting a value?).\n` +
+            'Set it again in your shell, or unset it if it is not needed, then run this again.',
+          2,
+        );
+    };
+    failBlank(blank(['SFCC_STOREFRONT_USER', 'SFCC_STOREFRONT_PASSWORD', 'SFCC_SLAS_CLIENT_SECRET']));
     out('-- Storefront login');
-    const storefrontUser = flags.user;
+    const storefrontUser = flags['storefront-user'];
     const setStorefrontLogin =
-      'set SFCC_STOREFRONT_USER (or --user) and SFCC_STOREFRONT_PASSWORD in your shell, then run this again';
+      'set SFCC_STOREFRONT_USER (or --storefront-user) and SFCC_STOREFRONT_PASSWORD in your shell, then run this again';
     if (storefrontUser && env.SFCC_STOREFRONT_PASSWORD) {
       out('SFCC_STOREFRONT_USER and SFCC_STOREFRONT_PASSWORD are set.');
     } else if (storefrontUser || env.SFCC_STOREFRONT_PASSWORD) {
-      fail('Set both SFCC_STOREFRONT_USER (or --user) and SFCC_STOREFRONT_PASSWORD, or neither.', 2);
+      fail(
+        `${storefrontUser ? 'SFCC_STOREFRONT_PASSWORD' : 'SFCC_STOREFRONT_USER (or --storefront-user)'} is not set. ` +
+          'Set both SFCC_STOREFRONT_USER (or --storefront-user) and SFCC_STOREFRONT_PASSWORD, or neither.',
+        2,
+      );
     } else if (interactive) {
       const prot = (await ask(`Is ${baseUrl} password protected (a browser login prompt)? [y/N] `)).trim();
       if (/^y/i.test(prot)) fail(`The storefront login is needed: ${setStorefrontLogin}.`, 2);
@@ -376,6 +391,7 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
             'shows the configuration).',
           2,
         );
+      failBlank(blank(['SFCC_USERNAME', 'SFCC_PASSWORD']));
       if (values.username && values.password) out('SFCC_USERNAME and SFCC_PASSWORD are set.');
       else
         fail(
@@ -383,11 +399,6 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
           2,
         );
       out(`Instance: ${logHost}`);
-      if (isLogsApiEnabled() && values.clientId)
-        out(
-          `   ${LOGS_API_FLAG_ENV} is set: the Logs API is tried first with the API client (sfcc.logs scope);\n` +
-            '   the debug log over WebDAV, with the access key, is the fallback.',
-        );
     }
 
     // The Shopper Search API settings `b2c search` needs: the configuration (flags, SFCC_*, dw.json),
@@ -497,7 +508,7 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
         opt[k] ? [`--${k}`, String(opt[k])] : [],
       ),
       ...(opt.headed ? ['--headed'] : []),
-      ...(storefrontUser ? ['--user', storefrontUser] : []),
+      ...(storefrontUser ? ['--storefront-user', storefrontUser] : []),
       ...args,
     ];
     const capture = (args: string[]) => runStep('search:storefront:capture', captureArgs(args));
@@ -717,21 +728,12 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
     // --- Server log --------------------------------------------------------------------------------
     // The instance's internal server log: where each server log file ends before the captures, then
     // only what was written since. Debug logging must be on for it to hold the lines.
-    const logClients = () =>
-      searchLogClients(this.instance, logHost!, undefined, (message) => {
-        throw new Error(message);
-      });
     const markLog = async (p: StorefrontPhase, suffix?: string): Promise<string | undefined> => {
       const file = `log-mark-acs-${p}${suffix ? `-${suffix}` : ''}.json`;
       try {
-        const {clients, source} = logClients();
-        const {mark, via, warning} = await this.operations.markSearchLog(clients, source);
+        const mark = await this.operations.markServerLogs(this.instance.webdav, logHost!);
         fs.writeFileSync(file, JSON.stringify(mark, null, 2));
-        if (!suffix)
-          out(
-            `[ACS ${p}] Server log marked (${via === 'api' ? 'Logs API, with WebDAV as the fallback' : 'debug log over WebDAV'}).`,
-          );
-        if (warning) out(`[ACS ${p}] WARN: ${warning}`);
+        if (!suffix) out(`[ACS ${p}] Server log marked (debug log over WebDAV).`);
         return file;
       } catch (error) {
         out(`WARN: the server log cannot be read, so it is skipped: ${(error as Error).message}\n${STOREFRONT_NO_LOG}`);
@@ -742,17 +744,20 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
     const readLogRange = async (p: StorefrontPhase, markFile: string, untilFile: string) => {
       const output = `search-log-acs-${p}.json`;
       try {
-        const {clients, source, notTried} = logClients();
-        const result = await this.operations.readSearchLog(clients, readJson(markFile) as ServerLogMark, source, {
-          maxBytes: DEFAULT_SEARCH_LOG_MAX_MB * 2 ** 20,
-          maxSeconds: DEFAULT_SEARCH_LOG_MAX_SECONDS,
-          until: readJson(untilFile) as ServerLogMark,
-        });
-        const {nextMark: _nextMark, via, fallback: fellBack, ...log} = result;
-        const fallback = via === 'webdav' ? (fellBack ?? notTried) : undefined;
+        const result = await this.operations.readSearchLogSinceMark(
+          this.instance.webdav,
+          readJson(markFile) as ServerLogMark,
+          logHost!,
+          {
+            maxBytes: DEFAULT_SEARCH_LOG_MAX_MB * 2 ** 20,
+            maxSeconds: DEFAULT_SEARCH_LOG_MAX_SECONDS,
+            until: readJson(untilFile) as ServerLogMark,
+          },
+        );
+        const {nextMark: _nextMark, ...log} = result;
         fs.writeFileSync(output, JSON.stringify(log, null, 2));
         return {
-          text: searchLogReport(log, {mode: 'read', maxMb: DEFAULT_SEARCH_LOG_MAX_MB, via, fallback}).join('\n').trim(),
+          text: searchLogReport(log, {mode: 'read', maxMb: DEFAULT_SEARCH_LOG_MAX_MB}).join('\n').trim(),
           log,
         };
       } catch (error) {
@@ -944,7 +949,17 @@ export default class SearchStorefrontRunCommand extends InstanceCommand<typeof S
       }
 
       // The server log read above (7d, 7e), then the availability rule.
-      const matched = mark ? await readLog(p, log) : undefined;
+      let matched = mark ? await readLog(p, log) : undefined;
+      // Without the log: the parameters the storefront pages show they applied (7a), for SCAPI on the
+      // same engine as the phase (ACS on: semantic, ACS off: native).
+      if (!matched && !opt['no-matched-api'] && !opt['skip-api'] && !storefrontOnly) {
+        const mode = p === 'on' ? 'semantic' : 'lexical';
+        step('7e', `${tag} Shopper Search API (${mode}) with the parameters the storefront pages applied`);
+        const groups = storefrontPageGroups('.', p, {limit, queries});
+        const {lines} = await captureStorefrontMatched('.', groups, apiCapture(), mode);
+        for (const line of lines) out(line);
+        if (p === 'on' && groups.length > 0) matched = groups;
+      }
       if (withApi && !opt['no-availability-check']) {
         step('7f', "[ACS on] Orderable only: the storefront's availability rule");
         const {lines} = await checkStorefrontAvailability('.', {
