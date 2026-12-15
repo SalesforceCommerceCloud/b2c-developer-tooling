@@ -24,6 +24,7 @@ export const PLUGIN_GUIDANCE_COLLECTIONS: readonly string[] = Object.freeze([
   'b2c-cli',
   'b2c',
   'b2c-ops',
+  'b2c-agentic-search',
   'storefront-next',
 ]);
 

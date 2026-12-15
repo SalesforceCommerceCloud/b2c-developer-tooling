@@ -47,6 +47,19 @@
       "version": "1.16.3"
     },
     {
+      "name": "b2c-agentic-search",
+      "displayName": "B2C Agentic Search",
+      "description": "Agentic Commerce Search (ACS) workflow skills for customers and partners, starting with checking your discovery questionnaire before you submit it.",
+      "author": {
+        "name": "Salesforce"
+      },
+      "license": "Apache-2.0",
+      "source": "./skills/b2c-agentic-search",
+      "category": "productivity",
+      "strict": false,
+      "version": "1.16.3"
+    },
+    {
       "name": "b2c-dx-mcp",
       "displayName": "B2C DX MCP",
       "description": "Build, debug, and deploy Salesforce B2C Commerce with your AI assistant. Includes documentation, workflow skills, and Salesforce Commerce API tools.",

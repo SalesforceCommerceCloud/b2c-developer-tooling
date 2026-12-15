@@ -1,6 +1,6 @@
 ---
-name: b2c-acs-questionnaire
-description: Check an Agentic Commerce Search (ACS) discovery questionnaire before it is submitted. Finds missing, placeholder, and invalid answers, writes a shareable HTML report of what to fill in and why, works through the gaps in chat, and writes a completed copy in Word and HTML. Use when filling in or reviewing an Agentic Commerce Search or Shopper Agent discovery questionnaire, or asked "what's missing from my discovery questionnaire".
+name: agentic-search-questionnaire
+description: Check your Agentic Commerce Search (ACS) discovery questionnaire before you submit it. Finds missing, placeholder, and invalid answers, writes a shareable HTML report of what to fill in and why, works through the gaps in chat, and writes a completed copy in Word and HTML. Use when filling in or reviewing an Agentic Commerce Search or Shopper Agent discovery questionnaire, or asked "what's missing from my discovery questionnaire".
 ---
 
 # Check an Agentic Commerce Search Discovery Questionnaire

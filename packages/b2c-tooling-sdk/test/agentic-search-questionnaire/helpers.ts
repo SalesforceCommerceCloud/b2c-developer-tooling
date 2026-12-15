@@ -19,7 +19,7 @@ export const TODAY = new Date('2026-12-13T12:00:00Z');
 /** The synthetic questionnaires used by the skill's evals. */
 export const FIXTURES = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../../../skills/b2c-cli/skills/b2c-acs-questionnaire/evals/files',
+  '../../../../skills/b2c-agentic-search/skills/agentic-search-questionnaire/evals/files',
 );
 
 /** A Markdown questionnaire with one section and the given rows. Use `<br>` for line breaks in an answer. */

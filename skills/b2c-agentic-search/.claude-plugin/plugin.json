@@ -1,0 +1,22 @@
+{
+  "name": "b2c-agentic-search",
+  "version": "1.16.3",
+  "description": "Agentic Commerce Search (ACS) workflow skills for customers and partners preparing a B2C Commerce site, starting with checking your discovery questionnaire before you submit it.",
+  "author": {
+    "name": "Salesforce"
+  },
+  "homepage": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/",
+  "repository": "https://github.com/SalesforceCommerceCloud/b2c-developer-tooling",
+  "license": "Apache-2.0",
+  "keywords": [
+    "salesforce",
+    "b2c-commerce",
+    "agentic-search",
+    "agentic-commerce-search",
+    "acs",
+    "shopper-agent",
+    "onboarding",
+    "questionnaire"
+  ],
+  "icon": "./assets/logo.png"
+}
