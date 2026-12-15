@@ -7,6 +7,7 @@ import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {resetLogger} from '../logging/index.js';
+import {resetAgentContext} from '../ux/agent-context.js';
 
 const ADDITIONAL_ENV_VARS = ['B2C_CONFIG_DIR', 'COMMERCE_API_SLAS_SECRET', 'LANGUAGE', 'NO_COLOR'];
 
@@ -46,6 +47,10 @@ export function isolateConfig(): void {
   // An empty settings directory, so the user's global default dw.json is never read or written
   const configDirectory = mkdtempSync(path.join(tmpdir(), 'b2c-test-config-'));
   process.env.B2C_CONFIG_DIR = configDirectory;
+  // Turn off AI agent detection so results don't depend on whether a coding agent runs the tests.
+  // Agent mode changes prompts, output and the production and staging Safety Mode defaults.
+  process.env.SFCC_AGENT = '0';
+  resetAgentContext();
 
   // Reset global logger so it picks up the new SFCC_LOG_LEVEL
   resetLogger();
@@ -68,6 +73,7 @@ export function restoreConfig(): void {
     if (value !== undefined) process.env[key] = value;
   }
   rmSync(state.configDirectory, {recursive: true, force: true});
+  resetAgentContext();
 
   state = null;
 }

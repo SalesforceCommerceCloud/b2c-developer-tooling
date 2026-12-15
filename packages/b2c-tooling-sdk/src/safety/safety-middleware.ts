@@ -7,7 +7,8 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {getLogger} from '../logging/logger.js';
-import {isReadOnlySearch} from './read-only-searches.js';
+import {getInstanceSafetyDefault, type InstanceSafetyDefault, type SafetyTarget} from './instance-defaults.js';
+import {isReadOnlyRequest} from './read-only-searches.js';
 import type {SafetyRule} from './types.js';
 import {normalizeSafetyRule} from './types.js';
 import type {SafetyEvaluation} from './types.js';
@@ -18,7 +19,8 @@ import type {SafetyEvaluation} from './types.js';
  * - NONE: No safety restrictions (default)
  * - NO_DELETE: Block DELETE operations only
  * - NO_UPDATE: Block DELETE and destructive operations (reset, stop, restart, batch logout)
- * - READ_ONLY: Block all write operations (GET, plus POST to known search endpoints; see READ_ONLY_SEARCH_PATHS)
+ * - READ_ONLY: Block all write operations (allows read methods such as GET and PROPFIND, plus POST to
+ *   known search endpoints and CIP queries; see READ_ONLY_SEARCH_PATHS and READ_ONLY_QUERY_HOSTS)
  */
 export type SafetyLevel = 'NONE' | 'NO_DELETE' | 'NO_UPDATE' | 'READ_ONLY';
 
@@ -34,6 +36,13 @@ export interface SafetyConfig {
   confirm?: boolean;
   /** Ordered list of rules. First matching rule wins. */
   rules?: SafetyRule[];
+  /**
+   * Default policy for a production or staging instance, applied to requests
+   * that reach that instance. Set by {@link resolveEffectiveSafetyConfig} when
+   * no safety settings are configured (see {@link isSafetyConfigured}). Where
+   * both this and {@link level} apply, the stricter decides.
+   */
+  instanceDefault?: InstanceSafetyDefault;
 }
 
 /**
@@ -109,12 +118,18 @@ export class SafetyConfirmationRequired extends Error {
  * This is the low-level level check. For full rule-based evaluation,
  * use {@link SafetyGuard.evaluate}.
  *
- * @param method - HTTP method (GET, POST, PUT, PATCH, DELETE)
+ * @param method - HTTP method (GET, POST, PUT, PATCH, DELETE, or a WebDAV method)
  * @param path - URL pathname
  * @param level - Safety level to check against
+ * @param url - Full request URL; lets `READ_ONLY` recognize CIP queries as reads
  * @returns Error message if blocked, undefined if allowed
  */
-export function checkLevelViolation(method: string, path: string, level: SafetyLevel): string | undefined {
+export function checkLevelViolation(
+  method: string,
+  path: string,
+  level: SafetyLevel,
+  url?: string,
+): string | undefined {
   const upperMethod = method.toUpperCase();
 
   switch (level) {
@@ -139,11 +154,8 @@ export function checkLevelViolation(method: string, path: string, level: SafetyL
     }
 
     case 'READ_ONLY':
-      if (isReadOnlySearch(upperMethod, path)) return undefined;
-      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(upperMethod)) {
-        return `Write operation blocked: ${upperMethod} ${path} (READ_ONLY mode prevents all modifications)`;
-      }
-      return undefined;
+      if (isReadOnlyRequest(upperMethod, path, url)) return undefined;
+      return `Write operation blocked: ${upperMethod} ${path} (READ_ONLY mode prevents all modifications)`;
 
     default:
       return undefined;
@@ -161,7 +173,7 @@ export function checkLevelViolation(method: string, path: string, level: SafetyL
  */
 export function checkSafetyViolation(method: string, url: string, config: SafetyConfig): string | undefined {
   const path = new URL(url, 'http://dummy').pathname;
-  return checkLevelViolation(method, path, config.level);
+  return checkLevelViolation(method, path, config.level, url);
 }
 
 /**
@@ -293,6 +305,47 @@ export function loadGlobalSafetyConfig(
   }
 }
 
+/** Options for {@link resolveEffectiveSafetyConfig}. */
+export interface ResolveSafetyOptions {
+  /**
+   * The instance the policy is for. When it is a production or staging
+   * instance (see `classifyInstance`) and no safety settings are configured
+   * anywhere (see {@link isSafetyConfigured}), its default policy applies
+   * (see `INSTANCE_SAFETY_DEFAULTS`). Omit to apply no instance default.
+   */
+  target?: SafetyTarget;
+}
+
+/** Whether a safety fragment sets anything: a level, `confirm`, or at least one rule. */
+function fragmentConfigured(fragment?: SafetyConfigFragment): boolean {
+  return Boolean(
+    fragment && (fragment.level !== undefined || fragment.confirm !== undefined || fragment.rules?.length),
+  );
+}
+
+/**
+ * Whether the user configured Safety Mode in any source: the instance's
+ * `safety` settings, the global safety file, or a `SFCC_SAFETY_LEVEL` /
+ * `SFCC_SAFETY_CONFIRM` environment variable. Configured safety replaces the
+ * production and staging defaults.
+ *
+ * @param instanceSafety - Per-instance safety config from dw.json
+ * @param globalSafety - Global safety config from safety.json
+ * @param environment - Environment snapshot; defaults to the process environment
+ */
+export function isSafetyConfigured(
+  instanceSafety?: SafetyConfigFragment,
+  globalSafety?: SafetyConfigFragment,
+  environment: Record<string, string | undefined> = process.env,
+): boolean {
+  return (
+    fragmentConfigured(instanceSafety) ||
+    fragmentConfigured(globalSafety) ||
+    parseSafetyLevelString(environment['SFCC_SAFETY_LEVEL']) !== undefined ||
+    Boolean(environment['SFCC_SAFETY_CONFIRM']?.trim())
+  );
+}
+
 /**
  * Compute effective safety config by merging environment variables, global
  * safety config, and per-instance config.
@@ -302,16 +355,21 @@ export function loadGlobalSafetyConfig(
  * - **Confirm**: OR across all sources
  * - **Rules**: instance rules first, then global rules (first-match-wins,
  *   so instance rules can override global policy)
+ * - **Instance default**: with `options.target`, a production or staging
+ *   instance gets its default policy when no source configures safety
+ *   (see {@link isSafetyConfigured}).
  *
  * @param instanceSafety - Per-instance safety config from dw.json
  * @param globalSafety - Global safety config from safety.json
  * @param environment - Environment snapshot; defaults to the process environment
+ * @param options - The target instance, for instance defaults
  * @returns Merged SafetyConfig
  */
 export function resolveEffectiveSafetyConfig(
   instanceSafety?: SafetyConfigFragment,
   globalSafety?: SafetyConfigFragment,
   environment: Record<string, string | undefined> = process.env,
+  options: ResolveSafetyOptions = {},
 ): SafetyConfig {
   const envLevel = getSafetyLevel('NONE', environment);
   const envConfirm = environment['SFCC_SAFETY_CONFIRM'] === 'true' || environment['SFCC_SAFETY_CONFIRM'] === '1';
@@ -324,9 +382,20 @@ export function resolveEffectiveSafetyConfig(
   const globalRules = globalSafety?.rules ?? [];
   const mergedRules = [...instanceRules, ...globalRules];
 
+  const instanceDefault =
+    options.target && !isSafetyConfigured(instanceSafety, globalSafety, environment)
+      ? getInstanceSafetyDefault(options.target)
+      : undefined;
+
   return {
     level: maxSafetyLevel(envLevel, maxSafetyLevel(globalLevel, instanceLevel)),
     confirm: envConfirm || instanceSafety?.confirm === true || globalSafety?.confirm === true,
     rules: mergedRules.length > 0 ? mergedRules : undefined,
+    ...(instanceDefault ? {instanceDefault} : {}),
   };
+}
+
+/** Whether a safety config can restrict anything (a level, rules, or an instance default). */
+export function hasSafetyRestrictions(config: SafetyConfig): boolean {
+  return config.level !== 'NONE' || Boolean(config.rules?.length) || config.instanceDefault !== undefined;
 }

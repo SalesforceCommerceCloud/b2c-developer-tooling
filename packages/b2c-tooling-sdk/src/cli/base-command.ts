@@ -32,8 +32,10 @@ import {
   describeSafetyLevel,
   resolveEffectiveSafetyConfig,
   loadGlobalSafetyConfig,
+  hasSafetyRestrictions,
 } from '../safety/index.js';
 import {SafetyGuard} from '../safety/safety-guard.js';
+import {rememberApprovals} from '../safety/with-confirmation.js';
 import {SCAPI_BASE_URL_ENV_VAR, setScapiBaseUrl} from '../clients/scapi-origin.js';
 import type {SafetyEvaluation} from '../safety/types.js';
 import {confirm as safetyConfirm} from '../ux/confirm.js';
@@ -147,6 +149,10 @@ export function configSourceHint(sources: readonly {name: string}[], inspect: st
  *    through `this.error` (`SafetyBlockedError`, `SafetyConfirmationRequired`).
  * 3. Everything else is a genuine `runtime` error (the reliability signal).
  */
+function isInstanceDefaultEvaluation(err: unknown): boolean {
+  return (err as {evaluation?: SafetyEvaluation}).evaluation?.source === 'instance-default';
+}
+
 export function classifyError(err: unknown): ErrorCategory {
   const code = (err as {code?: unknown} | undefined)?.code;
   if (code === ERROR_CODE.VALIDATION) return 'validation';
@@ -321,6 +327,17 @@ export abstract class BaseCommand<T extends typeof Command> extends Command {
 
   /** Safety guard for evaluating operations against safety rules and levels. */
   protected safetyGuard: SafetyGuard = new SafetyGuard({level: 'NONE'});
+
+  /**
+   * Asks in the terminal before a request that needs confirmation. Prompts run
+   * one at a time, and an approval covers later requests matching the same
+   * rule (or level) for the rest of the command.
+   */
+  private readonly confirmRequest = rememberApprovals((evaluation) =>
+    safetyConfirm(
+      `Your safety configuration requires confirmation for this request:\n  ${evaluation.reason}\n  Proceed?`,
+    ),
+  );
 
   /** Telemetry instance for tracking command events */
   protected telemetry?: Telemetry;
@@ -945,6 +962,12 @@ export abstract class BaseCommand<T extends typeof Command> extends Command {
     // Name the fix for recognized auth and permission failures (after telemetry,
     // so error messages there stay comparable across releases).
     err.message = withRemediationHint(err.message);
+    // An agent ran into the staging approval default; the CLI has no way to ask.
+    if (err.name === 'SafetyConfirmationRequired' && isInstanceDefaultEvaluation(err)) {
+      err.message +=
+        '\n\nThe CLI cannot ask for approval while an AI agent runs it. Ask the user to run the command ' +
+        'themselves, or use the B2C DX MCP server, which asks the user to approve the request.';
+    }
 
     // Log if logger is available (may not be if error during init)
     if (this.logger) {
@@ -1113,10 +1136,12 @@ export abstract class BaseCommand<T extends typeof Command> extends Command {
       name: 'cli-safety-guard',
       getMiddleware: () => {
         // Skip if no safety restrictions are configured
-        if (this.safetyGuard.config.level === 'NONE' && !this.safetyGuard.config.rules?.length) {
+        if (!hasSafetyRestrictions(this.safetyGuard.config)) {
           return undefined;
         }
-        return createSafetyMiddleware(this.safetyGuard);
+        // Prompt in a terminal; elsewhere a confirm fails with SafetyConfirmationRequired.
+        const confirm = isInteractive() ? this.confirmRequest : undefined;
+        return createSafetyMiddleware(this.safetyGuard, undefined, {confirm});
       },
     });
   }
@@ -1128,12 +1153,22 @@ export abstract class BaseCommand<T extends typeof Command> extends Command {
    */
   private initializeSafetyGuard(): void {
     const globalSafety = loadGlobalSafetyConfig(this.findUserConfigDirectory('safety.json'));
-    const config = resolveEffectiveSafetyConfig(this.resolvedConfig.values.safety, globalSafety);
+    // Production and staging defaults apply when an AI agent runs the CLI. Scripts,
+    // CI/CD and people at a terminal keep their configured settings.
+    const target = getAgentContext().isAgentic ? this.resolvedConfig.values : undefined;
+    const config = resolveEffectiveSafetyConfig(this.resolvedConfig.values.safety, globalSafety, process.env, {
+      target,
+    });
     this.safetyGuard = new SafetyGuard(config);
 
-    if (config.level !== 'NONE' || config.rules?.length || config.confirm) {
+    if (hasSafetyRestrictions(config) || config.confirm) {
       this.logger.debug(
-        {level: config.level, confirm: config.confirm, ruleCount: config.rules?.length ?? 0},
+        {
+          level: config.level,
+          confirm: config.confirm,
+          ruleCount: config.rules?.length ?? 0,
+          instanceDefault: config.instanceDefault?.instanceType,
+        },
         'Safety mode active',
       );
     }

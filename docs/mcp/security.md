@@ -93,12 +93,18 @@ actions, or require approval before changes. It uses the same settings as the CL
 and IDE Extension. Rules can make exceptions to the selected safety level, so
 review both when checking what is allowed.
 
+Production and staging instances have
+[default protections](../guide/safety#instance-defaults): production is read-only
+and staging changes need your approval, until you configure Safety Mode
+yourself.
+
 For [SCAPI Code Mode](./toolsets#scapi-code-mode) data tasks, your assistant can
-show the target and proposed change for review before proceeding. Your assistant
-app must support these approval prompts. If it cannot show one, the change is
-blocked. Other B2C MCP tools currently block actions that require Safety Mode
-approval. Permission to use a tool, which your app may request separately, does
-not approve the specific change or override a block.
+show the target and proposed change for review before proceeding. Other B2C MCP
+tools ask before a request that needs approval; approving covers similar requests
+for the rest of that tool call. Your assistant app must support these approval
+prompts. If it cannot show one, the change is blocked. Permission to use a tool,
+which your app may request separately, does not approve the specific change or
+override a block.
 
 Declining stops the task; changes already made remain in place. You can also ask
 your assistant to cancel a pending task. The B2C tools do not set a time limit

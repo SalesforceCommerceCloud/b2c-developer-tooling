@@ -228,6 +228,37 @@ export function mapDwJsonToNormalizedConfig(json: DwJsonConfig): NormalizedConfi
 }
 
 /**
+ * Reports `safety` values in a dw.json entry that {@link mapDwJsonToNormalizedConfig}
+ * ignores: an unrecognized level, or rules that fail validation. Ignored values
+ * leave the instance without the policy the user meant to set.
+ *
+ * @param safety - The raw `safety` object from a dw.json entry
+ * @param location - The file it came from, for the message
+ * @returns One warning per ignored value
+ */
+export function getDwJsonSafetyWarnings(safety: DwJsonConfig['safety'], location?: string): ConfigWarning[] {
+  if (!safety) return [];
+  const where = location ? ` in ${location}` : '';
+  const warnings: ConfigWarning[] = [];
+  if (safety.level !== undefined && parseSafetyLevelString(safety.level) === undefined) {
+    warnings.push({
+      code: 'INVALID_SAFETY_CONFIG',
+      message: `Safety level "${safety.level}"${where} is not valid and was ignored. Use NONE, NO_DELETE, NO_UPDATE, or READ_ONLY.`,
+      details: {field: 'safety.level', value: safety.level, ...(location ? {location} : {})},
+    });
+  }
+  for (const [index, rule] of (safety.rules ?? []).entries()) {
+    if (normalizeSafetyRule(rule) !== undefined) continue;
+    warnings.push({
+      code: 'INVALID_SAFETY_CONFIG',
+      message: `Safety rule ${index + 1}${where} is not valid and was ignored. Each rule needs a valid action (allow, block, or confirm) and matchers of the right type.`,
+      details: {field: `safety.rules[${index}]`, rule, ...(location ? {location} : {})},
+    });
+  }
+  return warnings;
+}
+
+/**
  * Maps and validates safety config from dw.json to normalized format.
  */
 function mapDwJsonSafety(safety: DwJsonConfig['safety']): NormalizedConfig['safety'] {

@@ -52,8 +52,15 @@ import {configSourceHint} from '@salesforce/b2c-tooling-sdk/cli';
 import {getB2CConfigDirectory, type ResolvedB2CConfig} from '@salesforce/b2c-tooling-sdk/config';
 import {ObjectTypesClient} from '@salesforce/b2c-tooling-sdk/operations/object-types';
 import type {LogsApiContext} from '@salesforce/b2c-tooling-sdk/operations/logs';
-import {SafetyGuard, resolveEffectiveSafetyConfig, loadGlobalSafetyConfig} from '@salesforce/b2c-tooling-sdk/safety';
+import {
+  SafetyGuard,
+  resolveEffectiveSafetyConfig,
+  loadGlobalSafetyConfig,
+  rememberApprovals,
+  type SafetyConfig,
+} from '@salesforce/b2c-tooling-sdk/safety';
 import {openBrowserForTool} from './utils/browser-login.js';
+import {askToApproveRequest} from './utils/safety-approval.js';
 import {isPathWithin} from './utils/paths.js';
 import type {ConfigurationResolutionSource, ProjectDirectoryInfo, ToolResolution} from './tools/project-context.js';
 import {
@@ -237,6 +244,19 @@ export class Services {
    */
   public configHint(): string {
     return configSourceHint(this.resolvedConfig.sources, 'config_inspect');
+  }
+
+  /**
+   * Safety middleware for one tool call. Requests that need confirmation ask the
+   * user through the calling client; an approval covers similar requests for
+   * the rest of the call.
+   *
+   * @param guard - Guard to evaluate requests with; defaults to {@link resolveSafetyConfig}
+   */
+  public createSafetyMiddleware(
+    guard = new SafetyGuard(this.resolveSafetyConfig()),
+  ): ReturnType<typeof createSafetyMiddleware> {
+    return createSafetyMiddleware(guard, undefined, {confirm: rememberApprovals(askToApproveRequest)});
   }
 
   /**
@@ -613,6 +633,25 @@ export class Services {
   }
 
   /**
+   * Safety policy for this server's instance: the user's safety settings, plus
+   * the production or staging default when no safety settings are configured.
+   */
+  public resolveSafetyConfig(): SafetyConfig {
+    const environment = Object.fromEntries(
+      ['SFCC_SAFETY_LEVEL', 'SFCC_SAFETY_CONFIRM', 'SFCC_SAFETY_CONFIG'].map((name) => [
+        name,
+        this.getEnvironmentVariable(name),
+      ]),
+    );
+    return resolveEffectiveSafetyConfig(
+      this.resolvedConfig.values.safety,
+      loadGlobalSafetyConfig(getB2CConfigDirectory(), environment, this.resolution.projectDirectory.path),
+      environment,
+      {target: this.resolvedConfig.values},
+    );
+  }
+
+  /**
    * Resolve a path relative to the project directory.
    * If path is not supplied, returns the project directory.
    * Relative and absolute paths must resolve inside the project directory;
@@ -643,21 +682,9 @@ export class Services {
 
   /** Run a tool with its resolved safety policy, without changing other calls. */
   public runWithSafety<T>(callback: () => T): T {
-    const environment = Object.fromEntries(
-      ['SFCC_SAFETY_LEVEL', 'SFCC_SAFETY_CONFIRM', 'SFCC_SAFETY_CONFIG'].map((name) => [
-        name,
-        this.getEnvironmentVariable(name),
-      ]),
-    );
-    const guard = new SafetyGuard(
-      resolveEffectiveSafetyConfig(
-        this.resolvedConfig.values.safety,
-        loadGlobalSafetyConfig(getB2CConfigDirectory(), environment, this.resolution.projectDirectory.path),
-        environment,
-      ),
-    );
+    const middleware = this.createSafetyMiddleware();
     return globalMiddlewareRegistry.runWithOverrides(
-      [{name: 'cli-safety-guard', getMiddleware: () => createSafetyMiddleware(guard)}],
+      [{name: 'cli-safety-guard', getMiddleware: () => middleware}],
       callback,
     );
   }

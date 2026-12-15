@@ -260,6 +260,7 @@ export type ConfigWarningCode =
   | 'TENANT_MISMATCH'
   | 'STOREFRONT_HOSTNAME'
   | 'DEPRECATED_FIELD'
+  | 'INVALID_SAFETY_CONFIG'
   | 'MISSING_REQUIRED'
   | 'SOURCE_ERROR';
 
@@ -387,6 +388,8 @@ export interface ConfigLoadResult {
   scope?: 'global';
   /** dw.json files available for named/default instance selection. */
   instanceCatalog?: ConfigCatalogFile[];
+  /** Problems found while loading, such as values that were ignored. */
+  warnings?: ConfigWarning[];
   /**
    * Location of the source (for diagnostics).
    * May be a file path, keychain entry, URL, or other identifier.

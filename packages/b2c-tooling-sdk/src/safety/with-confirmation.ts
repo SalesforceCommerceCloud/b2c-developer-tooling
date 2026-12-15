@@ -95,3 +95,29 @@ export async function withSafetyConfirmation<T>(
     throw err;
   }
 }
+
+/**
+ * Wrap a confirm handler so prompts run one at a time and an approval is
+ * remembered. Approving a rule (or a level or instance default) covers later
+ * operations it matches for the life of the returned handler, so a command or
+ * tool call that sends many requests asks once. Declines are not remembered.
+ *
+ * @param confirm - Handler that asks the user
+ * @returns Handler that asks at most once per rule or level
+ */
+export function rememberApprovals(confirm: ConfirmHandler): ConfirmHandler {
+  const approved = new Set<unknown>();
+  let queue: Promise<unknown> = Promise.resolve();
+  return (evaluation) => {
+    const key = evaluation.rule ?? evaluation.source ?? 'level';
+    if (approved.has(key)) return Promise.resolve(true);
+    const answer = queue.then(async () => {
+      if (approved.has(key)) return true;
+      const ok = await confirm(evaluation);
+      if (ok) approved.add(key);
+      return ok;
+    });
+    queue = answer.catch(() => false);
+    return answer;
+  };
+}

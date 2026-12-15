@@ -26,8 +26,6 @@ import {
   type ScapiSchemaDocument,
 } from '@salesforce/b2c-tooling-sdk/scapi';
 import {toOrganizationId} from '@salesforce/b2c-tooling-sdk/clients';
-import {getB2CConfigDirectory} from '@salesforce/b2c-tooling-sdk/config';
-import {resolveEffectiveSafetyConfig, loadGlobalSafetyConfig} from '@salesforce/b2c-tooling-sdk/safety';
 import type {McpTool, ToolResult} from '../../utils/types.js';
 import type {ServicesLoader} from '../adapter.js';
 import {createProjectContextInputSchema, type ProjectContextInput, type ToolResolution} from '../project-context.js';
@@ -281,12 +279,7 @@ export function createScapiCodeTools(
           const localDocuments = await projectSchemas(services, context?.signal);
           const {shortCode, tenantId, siteId} = config.values;
           const tenant = shortCode && tenantId ? scapiTenantKey(shortCode, toOrganizationId(tenantId)) : undefined;
-          const safetyEnvironment = Object.fromEntries(
-            ['SFCC_SAFETY_LEVEL', 'SFCC_SAFETY_CONFIRM', 'SFCC_SAFETY_CONFIG'].map((name) => [
-              name,
-              services.getEnvironmentVariable(name),
-            ]),
-          );
+          const safety = services.resolveSafetyConfig();
           return await registry.start(input, context, async (execution) => {
             // Live contracts discovered for this tenant replace bundled ones, and local ones replace both;
             // the user owns their accuracy. The same set backs spec in the program and request matching.
@@ -319,15 +312,7 @@ export function createScapiCodeTools(
                 },
                 confirm: (request) => execution.confirm(request),
                 onDispatch: (call) => execution.markDispatched(call),
-                safety: resolveEffectiveSafetyConfig(
-                  config.values.safety,
-                  loadGlobalSafetyConfig(
-                    getB2CConfigDirectory(),
-                    safetyEnvironment,
-                    resolution?.projectDirectory?.path,
-                  ),
-                  safetyEnvironment,
-                ),
+                safety,
               });
               return managedRequest(options, signal, call);
             };

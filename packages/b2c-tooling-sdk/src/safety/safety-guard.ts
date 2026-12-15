@@ -25,6 +25,13 @@ import {
 } from './safety-middleware.js';
 import type {SafetyAction, SafetyEvaluation, SafetyOperation, SafetyRule} from './types.js';
 import {isReadOnlySearch} from './read-only-searches.js';
+import {operationTargetsInstance} from './instance-defaults.js';
+
+/** Documentation for safety settings, linked from instance-default messages. */
+const SAFETY_DOCS_URL =
+  'https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/safety#instance-defaults';
+
+const ACTION_SEVERITY: Record<SafetyAction, number> = {allow: 0, confirm: 1, block: 2};
 
 /** Regex to extract job ID from SCAPI and OCAPI job execution URLs. */
 const JOB_EXECUTION_PATTERN = /\/jobs\/([^/]+)\/executions/;
@@ -91,7 +98,9 @@ function ruleMatch(rule: SafetyRule, operation: SafetyOperation, parameterized =
   }
   if (rule.readOnlySearch !== undefined) {
     matchers++;
-    const search = Boolean(operation.method && operation.path && isReadOnlySearch(operation.method, operation.path));
+    const search = Boolean(
+      operation.method && operation.path && isReadOnlySearch(operation.method, operation.path, operation.url),
+    );
     if (search !== rule.readOnlySearch) return 'no';
   }
   if (rule.path !== undefined) {
@@ -128,10 +137,16 @@ export function isOperationAlwaysBlocked(config: SafetyConfig, operation: Safety
     }
     return rule.action === 'block';
   }
-  if (operation.method && operation.path && checkLevelViolation(operation.method, operation.path, config.level)) {
-    return !config.confirm;
+  if (!operation.method || !operation.path) return false;
+  if (checkLevelViolation(operation.method, operation.path, config.level, operation.url) && !config.confirm) {
+    return true;
   }
-  return false;
+  const instanceDefault = config.instanceDefault;
+  return Boolean(
+    instanceDefault?.action === 'block' &&
+    operationTargetsInstance(instanceDefault, operation) &&
+    checkLevelViolation(operation.method, operation.path, instanceDefault.level, operation.url),
+  );
 }
 
 /**
@@ -186,6 +201,7 @@ export class SafetyGuard {
           reason: 'Temporarily allowed after confirmation',
           operation,
           rule,
+          source: 'temporary',
         };
         this.logger.trace({operation, evaluation}, '[SafetyGuard] Allowed by temporary exemption');
         return evaluation;
@@ -201,6 +217,7 @@ export class SafetyGuard {
             reason: this.describeRuleMatch(rule, operation),
             operation,
             rule,
+            source: 'rule',
           };
           this.logger.trace({operation, rule, action: rule.action}, '[SafetyGuard] Matched rule');
           return evaluation;
@@ -264,18 +281,27 @@ export class SafetyGuard {
   }
 
   /**
-   * Evaluate an operation using only the safety level (no rules).
+   * Evaluate an operation using the safety level and the instance default (no
+   * rules). Where both apply, the stricter action wins.
    */
   private evaluateByLevel(operation: SafetyOperation): SafetyEvaluation {
+    const byLevel = this.evaluateLevel(operation);
+    const byDefault = this.evaluateInstanceDefault(operation);
+    if (byDefault && ACTION_SEVERITY[byDefault.action] > ACTION_SEVERITY[byLevel.action]) return byDefault;
+    return byLevel;
+  }
+
+  private evaluateLevel(operation: SafetyOperation): SafetyEvaluation {
     // For HTTP operations, check the level
     if (operation.method && operation.path) {
-      const violation = checkLevelViolation(operation.method, operation.path, this.config.level);
+      const violation = checkLevelViolation(operation.method, operation.path, this.config.level, operation.url);
       if (violation) {
         const action: SafetyAction = this.config.confirm ? 'confirm' : 'block';
         const evaluation: SafetyEvaluation = {
           action,
           reason: this.describeLevelBlock(operation),
           operation,
+          source: 'level',
         };
         this.logger.trace({operation, action, level: this.config.level}, '[SafetyGuard] Level evaluation');
         return evaluation;
@@ -288,9 +314,29 @@ export class SafetyGuard {
       action: 'allow',
       reason: 'No matching rule and level allows this operation',
       operation,
+      source: 'level',
     };
     this.logger.trace({operation, level: this.config.level}, '[SafetyGuard] Allowed by level');
     return evaluation;
+  }
+
+  /** The production or staging default, for HTTP requests that reach that instance. */
+  private evaluateInstanceDefault(operation: SafetyOperation): SafetyEvaluation | undefined {
+    const instanceDefault = this.config.instanceDefault;
+    if (!instanceDefault || !operation.method || !operation.path) return undefined;
+    if (!operationTargetsInstance(instanceDefault, operation)) return undefined;
+    if (!checkLevelViolation(operation.method, operation.path, instanceDefault.level, operation.url)) return undefined;
+
+    const request = `${operation.method.toUpperCase()} ${operation.path}`;
+    const reason =
+      instanceDefault.action === 'block'
+        ? `${request} blocked: ${instanceDefault.label} is a production instance, and production instances are read-only by default. See ${SAFETY_DOCS_URL}`
+        : `${request} needs approval: ${instanceDefault.label} is a staging instance, and changes to staging instances need approval by default. See ${SAFETY_DOCS_URL}`;
+    this.logger.trace(
+      {operation, action: instanceDefault.action, instanceType: instanceDefault.instanceType},
+      '[SafetyGuard] Instance default evaluation',
+    );
+    return {action: instanceDefault.action, reason, operation, source: 'instance-default'};
   }
 
   /**

@@ -9,6 +9,7 @@ import sinon from 'sinon';
 import {createCipTools} from '../../src/tools/cip/index.js';
 import {resolveCipClient} from '../../src/tools/cip/client.js';
 import {Services} from '../../src/services.js';
+import type {SafetyConfigFragment} from '@salesforce/b2c-tooling-sdk/safety';
 import {createMockResolvedConfig} from '../test-helpers.js';
 import type {ToolResult} from '../../src/utils/types.js';
 import {
@@ -178,14 +179,14 @@ describe('CIP', () => {
   describe('CIP access and middleware', () => {
     function fixture(
       tenantId = 'abcd_prd',
-      options: {host?: string; environment?: Record<string, string>; readOnly?: boolean} = {},
+      options: {host?: string; environment?: Record<string, string>; safety?: SafetyConfigFragment} = {},
     ) {
       const config = createMockResolvedConfig({
         tenantId,
         clientId: 'client',
         clientSecret: 'secret',
         cipHost: options.host,
-        ...(options.readOnly ? {safety: {level: 'READ_ONLY'}} : {}),
+        ...(options.safety ? {safety: options.safety} : {}),
       });
       const fetch = sinon.stub().resolves(new Response('denied', {status: 403}));
       const auth = sinon.stub().returns({fetch});
@@ -238,11 +239,11 @@ describe('CIP', () => {
           },
         }),
       });
-      const blocked = fixture('abcd_prd', {readOnly: true});
+      const blocked = fixture('abcd_prd', {safety: {rules: [{method: 'POST', path: '/**', action: 'block'}]}});
       const blockedTools = createCipTools(() => blocked.services);
       const response = await blockedTools[1].handler({skillRead: true, sql: 'SELECT 1'});
       expect(response.isError).to.equal(true);
-      expect(json(response).error).to.match(/blocked/i);
+      expect(json(response).error).to.match(/safety rule \(action: block\)|blocked/i);
       expect(blocked.fetch.called).to.equal(false);
       const allowed = fixture();
       const allowedTools = createCipTools(() => allowed.services);
@@ -251,6 +252,13 @@ describe('CIP', () => {
       expect(new Headers(allowed.fetch.firstCall.args[1].headers).get('x-plugin')).to.equal('yes');
       expect(allowed.fetch.firstCall.args[1].redirect).to.equal('error');
       expect(plugin.called).to.equal(true);
+    });
+
+    it('treats CIP queries as reads under READ_ONLY', async () => {
+      const readOnly = fixture('abcd_prd', {safety: {level: 'READ_ONLY'}});
+      const response = await createCipTools(() => readOnly.services)[1].handler({skillRead: true, sql: 'SELECT 1'});
+      expect(json(response).error).to.include('403');
+      expect(readOnly.fetch.called).to.equal(true);
     });
   });
 });

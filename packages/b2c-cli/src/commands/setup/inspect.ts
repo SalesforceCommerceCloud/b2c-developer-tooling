@@ -16,6 +16,7 @@ import {
   loadGlobalSafetyConfig,
   parseSafetyLevelString,
   resolveEffectiveSafetyConfig,
+  type InstanceSafetyDefault,
 } from '@salesforce/b2c-tooling-sdk/safety';
 import {t, withDocs} from '../../i18n/index.js';
 import {createEnvironmentSources} from '../../utils/setup/config-field-command.js';
@@ -28,12 +29,20 @@ interface SetupInspectResponse {
   /** How this instance authenticates and the stored sessions it can use; see `b2c auth status`. */
   auth?: InstanceAuthSummary;
   config: Record<string, unknown>;
+  /**
+   * Safety default for this production or staging instance. It applies to the
+   * MCP server and to AI agents running the CLI while no safety settings are
+   * configured.
+   */
+  safetyDefault?: {action: InstanceSafetyDefault['action']; instanceType: InstanceSafetyDefault['instanceType']};
   sources: ConfigSourceInfo[];
   warnings?: string[];
 }
 
 interface SafetyInspection {
   config?: NormalizedConfig['safety'];
+  /** Production or staging default that MCP and AI agents get for this instance. */
+  instanceDefault?: InstanceSafetyDefault;
   sources: ConfigSourceInfo[];
   fieldSources: Map<string, string>;
   ruleSources: string[];
@@ -176,9 +185,13 @@ export default class SetupInspect extends BaseCommand<typeof SetupInspect> {
     const auth = values.hostname
       ? describeInstanceAuth(values, {defaultWebDavClient: true, reuseUnconfiguredSession: true})
       : undefined;
+    const {instanceDefault} = safety;
     const result: SetupInspectResponse = {
       auth,
       config: outputConfig,
+      safetyDefault: instanceDefault
+        ? {action: instanceDefault.action, instanceType: instanceDefault.instanceType}
+        : undefined,
       sources,
       warnings: warnings.length > 0 ? warnings.map((w) => w.message) : undefined,
     };
@@ -228,7 +241,13 @@ export default class SetupInspect extends BaseCommand<typeof SetupInspect> {
     const envLevel = parseSafetyLevelString(process.env.SFCC_SAFETY_LEVEL);
     const rawConfirm = process.env.SFCC_SAFETY_CONFIRM;
     const envConfirm = rawConfirm === undefined ? undefined : rawConfirm === 'true' || rawConfirm === '1';
-    const inspection: SafetyInspection = {sources: [...sources], fieldSources: new Map(), ruleSources: []};
+    const inspection: SafetyInspection = {
+      sources: [...sources],
+      fieldSources: new Map(),
+      ruleSources: [],
+      instanceDefault: resolveEffectiveSafetyConfig(values.safety, global, process.env, {target: values})
+        .instanceDefault,
+    };
     if (!values.safety && !global && envLevel === undefined && envConfirm === undefined) return inspection;
 
     const contributors: Array<{name: string; config: NormalizedConfig['safety']}> = [
@@ -522,7 +541,8 @@ export default class SetupInspect extends BaseCommand<typeof SetupInspect> {
    * Show safety settings and ordered matchers without serializing rules as JSON.
    */
   private renderSafety(ui: ReturnType<typeof cliui>, inspection: SafetyInspection): void {
-    const safety = inspection.config;
+    const {instanceDefault} = inspection;
+    const safety = inspection.config ?? (instanceDefault ? {level: 'NONE' as const} : undefined);
     if (!safety) return;
 
     const defaultLabel = t('commands.setup.inspect.default', 'default');
@@ -535,6 +555,7 @@ export default class SetupInspect extends BaseCommand<typeof SetupInspect> {
     const rulesLabel = t('commands.setup.inspect.safetyRulesLabel', 'Rules');
     const rules = safety.rules ?? [];
     const fieldSources = new Map<string, string>();
+    const instanceDefaultLabel = t('commands.setup.inspect.safetyInstanceDefault', 'Instance default');
     for (const [field, label] of [
       ['level', levelLabel],
       ['confirm', confirmationLabel],
@@ -542,6 +563,9 @@ export default class SetupInspect extends BaseCommand<typeof SetupInspect> {
     ]) {
       const source = inspection.fieldSources.get(field);
       if (source) fieldSources.set(label, source);
+    }
+    if (instanceDefault) {
+      fieldSources.set(instanceDefaultLabel, t('commands.setup.inspect.safetyDefaultScope', 'MCP and AI agents'));
     }
     this.renderSection(
       ui,
@@ -560,6 +584,16 @@ export default class SetupInspect extends BaseCommand<typeof SetupInspect> {
               ? String(rules.length)
               : t('commands.setup.inspect.safetyRuleCount', '{{count}} (use --verbose to show)', {count: rules.length}),
         ],
+        ...(instanceDefault
+          ? [
+              [
+                instanceDefaultLabel,
+                instanceDefault.action === 'block'
+                  ? t('commands.setup.inspect.safetyProductionDefault', 'Production: read-only')
+                  : t('commands.setup.inspect.safetyStagingDefault', 'Staging: changes need approval'),
+              ] as [string, string],
+            ]
+          : []),
       ],
       fieldSources,
       false,

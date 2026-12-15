@@ -5,6 +5,7 @@
  */
 import {expect} from 'chai';
 import {
+  getDwJsonSafetyWarnings,
   kebabToCamelCase,
   mapDwJsonToNormalizedConfig,
   mapNormalizedConfigToDwJson,
@@ -407,6 +408,28 @@ describe('config/mapping', () => {
         },
       });
       expect(normalized.safety?.rules).to.deep.equal([{method: 'GET', action: 'allow'}]);
+    });
+
+    it('reports an unrecognized level and each invalid rule', () => {
+      const warnings = getDwJsonSafetyWarnings(
+        {
+          level: 'read only',
+          rules: [{method: 'GET', action: 'allow'}, {readOnlySearch: 'true', action: 'allow'} as never],
+        },
+        '/project/dw.json',
+      );
+      expect(warnings.map((w) => w.details?.field)).to.deep.equal(['safety.level', 'safety.rules[1]']);
+      expect(warnings[0].message).to.equal(
+        'Safety level "read only" in /project/dw.json is not valid and was ignored. Use NONE, NO_DELETE, NO_UPDATE, or READ_ONLY.',
+      );
+      expect(warnings[1].message).to.include('Safety rule 2 in /project/dw.json');
+    });
+
+    it('reports nothing for valid or absent safety settings', () => {
+      expect(getDwJsonSafetyWarnings(undefined)).to.deep.equal([]);
+      expect(getDwJsonSafetyWarnings({level: 'no-delete', rules: [{method: 'GET', action: 'allow'}]})).to.deep.equal(
+        [],
+      );
     });
   });
 });

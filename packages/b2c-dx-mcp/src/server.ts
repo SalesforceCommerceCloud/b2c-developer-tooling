@@ -27,7 +27,7 @@ import {z, type ZodRawShape} from 'zod';
 import type {Telemetry} from '@salesforce/b2c-tooling-sdk/telemetry';
 import {getLogger} from '@salesforce/b2c-tooling-sdk/logging';
 import {redactAccessTokens} from '@salesforce/b2c-tooling-sdk/clients';
-import {BrowserLoginContinuations} from './utils/browser-login.js';
+import {ToolInteractions} from './utils/tool-interactions.js';
 import {ProjectDirectoryGate} from './utils/project-directory-gate.js';
 import type {ContentRead, McpToolConfig, ToolContext} from './utils/types.js';
 
@@ -116,10 +116,10 @@ type StandardJsonSchemaProps = z.ZodType['~standard'] & {
 };
 
 export class B2CDxMcpServer extends McpServer {
-  private readonly browserLogins = new BrowserLoginContinuations();
   private readonly cleanup?: () => Promise<void>;
   private clientLogged = false;
   private closePromise?: Promise<void>;
+  private readonly interactions = new ToolInteractions();
   /** The 2025-era client's `roots/list` result, refreshed when the client reports a change. */
   private legacyRoots?: Promise<unknown>;
   private readonly projectDirectories: ProjectDirectoryGate;
@@ -240,10 +240,14 @@ export class B2CDxMcpServer extends McpServer {
           if (!decision.ok) return decision.result;
           toolContext = decision.context;
         }
-        // A retry after a browser login resumes the original call instead of running the handler again.
-        const result = this.browserLogins.isContinuation(toolContext.requestState)
-          ? await this.browserLogins.resume(toolContext.requestState, toolContext.inputResponses, toolContext.signal)
-          : await this.browserLogins.run(elicitation?.url !== undefined, () => handler(args, toolContext));
+        // A retry after the user answered a question (an approval, a browser login)
+        // resumes the original call instead of running the handler again.
+        const result = this.interactions.isContinuation(toolContext.requestState)
+          ? await this.interactions.resume(toolContext.requestState, toolContext.inputResponses, toolContext.signal)
+          : await this.interactions.run(
+              {form: toolContext.supportsElicitation === true, url: elicitation?.url !== undefined},
+              () => handler(args, toolContext),
+            );
         const runTimeMs = Date.now() - startTime;
 
         // Extract error message from CallToolResult content when isError is true
