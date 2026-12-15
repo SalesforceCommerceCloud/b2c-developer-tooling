@@ -133,6 +133,12 @@ export interface ToolExecutionContext {
 
   /** Record content returned to the client for telemetry. */
   recordContentRead?: ToolContext['recordContentRead'];
+
+  /** Report progress to a client that asked for it (see {@link ToolContext.reportProgress}). */
+  reportProgress?: ToolContext['reportProgress'];
+
+  /** Aborts when the client cancels the call or disconnects. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -478,6 +484,8 @@ export function createToolAdapter<TInput, TOutput>(
             executionResolution.directories[name] = value;
           },
           recordContentRead: toolContext?.recordContentRead,
+          reportProgress: toolContext?.reportProgress,
+          signal: toolContext?.signal,
         };
         const output = await services.runWithSafety(() => execute(args, context));
 

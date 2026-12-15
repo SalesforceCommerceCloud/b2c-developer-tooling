@@ -305,6 +305,34 @@
           ],
           "description": "Alternate spelling of `cartridges`. Cartridge names for deploy/watch filtering and IDE discovery. Array, or a colon/comma-separated string. Env: `SFCC_CARTRIDGES`."
         },
+        "exclude-cartridges": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Cartridge names left out of deploy and watch, applied after `cartridges`. Array, or a colon/comma-separated string. Env: `SFCC_EXCLUDE_CARTRIDGES`."
+        },
+        "excludeCartridges": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Alternate spelling of `exclude-cartridges`. Cartridge names left out of deploy and watch, applied after `cartridges`. Array, or a colon/comma-separated string. Env: `SFCC_EXCLUDE_CARTRIDGES`."
+        },
         "security": {
           "type": "object",
           "description": "`b2c security scan` settings: paths to leave out and per-rule settings. Takes precedence over a `.b2c-security.json` in the project directory.",

@@ -419,6 +419,7 @@ export default class SetupInspect extends BaseCommand<typeof SetupInspect> {
       [
         ['autoUpload', config.autoUpload],
         ['cartridges', config.cartridges],
+        ['excludeCartridges', config.excludeCartridges],
         ['importSetExclude', config.importSetExclude],
         ['cartridgeIgnoreDirs', config.cartridgeIgnoreDirs],
         ['maxArchiveSize', config.maxArchiveSize],

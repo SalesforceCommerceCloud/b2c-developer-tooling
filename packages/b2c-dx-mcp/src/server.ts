@@ -111,6 +111,33 @@ export function compactJsonSchema<T extends z.ZodType>(schema: T): T {
   return schema;
 }
 
+/**
+ * Progress notifications for one tool call, when the client sent a progress
+ * token. The progress value counts updates, so it always increases as the
+ * spec requires; the message carries the detail.
+ */
+function progressReporter(
+  context: ServerContext,
+  toolName: string,
+): undefined | {close: () => void; report: (message: string) => void} {
+  const progressToken = context.mcpReq?._meta?.progressToken;
+  if (typeof progressToken !== 'string' && typeof progressToken !== 'number') return undefined;
+  let progress = 0;
+  let open = true;
+  return {
+    close() {
+      open = false;
+    },
+    report(message) {
+      if (!open) return;
+      progress += 1;
+      context.mcpReq
+        .notify({method: 'notifications/progress', params: {progressToken, progress, message}})
+        .catch((error: unknown) => getLogger().debug({err: error, toolName}, '[mcp] progress notification failed'));
+    },
+  };
+}
+
 type StandardJsonSchemaProps = z.ZodType['~standard'] & {
   jsonSchema?: Record<'input' | 'output', (options: {target: string}) => Record<string, unknown>>;
 };
@@ -216,6 +243,7 @@ export class B2CDxMcpServer extends McpServer {
     const wrappedHandler = async (args: Record<string, unknown>, context: ServerContext): Promise<CallToolResult> => {
       this.recordRequestClient(context);
       const startTime = Date.now();
+      const progress = progressReporter(context, name);
       try {
         const envelope = context.mcpReq?.envelope as
           | undefined
@@ -231,6 +259,7 @@ export class B2CDxMcpServer extends McpServer {
             elicitation !== undefined && (elicitation.form !== undefined || Object.keys(elicitation).length === 0),
           keepCancellation: !envelope?.[PROTOCOL_VERSION_META_KEY],
           recordContentRead: (read) => contentReads.push(read),
+          ...(progress && {reportProgress: progress.report}),
         };
         if (typeof args.projectDirectory === 'string') {
           const decision = await this.projectDirectories.check(args.projectDirectory, toolContext, {
@@ -280,6 +309,9 @@ export class B2CDxMcpServer extends McpServer {
           });
 
         throw error;
+      } finally {
+        // A token belongs to one request; a handler resumed by a later request must not reuse it.
+        progress?.close();
       }
     };
 

@@ -43,6 +43,7 @@ const DW_JSON_CONFIG_KEYS = {
   realm: true,
   autoUpload: true,
   cartridges: true,
+  excludeCartridges: true,
   importSetExclude: true,
   security: true,
   cartridgeIgnoreDirs: true,

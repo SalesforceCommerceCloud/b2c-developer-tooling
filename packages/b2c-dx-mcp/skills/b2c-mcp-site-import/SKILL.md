@@ -41,7 +41,9 @@ what SCAPI lacks.
    applies; that file is imported without validation.
 2. Run the import. `outcome` is `imported` when the job finished OK. On `failed`,
    read `execution.logFilePath` with `webdav_get` (`tail: true`) before changing
-   anything; do not rerun an import to find out what happened.
+   anything; do not rerun an import to find out what happened. If the call times
+   out waiting, the job keeps running: check that execution through the SCAPI
+   jobs API instead of importing again.
 3. Verify with a read: a SCAPI GET for fields it returns. For fields no API
    returns, ask the user to check Business Manager, or with a terminal export the
    data unit (`b2c job export`). A finished job alone does not prove the data changed.

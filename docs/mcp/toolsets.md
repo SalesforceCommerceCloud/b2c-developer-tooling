@@ -90,7 +90,10 @@ for data with no SCAPI write such as promotion discount rules. It validates ever
 file against the bundled schemas, uploads nothing if one fails, then zips the files
 and runs the `sfcc-site-archive-import` job. Imports merge into existing data. It
 requires reading `skill://mcp/b2c-mcp-site-import/SKILL.md` first (`skillRead: true`)
-and the same job permissions as `b2c job import`.
+and the same job permissions as `b2c job import`. The tool reports the job status
+as MCP progress and waits up to 15 minutes; if the job is still running after
+that, the call returns an error naming the job execution, and the import
+continues on the instance.
 
 The standard API reference works offline without credentials. Ask your assistant to
 search your instance's live schemas to include your custom attributes, custom APIs,
@@ -253,9 +256,14 @@ sandbox and end sessions when finished. See [debugger access](./security#debugge
 | `cartridge_deploy` | Upload cartridges or selected files to a code version; optionally activate/reload it. |
 
 Uploading cartridges needs only your instance hostname; code goes to the active
-code version. Activating or reloading a code version needs an API client with the
+code version. Like `b2c code deploy`, it deploys the `cartridges` listed in your
+configuration and skips the `exclude-cartridges`, unless your assistant names
+cartridges for the call. Activating or reloading a code version needs an API client with the
 `sfcc.scripts.rw` scope, plus `short-code` and `tenant-id`.
 Check [deployment permissions](./security#deployments) before connecting.
+
+Clients that show MCP progress, such as Claude Code and Codex, show each deploy
+phase (archiving, uploading, unzipping) while a cartridge deploy runs.
 
 ## Instance files {#webdav}
 

@@ -22,12 +22,33 @@ import {
   ACTIVATION_NEEDS_API_CLIENT,
   createScriptsBackend,
   findAndDeployCartridges,
+  formatBytes,
   getActiveCodeVersion,
   maxArchiveBytesFromConfig,
 } from '@salesforce/b2c-tooling-sdk/operations/code';
-import type {DeployResult, DeployOptions, CodeVersion} from '@salesforce/b2c-tooling-sdk/operations/code';
+import type {
+  DeployResult,
+  DeployOptions,
+  CodeVersion,
+  UploadProgressInfo,
+} from '@salesforce/b2c-tooling-sdk/operations/code';
 import type {B2CInstance} from '@salesforce/b2c-tooling-sdk';
 import {getLogger} from '@salesforce/b2c-tooling-sdk/logging';
+
+const PHASE_LABELS: Record<UploadProgressInfo['phase'], string> = {
+  archiving: 'Archiving cartridges',
+  cleanup: 'Cleaning up',
+  unzipping: 'Unzipping',
+  uploading: 'Uploading',
+};
+
+/** One-line deploy progress, e.g. `Uploading part 2 of 3 (4.2 MiB), 10s`. */
+export function formatDeployProgress(info: UploadProgressInfo): string {
+  const part = info.parts ? ` part ${info.part} of ${info.parts}` : '';
+  const size = info.bytes === undefined ? '' : ` (${formatBytes(info.bytes)})`;
+  const elapsed = info.elapsedSeconds > 0 ? `, ${info.elapsedSeconds}s` : '';
+  return `${PHASE_LABELS[info.phase]}${part}${size}${elapsed}`;
+}
 
 /** Reminder shown after deploy so users add cartridges to the site cartridge path. */
 const CARTRIDGE_PATH_REMINDER =
@@ -139,8 +160,11 @@ function createCartridgeDeployTool(
         cartridges: z
           .array(z.string())
           .optional()
-          .describe('Cartridge names to deploy; omit for all discovered cartridges.'),
-        exclude: z.array(z.string()).optional().describe('Cartridge names to exclude after the include filter.'),
+          .describe('Cartridge names to deploy. Default: config cartridges, else all; [] deploys all.'),
+        exclude: z
+          .array(z.string())
+          .optional()
+          .describe('Cartridge names to skip after the include filter. Default: config exclude-cartridges.'),
         reload: z
           .boolean()
           .optional()
@@ -192,13 +216,17 @@ function createCartridgeDeployTool(
           });
 
           // Parse options
+          const {reportProgress} = context;
+          const config = context.services.getResolvedConfig().values;
           const options: DeployOptions = {
             scriptsBackend,
-            include: args.cartridges,
-            exclude: args.exclude,
+            // Same fallback as `b2c code deploy`: the call's filters, else the project's config.
+            include: args.cartridges ?? config.cartridges,
+            exclude: args.exclude ?? config.excludeCartridges,
             reload: args.reload,
-            ignoreDirs: context.services.getResolvedConfig().values.cartridgeIgnoreDirs,
-            maxArchiveBytes: maxArchiveBytesFromConfig(context.services.getResolvedConfig().values.maxArchiveSize),
+            ignoreDirs: config.cartridgeIgnoreDirs,
+            maxArchiveBytes: maxArchiveBytesFromConfig(config.maxArchiveSize),
+            onProgress: reportProgress && ((info) => reportProgress(formatDeployProgress(info))),
           };
 
           // Log all computed variables before deploying

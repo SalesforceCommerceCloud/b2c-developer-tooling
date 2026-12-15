@@ -7,7 +7,7 @@
 import {expect} from 'chai';
 import sinon from 'sinon';
 import path from 'node:path';
-import {createCartridgesTools} from '../../../src/tools/cartridges/index.js';
+import {createCartridgesTools, formatDeployProgress} from '../../../src/tools/cartridges/index.js';
 import {Services} from '../../../src/services.js';
 import {createMockResolvedConfig} from '../../test-helpers.js';
 import type {ToolResult} from '../../../src/utils/types.js';
@@ -290,6 +290,68 @@ describe('tools/cartridges', () => {
       const args = findAndDeployCartridgesStub.firstCall.args as [B2CInstance, string, DeployOptions];
       const options = args[2];
       expect(options.reload).to.be.true;
+    });
+
+    it('reports deploy phases as progress when the client asked for it', async () => {
+      findAndDeployCartridgesStub.callsFake(async (_instance, _directory, options: DeployOptions) => {
+        options.onProgress?.({phase: 'uploading', elapsedSeconds: 10, part: 2, parts: 3, bytes: 2048});
+        return {cartridges: [], codeVersion: 'v1', activated: false, reloaded: false};
+      });
+      const tool = createCartridgesTools(createMockLoadServicesWrapper({b2cInstance: createMockB2CInstance()}), {
+        findAndDeployCartridges: findAndDeployCartridgesStub,
+        getActiveCodeVersion: getActiveCodeVersionStub,
+      })[0];
+      const progress: string[] = [];
+
+      await tool.handler({}, {reportProgress: (message) => progress.push(message)});
+
+      expect(progress).to.deep.equal(['Uploading part 2 of 3 (2.0 KiB), 10s']);
+    });
+
+    it('does not ask the SDK for progress when the client did not', async () => {
+      findAndDeployCartridgesStub.resolves({cartridges: [], codeVersion: 'v1', activated: false, reloaded: false});
+      const tool = createCartridgesTools(createMockLoadServicesWrapper({b2cInstance: createMockB2CInstance()}), {
+        findAndDeployCartridges: findAndDeployCartridgesStub,
+        getActiveCodeVersion: getActiveCodeVersionStub,
+      })[0];
+
+      await tool.handler({});
+
+      expect((findAndDeployCartridgesStub.firstCall.args[2] as DeployOptions).onProgress).to.equal(undefined);
+    });
+
+    describe('config cartridge filters', () => {
+      const deployWith = async (values: {cartridges?: string[]; excludeCartridges?: string[]}, args = {}) => {
+        findAndDeployCartridgesStub.resolves({cartridges: [], codeVersion: 'v1', activated: false, reloaded: false});
+        const services = new Services({
+          b2cInstance: createMockB2CInstance(),
+          resolvedConfig: createMockResolvedConfig(values),
+        });
+        const tool = createCartridgesTools(() => services, {
+          findAndDeployCartridges: findAndDeployCartridgesStub,
+          getActiveCodeVersion: getActiveCodeVersionStub,
+        })[0];
+        await tool.handler(args);
+        return findAndDeployCartridgesStub.firstCall.args[2] as DeployOptions;
+      };
+
+      it('falls back to the cartridges and exclude-cartridges config values', async () => {
+        const options = await deployWith({
+          cartridges: ['app_custom', 'test_cartridge'],
+          excludeCartridges: ['test_cartridge'],
+        });
+        expect(options.include).to.deep.equal(['app_custom', 'test_cartridge']);
+        expect(options.exclude).to.deep.equal(['test_cartridge']);
+      });
+
+      it('lets call arguments replace the config values, including empty lists', async () => {
+        const options = await deployWith(
+          {cartridges: ['app_custom'], excludeCartridges: ['test_cartridge']},
+          {cartridges: [], exclude: ['bm_extensions']},
+        );
+        expect(options.include).to.deep.equal([]);
+        expect(options.exclude).to.deep.equal(['bm_extensions']);
+      });
     });
 
     it('refuses to reload without an API client before uploading anything', async () => {
@@ -675,6 +737,13 @@ describe('tools/cartridges', () => {
       const text = getResultText(result);
       expect(text).to.include('Invalid input');
       expect(findAndDeployCartridgesStub.called).to.be.false;
+    });
+  });
+
+  describe('formatDeployProgress', () => {
+    it('describes a single-archive phase without part numbers', () => {
+      expect(formatDeployProgress({phase: 'archiving', elapsedSeconds: 0})).to.equal('Archiving cartridges');
+      expect(formatDeployProgress({phase: 'unzipping', elapsedSeconds: 5})).to.equal('Unzipping, 5s');
     });
   });
 });

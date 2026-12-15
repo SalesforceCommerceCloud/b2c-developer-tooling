@@ -24,6 +24,11 @@ export interface ToolContext {
   keepCancellation?: boolean;
   /** Record content returned to the client; sent as CONTENT_READ telemetry when the call succeeds. */
   recordContentRead?: (read: ContentRead) => void;
+  /**
+   * Send a `notifications/progress` message for this call. Present only when
+   * the client sent a progress token; updates after the call settles are dropped.
+   */
+  reportProgress?: (message: string) => void;
 }
 
 /** Identifies a skill file, doc, or schema returned to the client. Never includes queries. */

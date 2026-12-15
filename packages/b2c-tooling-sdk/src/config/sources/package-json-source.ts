@@ -34,6 +34,7 @@ const ALLOWED_FIELDS: (keyof NormalizedConfig)[] = [
   'sandboxApiHost',
   'realm',
   'importSetExclude',
+  'excludeCartridges',
   'cartridgeIgnoreDirs',
   'maxArchiveSize',
 ];
@@ -54,6 +55,7 @@ interface PackageJsonB2CConfig {
   sandboxApiHost?: string;
   realm?: string;
   importSetExclude?: string[];
+  excludeCartridges?: string[];
   cartridgeIgnoreDirs?: string[];
   maxArchiveSize?: string | number;
   [key: string]: unknown;
