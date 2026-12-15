@@ -28,6 +28,10 @@ Each step below says which reference to read and when. **Read it at that point b
 | [references/page-probe.md](references/page-probe.md)               | When the run reads no product tiles, totals, sorts, or filters         |
 | [references/report.md](references/report.md)                       | In step 4, before summarizing the report                               |
 
+## Prerequisite
+
+The user must be able to switch Agentic Commerce Search on and off in Business Manager for the site: their Business Manager role needs write access to the Agentic Commerce Search module, so the Enable Agentic Commerce Search toggle in Search Preferences is not read-only. The test compares the storefront with ACS on and with ACS off, and only the user switches it; without that access, the ACS off phase cannot run. Check this first, in step 2.
+
 ## Rules
 
 - Ask for every missing value and wait for the answer. Never guess a value, such as a storefront URL, or reuse one from another project.
@@ -51,7 +55,9 @@ Do not load storefront pages yourself (with `curl` or similar); when a choice de
 
 Read what is already there without printing secrets: `b2c setup inspect --json` (secrets stay masked), `head queries.txt`, and `[ -n "$SFCC_STOREFRONT_USER" ] && [ -n "$SFCC_STOREFRONT_PASSWORD" ] && echo storefront login set || echo storefront login missing; [ -n "$SFCC_SLAS_CLIENT_SECRET" ] && echo SLAS secret set || echo SLAS secret missing`. Reuse what the `b2c-search` skill already collected (`jq -c .request scapi-semantic.json`).
 
-Ask for what is missing **one question at a time**, in the order below:
+**Before the first question, check the [prerequisite](#prerequisite).** Ask whether the user can switch Agentic Commerce Search on and off in Business Manager for this site (Merchant Tools > Agentic Commerce Search > Search Dashboard > Go to Search Preferences, Enable Agentic Commerce Search). If they cannot, or the toggle is read-only, stop: tell them to ask a Business Manager administrator for write access to the Agentic Commerce Search module, or to have someone with that access switch it during the run, and wait. If the menu is not there, the feature is not available on the instance yet; follow the `b2c-search` skill, step 1.
+
+Then ask for what is missing **one question at a time**, in the order below:
 
 - Send one short message per question: what is needed, then one or two lines on why. Then stop and wait for the answer before the next question. Never list several questions in one message.
 - Skip a question when its answer already resolved: say what was found in one line, for example "Storefront login: set in your shell", and go on.
@@ -68,7 +74,7 @@ The questions:
 5. **Locale and currency** (SCAPI only), if they differ from the site defaults.
 6. **Search queries (the test cases).** Always ask the user for the list of searches and wait for it, even when a `queries.txt` exists (show it and ask whether to use it as is, change it, or replace it). Draft queries only when the user asks you to, and get their yes on the final list ([references/inputs.md](references/inputs.md#6-search-queries)).
 7. **Sample searches.** Which 3 to 5 of the queries the report compares filters, variants, and prices for. Do not ask for the sort searches; the command picks them ([references/inputs.md](references/inputs.md#7-sample-and-sort-searches)).
-8. **Instance.** Confirm that this is a sandbox or development instance where Agentic Commerce Search may be switched off for a while, since that changes what every shopper on the site gets, and that ACS is on now.
+8. **Instance.** Confirm that this is a sandbox or development instance where Agentic Commerce Search may be switched off for a while, since that changes what every shopper on the site gets, that ACS is on now, and who will switch it during the run.
 
 Nothing is written for the command: build it from the answers as [references/inputs.md](references/inputs.md#build-the-command-from-the-answers) describes, and write the agreed queries to `queries.txt`, one per line.
 
@@ -113,7 +119,7 @@ When it finishes, check the "Failed searches per file" lists it printed, and hav
 
 **Read [references/report.md](references/report.md) now**, before summarizing.
 
-Tell the user where the report is (`storefront-acs-report.html` in the working folder; it opens in any browser) and summarize it from the captures: the search parameters the storefront applied (step 7a and the notice under the report heading; suggest the matching `--refine` for the API captures), the searches served as a category or redirected (step 7b), the filters or query changes the API reported applying on its own (step 7c), the number of problems in the box at the top and the list it opens, the engine that served each storefront search (table 1's Engine column, from the page URL, with any SCAPI fallback hint), the searches the SCAPI columns show with the storefront's parameters (marked "storefront parameters"), the overlap numbers per pair and order, queries with zero results or redirects, price order problems, total count gaps, filters only one side offers, variant differences between the API and the tiles, the top-10 price check in table 1, and likely causes as things to check. For a storefront-only run, leave out the SCAPI parts (7c, 7e, 7f, table 4, and the price check in table 1) and summarize ACS on against ACS off. **Do not declare a pass or fail.** List the files written, and say what is left, if anything.
+Tell the user where the report is (`storefront-acs-report.html` in the working folder; it opens in any browser) and summarize it from the captures: the search parameters the storefront applied (step 7a and the notice under the report heading; suggest the matching `--refine` for the API captures), the searches served as a category or redirected (step 7b), the filters or query changes the API reported applying on its own (step 7c), the number of problems in the box at the top and the list it opens, the engine that served each storefront search (table 1's Engine column, from the page URL, with any SCAPI fallback hint), the searches the SCAPI columns show with the storefront's parameters (marked "storefront parameters"), the storefront vs SCAPI overlap per phase (ACS on and off are not compared for overlap) and order, queries with zero results or redirects, price order problems, total count gaps, filters only one side offers, variant differences between the API and the tiles, the top-10 price check in table 1, and likely causes as things to check. For a storefront-only run, leave out the SCAPI parts (7c, 7e, 7f, table 4, and the price check in table 1) and summarize ACS on against ACS off. **Do not declare a pass or fail.** List the files written, and say what is left, if anything.
 
 To run again later, run the same command; the logins come from the environment again. Add `--phase on` or `--phase off` to redo one phase.
 
