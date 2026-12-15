@@ -20,7 +20,7 @@
  * - {@link analyzeSearchSources} compares a lexical and a semantic capture and
  *   lists findings with likely causes.
  *
- * The storefront test (the storefront search page, the server log, and the HTML
+ * The storefront test (the storefront search page, the network log, and the HTML
  * report) is in the `@beta` module `operations/search/storefront`.
  *
  * ## Usage

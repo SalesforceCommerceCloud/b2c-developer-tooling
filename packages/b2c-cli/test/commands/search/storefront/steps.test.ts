@@ -12,9 +12,7 @@ import sinon from 'sinon';
 import {ux} from '@oclif/core';
 import SearchStorefrontApiSorts from '../../../../src/commands/search/storefront/api-sorts.js';
 import SearchStorefrontAvailability from '../../../../src/commands/search/storefront/availability.js';
-import SearchStorefrontLogSummary from '../../../../src/commands/search/storefront/log/summary.js';
 import SearchStorefrontMatched from '../../../../src/commands/search/storefront/matched.js';
-import SearchStorefrontMerge from '../../../../src/commands/search/storefront/merge.js';
 import SearchStorefrontNotes from '../../../../src/commands/search/storefront/notes.js';
 import SearchStorefrontSorts from '../../../../src/commands/search/storefront/sorts.js';
 import {
@@ -94,37 +92,11 @@ describe('search storefront steps', () => {
     await expectError(() => cmd.run(), 'still lists the ACS options (price-asc)');
   });
 
-  it('merge joins the two passes', async () => {
-    write('storefront-acs-on-logged.json', {results: [{query: 'b'}]});
-    write('storefront-acs-on-rest.json', {results: [{query: 'a'}]});
-    write('queries.txt', 'a\nb\n');
-    const cmd: any = await createTestCommand(SearchStorefrontMerge, hooks.getConfig(), {
-      dir: tmp,
-      phase: 'on',
-      'queries-file': path.join(tmp, 'queries.txt'),
-    });
-    expect((await cmd.run()).written).to.deep.equal(['storefront-acs-on.json']);
-    expect(read('storefront-acs-on.json').results.map((r: any) => r.query)).to.deep.equal(['a', 'b']);
-  });
-
-  it('log summary says to continue without the log when there is none', async () => {
-    write('queries.txt', 'a\n');
-    const cmd: any = await createTestCommand(SearchStorefrontLogSummary, hooks.getConfig(), {
-      dir: tmp,
-      phase: 'off',
-      'queries-file': path.join(tmp, 'queries.txt'),
-      'logged-queries-file': path.join(tmp, 'queries.txt'),
-    });
-    await cmd.run();
-    expect(printed()[0]).to.match(/^ {2}Continuing without the server log/);
-  });
-
   it('matched skips without ACS request payloads, and connects to nothing', async () => {
     write('queries.txt', 'a\n');
     const cmd: any = await createTestCommand(SearchStorefrontMatched, hooks.getConfig(), {
       dir: tmp,
       'queries-file': path.join(tmp, 'queries.txt'),
-      'logged-queries-file': path.join(tmp, 'queries.txt'),
       limit: '24',
     });
     const requests = fakeApi(cmd);

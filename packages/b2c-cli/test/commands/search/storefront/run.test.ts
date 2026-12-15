@@ -21,8 +21,6 @@ const ENV = [
   'SFCC_SITE_ID',
   'SFCC_SLAS_CLIENT_ID',
   'SFCC_SLAS_CLIENT_SECRET',
-  'SFCC_USERNAME',
-  'SFCC_PASSWORD',
 ];
 
 const argValue = (argv: string[], name: string) => {
@@ -214,7 +212,7 @@ describe('search storefront run', () => {
     const text = printed().join('\n');
     expect(text).to.include('Agentic Commerce Search is serving again.');
     expect(text).to.include('Report: storefront-acs-report.html');
-    // Without the server log and without page parameters, the matched captures are skipped.
+    // Without page parameters, the matched captures are skipped.
     expect(text).to.include('No storefront search parameters found; skipped.');
   });
 
@@ -301,20 +299,6 @@ describe('search storefront run', () => {
     }).catch((error_: unknown) => error_);
     expect((error as StorefrontRunStop).exitCode).to.equal(2);
     expect((error as Error).message).to.match(/^Missing --short-code, --slas-client-id\./);
-  });
-
-  it('needs the configured instance to read the server log', async () => {
-    const error = await runCommand({...storefrontOnly, 'server-log': true}).catch((error_: unknown) => error_);
-    expect((error as StorefrontRunStop).exitCode).to.equal(2);
-    expect((error as Error).message).to.match(/^--server-log needs the instance/);
-  });
-
-  it('reads the server log with the WebDAV access key from the shell', async () => {
-    const error = await runCommand({...storefrontOnly, 'server-log': true, server: 'dev.example.com'}).catch(
-      (error_: unknown) => error_,
-    );
-    expect((error as StorefrontRunStop).exitCode).to.equal(2);
-    expect((error as Error).message).to.match(/^--server-log: set SFCC_USERNAME and SFCC_PASSWORD/);
   });
 
   it('wants the queries inline or in a file, not both', async () => {

@@ -6,27 +6,20 @@ description: Commands for checking whether Agentic Commerce Search is serving a 
 
 Commands for capturing product search results through the Shopper Search API and comparing two captures query by query. Use them to see how results differ between two search setups, such as lexical (native) search and semantic search with Agentic Commerce Search on the same site, or a site before and after a search change. Before you compare engines, `b2c search status` checks whether Agentic Commerce Search is serving the site. To compare the lexical and semantic captures and see what differs and what is likely behind it, `b2c search analyze` lists findings.
 
-The commands use the Shopper Search API, except `b2c search storefront capture`, which reads the storefront search results page that shoppers see in a Playwright browser, and `b2c search storefront log`, which reads what the instance's server log records about those searches. `b2c search storefront run` runs the whole storefront test, with Agentic Commerce Search on and then off, through the `b2c search storefront` steps, and builds the report; each step can also be run on its own.
+The commands use the Shopper Search API, except `b2c search storefront capture`, which reads the storefront search results page that shoppers see in a Playwright browser. `b2c search storefront run` runs the whole storefront test, with Agentic Commerce Search on and then off, and builds the report.
 
 ## Command Overview
 
-| Command                              | Description                                                                             |
-| ------------------------------------ | --------------------------------------------------------------------------------------- |
-| `b2c search status`                  | Check whether Agentic Commerce Search is serving a site                                 |
-| `b2c search capture`                 | Run a list of queries through Shopper Search `productSearch` and save the results       |
-| `b2c search diff`                    | Compare two captures query by query                                                     |
-| `b2c search analyze`                 | Analyze lexical and semantic search captures of the same queries                        |
-| `b2c search report`                  | [BETA] Build the HTML report of native search against ACS from SCAPI captures           |
-| `b2c search storefront capture`      | [BETA] Capture the storefront search results page for a list of queries with Playwright |
-| `b2c search storefront log`          | [BETA] Read the search lines the internal server log got during the searches            |
-| `b2c search storefront report`       | [BETA] Build the HTML report of the storefront with ACS on and off, next to SCAPI       |
-| `b2c search storefront run`          | [BETA] Run the whole storefront test with ACS on and off, and build the report          |
-| `b2c search storefront sorts`        | [BETA] Plan the storefront sort captures of a phase                                     |
-| `b2c search storefront merge`        | [BETA] Join the two storefront capture passes of a phase                                |
-| `b2c search storefront matched`      | [BETA] Capture SCAPI with the search parameters the storefront applied                  |
-| `b2c search storefront availability` | [BETA] Tell whether the storefront shows only orderable products                        |
-| `b2c search storefront api-sorts`    | [BETA] Capture SCAPI with ACS for each storefront sort option                           |
-| `b2c search storefront notes`        | [BETA] Summarize the storefront captures of a phase                                     |
+| Command                         | Description                                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------------- |
+| `b2c search status`             | Check whether Agentic Commerce Search is serving a site                                 |
+| `b2c search capture`            | Run a list of queries through Shopper Search `productSearch` and save the results       |
+| `b2c search diff`               | Compare two captures query by query                                                     |
+| `b2c search analyze`            | Analyze lexical and semantic search captures of the same queries                        |
+| `b2c search report`             | [BETA] Build the HTML report of native search against ACS from SCAPI captures           |
+| `b2c search storefront capture` | [BETA] Capture the storefront search results page for a list of queries with Playwright |
+| `b2c search storefront report`  | [BETA] Build the HTML report of the storefront with ACS on and off, next to SCAPI       |
+| `b2c search storefront run`     | [BETA] Run the whole storefront test with ACS on and off, and build the report          |
 
 ## Authentication
 
@@ -699,90 +692,6 @@ Each result has `query`, `url`, `status`, `latencyMs`, `finalUrl`, `total`, `hit
 
 With `--json`, the command prints the files written instead of the progress lines.
 
-## b2c search storefront log
-
-[BETA] Reads what the instance's internal server log (`Logs/internal/server-*.log`) records about each search while debug logging is on: the engine that served it (`SEMANTIC` is Agentic Commerce Search, `LEXICAL` is native search), each request to the Agentic Commerce Search service with its payload, the hits and facet IDs it returned, how long it took, and slow calls or errors. It keeps only those lines; the raw log is never written.
-
-Five subcommands:
-
-| Command                             | Description                                                                     |
-| ----------------------------------- | ------------------------------------------------------------------------------- |
-| `b2c search storefront log pick`    | Pick the few searches to load while debug logging is on                         |
-| `b2c search storefront log mark`    | Record the time and the size of each server log file, right before the searches |
-| `b2c search storefront log read`    | Read the search lines since the mark from the debug log over WebDAV             |
-| `b2c search storefront log parse`   | The same as `read`, for server log files already on disk                        |
-| `b2c search storefront log summary` | Say which engine served each logged search, from the search log of a phase      |
-
-### Usage
-
-```bash
-b2c search storefront log pick --queries-file queries.txt --sort-query "gift for a runner" \
-  --output logged-queries.txt --rest-output other-queries.txt
-# Debug logging on in Business Manager
-b2c search storefront log mark --output log-mark.json
-b2c search storefront capture --queries-file logged-queries.txt ...
-b2c search storefront log mark --output log-mark-end.json
-# Debug logging off
-b2c search storefront log read --mark log-mark.json --until log-mark-end.json --output search-log.json
-b2c search storefront capture --queries-file other-queries.txt ...
-```
-
-### Log Only a Few Searches
-
-Debug logging covers every system logger, not only search, so the server log grows by gigabytes in minutes. `pick` keeps the log small: it picks the sort searches, then one search per role from the query list (a descriptive search, a single-word product type, a misspelling, a nonsense control, and one that failed in the last run, from `--last-capture`), and leaves out searches the storefront redirected last time. Load only those between the two marks, and the others after the read. The storefront sends the same parameters for every search, so these are enough to learn them. `--query` names the searches instead, and `--all` logs every search.
-
-### How the Log Is Read
-
-The search lines are read from the debug log (`Logs/internal/server-*.log`) over WebDAV, with a Business Manager user and its WebDAV access key. The read downloads everything written to the log since the mark.
-
-::: warning Reading the debug log over WebDAV
-WebDAV reads the server log at about 1 MB/s. With debug logging on for many searches, the read is slow and can time out, which is why only a few searches are logged (`pick`). Turn debug logging off right after them, and keep `--max-mb` and `--max-seconds` as limits. `mark` and `read` print this caveat with every read.
-:::
-
-Debug logging must be on in Business Manager while the searches run; the user turns it on and off. The commands only read; nothing on the instance changes.
-
-### Access
-
-`mark` and `read` use the instance from `--server`, `SFCC_SERVER`, or `dw.json`, and log in with a Business Manager user that has read access to Logs: the username in `SFCC_USERNAME` and its WebDAV File Access access key in `SFCC_PASSWORD` (or `username` and `password` in `dw.json`). Without both, they stop and say what to set. Create the access key in Business Manager under your user's Manage Access Keys, or with `b2c bm access-key create`.
-
-### Flags
-
-| Flag                    | Description                                                                           | Default |
-| ----------------------- | ------------------------------------------------------------------------------------- | ------- |
-| `--queries-file`        | (`pick`, `summary`) The query list                                                    |         |
-| `--sort-query`          | (`pick`) A sort search of the phase; always logged (repeatable)                       |         |
-| `--query`               | (`pick`) Log this search instead of picking (repeatable)                              |         |
-| `--all`                 | (`pick`) Log every search                                                             | `false` |
-| `--last-capture`        | (`pick`) Storefront capture of the same phase from the last run                       |         |
-| `--rest-output`         | (`pick`) File for the searches to load after the read                                 |         |
-| `--output`, `-o`        | The searches to log (`pick`), the mark file (`mark`), or the search log JSON          |         |
-| `--mark`                | (`read`) The mark taken before the searches                                           |         |
-| `--until`               | (`read`) A mark taken right after the searches: read up to it instead of the size now |         |
-| `--next-mark`           | (`read`) Write where the read stopped to this mark file, for a later read             |         |
-| `--max-mb`              | (`read`) Most MB read per file                                                        | `2048`  |
-| `--max-seconds`         | (`read`) Most seconds the read takes; what was read is kept                           | `600`   |
-| `--file`                | (`parse`) A server log file (repeatable)                                              |         |
-| `--phase`               | (`summary`) `on` or `off`: reads `search-log-acs-<phase>.json` in `--dir`             |         |
-| `--logged-queries-file` | (`summary`) The searches loaded while debug logging was on                            |         |
-| `--dir`                 | (`summary`) Folder with the search logs                                               |         |
-
-### How the Read Works
-
-Each file is read from its marked size; a file that is new since the mark (a new day or app server) is read from the start, and a file that is now smaller than marked (rotated) is read whole. Each range is fetched with HTTP Range requests in 4 MB parts, 8 at a time, and parsed in order, so a log that keeps growing is not followed. A request with no data for 60 seconds is retried; a part that fails 3 times is skipped and reported, and its searches are missing. `--max-mb` and `--max-seconds` bound the read.
-
-### Output
-
-```text
-Read 412 MB from 2 files in 38 s: 12 searches (12 storefront, 0 API).
-NOTE: The search lines are read from the debug log over WebDAV. ...
-```
-
-Warnings follow for a file whose read stopped early, skipped parts, or a capped file. `WARN: no search lines found` means debug logging was off while the searches ran.
-
-The search log JSON has `schemaVersion`, `kind` (`search-log`), `window` (first and last line time), `searches`, `events` (circuit breaker state changes), and `source` (the server, the marks, and what was read per file). Each search has `time`, `source` (`storefront` or `api`), `pipeline` (the controller, or `productSearch`), `request`, `query`, `category`, `mode` (the effective search mode), `total`, `inPage`, `endpoint`, and `calls`: each request to Agentic Commerce Search with its `payload` (without session data), `totalHits`, `ms`, `facetFields`, `productIds`, `facetIds`, `slow`, `errors`, and `warnings`. Tokens, passwords, and secrets are redacted from kept messages.
-
-With `--json`, the command prints the file written, the search counts, and, for `read`, `warnings` (the caveat) instead.
-
 ## b2c search storefront report
 
 [BETA] Builds a plain-language HTML report of the storefront search results page with Agentic Commerce Search on and off, next to the Shopper Search API with ACS (semantic) and native (lexical) search. It reads the captures in a folder by name and only reads them; it needs no configuration and sends no request.
@@ -800,7 +709,6 @@ b2c search storefront report [--dir <folder>] [--output <file>] [flags]
 | `storefront-acs-on.json`, `storefront-acs-off.json`         | `b2c search storefront capture` with ACS on and off                                             |
 | `scapi-semantic-24.json`, `scapi-lexical-24.json`           | `b2c search capture --search-mode semantic` and `lexical` (`-24` is `--api-suffix`)             |
 | `sort-plan.json` and the sort captures it names             | the sort pass: every storefront sort option with ACS on, and the native price sort with ACS off |
-| `search-log-acs-on.json`, `search-log-acs-off.json`         | `b2c search storefront log read`                                                                |
 | `scapi-semantic-matched.json`, `scapi-lexical-matched.json` | SCAPI with ACS and native search, sent with the storefront's search parameters (step 7e)        |
 | `availability-check.json`                                   | the check of whether the storefront shows orderable products only                               |
 | `storefront-sample-queries.txt`                             | the sample searches the filters, variants, and prices tables compare                            |
@@ -820,7 +728,7 @@ Only the first storefront or SCAPI capture is required. A capture that is not th
 
 ### What the Report Shows
 
-A box at the top counts the problems identified by level (fix first, look into, good to know) and opens the list. Then: search results and totals for every query, with the engine that served each storefront search; sorting; filters (facets); products and variants against SCAPI; and, with a server log, the ACS requests the storefront sent. Like `b2c search diff`, it reports differences only and has no pass or fail verdict.
+A box at the top counts the problems identified by level (fix first, look into, good to know) and opens the list. Then: search results and totals for every query, with the engine that served each storefront search, read from the page URL; sorting; filters (facets); and products and variants against SCAPI. The SCAPI · ACS and SCAPI · Native columns come from the captures sent with the storefront's search parameters (step 7e) for each search they cover, marked "storefront parameters", and from the default captures for the rest. Like `b2c search diff`, it reports differences only and has no pass or fail verdict.
 
 ### Examples
 
@@ -855,65 +763,62 @@ Playwright must be installed in the working folder (see [Playwright](#playwright
 
 ### Steps
 
-| Step  | Command it runs                                 | What it does                                                             |
-| ----- | ----------------------------------------------- | ------------------------------------------------------------------------ |
-| 1, 2  |                                                 | Checks the inputs and logins, and prints them                            |
-| 3, 3a | `b2c search status --wait-for`                  | Checks that ACS is in the state the phase needs, or waits for the switch |
-| 4     | `b2c search storefront capture`, `sorts`        | Probes the search page and plans the sort captures                       |
-| 5     | `b2c search storefront capture`                 | Captures every query as a full page                                      |
-| 5b    | `b2c search storefront capture --sorts`         | Captures the sort orders on the sort searches                            |
-| 6     | `b2c search capture`                            | ACS on, with SCAPI: captures the Shopper Search API with ACS and native  |
-| 6b    | `b2c search storefront api-sorts`               | ACS on, with SCAPI: captures each storefront sort option the API offers  |
-| 7–7c  | `b2c search storefront notes`                   | Lists failed searches, the parameters applied, and category searches     |
-| 7d    | `b2c search storefront log read`, `log summary` | With `--server-log`: reads the server log and says which engine served   |
-| 7e    | `b2c search storefront matched`                 | With SCAPI: asks SCAPI with the storefront's search parameters           |
-| 7f    | `b2c search storefront availability`            | With SCAPI: tells whether the storefront shows only orderable products   |
-| 8     | `b2c search storefront report`                  | Builds the report                                                        |
-| 9     | `b2c search status --wait-for serving`          | Waits for ACS to be switched back on                                     |
+| Step  | What it does                                                             |
+| ----- | ------------------------------------------------------------------------ |
+| 1, 2  | Checks the inputs and logins, and prints them                            |
+| 3, 3a | Checks that ACS is in the state the phase needs, or waits for the switch |
+| 4     | Probes the search page and plans the sort captures                       |
+| 5     | Captures every query as a full page                                      |
+| 5b    | Captures the sort orders on the sort searches                            |
+| 6     | ACS on, with SCAPI: captures the Shopper Search API with ACS and native  |
+| 6b    | ACS on, with SCAPI: captures each storefront sort option the API offers  |
+| 7–7c  | Lists failed searches, the parameters applied, and category searches     |
+| 7e    | With SCAPI: asks SCAPI with the search parameters the storefront applied |
+| 7f    | With SCAPI: tells whether the storefront shows only orderable products   |
+| 8     | Builds the report                                                        |
+| 9     | Waits for ACS to be switched back on                                     |
 
-Each step can also be run on its own; see the sections that follow.
+Step 7e reads the search parameters from the storefront pages: the "more results" and sort menu links of each page carry the refinements and the sort rule the server applied, even when the search URL does not. Step 7f compares the API totals with and without `orderable_only=true` with the totals the storefront page shows. Each phase also writes the storefront's network requests to `storefront-acs-<phase>-network.json`.
 
 ### Configuration
 
-The Shopper Search API settings (tenant ID, short code, site ID, SLAS client ID and secret) and the instance for `--server-log` resolve as in the other `b2c` commands: flags, then `SFCC_*` variables, then `dw.json` and the configuration plugins. Run `b2c setup inspect` to see what is resolved and where each value comes from. With none of the four Shopper Search API settings resolved, the command asks in a terminal whether to compare with SCAPI too (and runs storefront only otherwise). A setting that is still missing is asked for in a terminal, for this run only; without a terminal the command stops and names the ones missing. The SLAS client is private when `--slas-client-type private` is passed or a secret is set; otherwise it is asked in a terminal. A private client needs `SFCC_SLAS_CLIENT_SECRET`; a public one (`--slas-client-type public`) gets the guest token through PKCE.
+The Shopper Search API settings (tenant ID, short code, site ID, SLAS client ID and secret) resolve as in the other `b2c` commands: flags, then `SFCC_*` variables, then `dw.json` and the configuration plugins. Run `b2c setup inspect` to see what is resolved and where each value comes from. With none of the four Shopper Search API settings resolved, the command asks in a terminal whether to compare with SCAPI too (and runs storefront only otherwise). A setting that is still missing is asked for in a terminal, for this run only; without a terminal the command stops and names the ones missing. The SLAS client is private when `--slas-client-type private` is passed or a secret is set; otherwise it is asked in a terminal. A private client needs `SFCC_SLAS_CLIENT_SECRET`; a public one (`--slas-client-type public`) gets the guest token through PKCE.
 
-The storefront login is `--storefront-user` (`SFCC_STOREFRONT_USER`) with the password in `SFCC_STOREFRONT_PASSWORD`; set both or neither. The server log is read over WebDAV with a Business Manager user and its WebDAV access key, `SFCC_USERNAME` and `SFCC_PASSWORD`; the user needs read access to Logs. A secret that is missing stops the command with the variable to set in your shell; it is never asked for, and no configuration file is written.
+The storefront login is `--storefront-user` (`SFCC_STOREFRONT_USER`) with the password in `SFCC_STOREFRONT_PASSWORD`; set both or neither. A secret that is missing stops the command with the variable to set in your shell; it is never asked for, and no configuration file is written.
 
 When no queries are given and the queries file is missing, the command asks for the queries in a terminal and saves them to the queries file.
 
 ### Flags
 
-| Flag                                            | Description                                                                                                                         | Default                      |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `--phase`                                       | `both`: ACS on, wait for the switch, ACS off, wait for ACS on again; `on` or `off`: one phase                                       | `both`                       |
-| `--base-url`                                    | Storefront origin                                                                                                                   |                              |
-| `--storefront-user`                             | Storefront Basic auth username; the password comes from `SFCC_STOREFRONT_PASSWORD`                                                  | `SFCC_STOREFRONT_USER`       |
-| `--queries-file`, `--query`                     | The queries, in a file or inline (repeatable), not both                                                                             | `queries.txt`                |
-| `--sample-query`                                | A search the report compares filters, variants, and prices for (repeatable)                                                         |                              |
-| `--acs-sort-query`                              | ACS on: every storefront sort option runs on these searches (repeatable)                                                            | two queries of 3+ words      |
-| `--native-sort-query`                           | ACS off: the native price low to high sort runs on these searches (repeatable)                                                      | two one-word queries         |
-| `--search-path`                                 | Search page path                                                                                                                    | `/search`                    |
-| `--query-param`, `--sort-param`, `--size-param` | The search page parameters                                                                                                          | `q`, `srule`, `sz`           |
-| `--limit`                                       | Products per search, storefront and API                                                                                             | `24`                         |
-| `--concurrency`                                 | Storefront queries searched at the same time                                                                                        | `4`                          |
-| `--timeout`                                     | Page load timeout per search in ms                                                                                                  | `45000`                      |
-| `--all-requests`                                | Load third-party scripts and calls on the storefront pages too                                                                      | `false`                      |
-| `--probe-query`                                 | Query used to probe the page                                                                                                        | the first query              |
-| `--tenant-id`, `--short-code`, `--site-id`      | The Shopper Search API site                                                                                                         |                              |
-| `--slas-client-id`, `--slas-client-secret`      | The SLAS client; with a secret it is a private client                                                                               |                              |
-| `--slas-client-type`                            | `private` (needs `SFCC_SLAS_CLIENT_SECRET`) or `public` (PKCE); asked in a terminal when unset                                      |                              |
-| `--redirect-uri`, `--locale`, `--currency`      | As in `b2c search capture`                                                                                                          |                              |
-| `--status-query`                                | Multi-word query for the ACS status check (repeatable)                                                                              | two multi-word queries       |
-| `--wait-minutes`                                | How long each wait for the ACS switch lasts                                                                                         | `30`                         |
-| `--report`                                      | Report file                                                                                                                         | `storefront-acs-report.html` |
-| `--headed`, `--no-screenshots`                  | Show the browser; skip the screenshot per query                                                                                     | `false`                      |
-| `--skip-api`                                    | Phase on: do not capture the Shopper Search API                                                                                     | `false`                      |
-| `--storefront-only`                             | Leave the Shopper Search API out; you confirm each ACS switch                                                                       | `false`                      |
-| `--server-log`                                  | Read the configured instance's server log for the ACS on searches                                                                   | `false`                      |
-| `--log-acs-off`, `--log-query`, `--log-all`     | With `--server-log`: log the ACS off searches too, name the searches to log (the sort searches are always logged), or log every one | `false`                      |
-| `--no-matched-api`, `--no-availability-check`   | Skip step 7e or 7f                                                                                                                  | `false`                      |
-| `--force`                                       | Continue when a check does not match the phase, without waiting                                                                     | `false`                      |
-| `--yes`, `-y`                                   | Do not ask for confirmation                                                                                                         | `false`                      |
+| Flag                                            | Description                                                                                    | Default                      |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------- |
+| `--phase`                                       | `both`: ACS on, wait for the switch, ACS off, wait for ACS on again; `on` or `off`: one phase  | `both`                       |
+| `--base-url`                                    | Storefront origin                                                                              |                              |
+| `--storefront-user`                             | Storefront Basic auth username; the password comes from `SFCC_STOREFRONT_PASSWORD`             | `SFCC_STOREFRONT_USER`       |
+| `--queries-file`, `--query`                     | The queries, in a file or inline (repeatable), not both                                        | `queries.txt`                |
+| `--sample-query`                                | A search the report compares filters, variants, and prices for (repeatable)                    |                              |
+| `--acs-sort-query`                              | ACS on: every storefront sort option runs on these searches (repeatable)                       | two queries of 3+ words      |
+| `--native-sort-query`                           | ACS off: the native price low to high sort runs on these searches (repeatable)                 | two one-word queries         |
+| `--search-path`                                 | Search page path                                                                               | `/search`                    |
+| `--query-param`, `--sort-param`, `--size-param` | The search page parameters                                                                     | `q`, `srule`, `sz`           |
+| `--limit`                                       | Products per search, storefront and API                                                        | `24`                         |
+| `--concurrency`                                 | Storefront queries searched at the same time                                                   | `4`                          |
+| `--timeout`                                     | Page load timeout per search in ms                                                             | `45000`                      |
+| `--all-requests`                                | Load third-party scripts and calls on the storefront pages too                                 | `false`                      |
+| `--probe-query`                                 | Query used to probe the page                                                                   | the first query              |
+| `--tenant-id`, `--short-code`, `--site-id`      | The Shopper Search API site                                                                    |                              |
+| `--slas-client-id`, `--slas-client-secret`      | The SLAS client; with a secret it is a private client                                          |                              |
+| `--slas-client-type`                            | `private` (needs `SFCC_SLAS_CLIENT_SECRET`) or `public` (PKCE); asked in a terminal when unset |                              |
+| `--redirect-uri`, `--locale`, `--currency`      | As in `b2c search capture`                                                                     |                              |
+| `--status-query`                                | Multi-word query for the ACS status check (repeatable)                                         | two multi-word queries       |
+| `--wait-minutes`                                | How long each wait for the ACS switch lasts                                                    | `30`                         |
+| `--report`                                      | Report file                                                                                    | `storefront-acs-report.html` |
+| `--headed`, `--no-screenshots`                  | Show the browser; skip the screenshot per query                                                | `false`                      |
+| `--skip-api`                                    | Phase on: do not capture the Shopper Search API                                                | `false`                      |
+| `--storefront-only`                             | Leave the Shopper Search API out; you confirm each ACS switch                                  | `false`                      |
+| `--no-matched-api`, `--no-availability-check`   | Skip step 7e or 7f                                                                             | `false`                      |
+| `--force`                                       | Continue when a check does not match the phase, without waiting                                | `false`                      |
+| `--yes`, `-y`                                   | Do not ask for confirmation                                                                    | `false`                      |
 
 ### Examples
 
@@ -931,113 +836,6 @@ b2c search storefront run --base-url https://www.example.com --queries-file quer
 ### Output
 
 Each step prints a heading (`== 5. ...`) and its result. The run stops with `ERROR:` and the fix when a check fails, for example when ACS is not serving for phase on, a page answers 401, or no product tile is read. When a wait runs out, the captures so far are kept; run the same command with `--phase off` to finish.
-
-## b2c search storefront sorts
-
-[BETA] Plans the storefront sort captures of a phase and writes them to `sort-plan.json`. It reads the probe capture of the phase (`probe-acs-<phase>.json`). With ACS on, it takes every option of the storefront sort menu, custom ones included, and matches each by ID or label to the options the Shopper Search API with ACS offers (`--api-capture`). With ACS off, it takes the native price low to high sort; with `--acs-capture` it fails while the page still lists the ACS sort IDs, which means the page is cached. It prints the `--sorts` value for `b2c search storefront capture`.
-
-```bash
-b2c search storefront sorts --phase on|off [--dir <folder>] [flags]
-```
-
-| Flag                  | Description                                                         | Default                               |
-| --------------------- | ------------------------------------------------------------------- | ------------------------------------- |
-| `--phase`             | `on` or `off` (required)                                            |                                       |
-| `--dir`               | Folder with the storefront test files                               | `.`                                   |
-| `--probe`             | Probe capture of the phase in `--dir`                               | `probe-acs-<phase>.json`              |
-| `--sort-queries-file` | Sort searches of the phase in `--dir`                               | `storefront-sort-queries-<phase>.txt` |
-| `--api-capture`       | ACS on: Shopper Search API capture with ACS, to match the sort IDs  |                                       |
-| `--acs-capture`       | ACS off: a capture with the ACS sort options, to find a cached page |                                       |
-| `--force`             | ACS off: continue when the page still lists the ACS sort IDs        | `false`                               |
-
-```bash
-b2c search storefront sorts --phase on --api-capture scapi-semantic-24.json
-b2c search storefront sorts --phase off --acs-capture scapi-semantic-24.json
-```
-
-With `--json`, the command prints `sorts`, `sortsFlag`, `warnings`, and with ACS off `stale` (the ACS sort IDs the page still lists).
-
-## b2c search storefront merge
-
-[BETA] Joins the two storefront capture passes of a phase. With the server log, the searches loaded while debug logging is on are captured first (`storefront-acs-<phase>-logged.json`) and the others after (`storefront-acs-<phase>-rest.json`). `merge` joins them, and their network logs, into `storefront-acs-<phase>.json` in the order of the query list, and removes the parts.
-
-```bash
-b2c search storefront merge --phase on --queries-file queries.txt [--dir <folder>]
-```
-
-With `--json`, the command prints `written`, the files written.
-
-## b2c search storefront matched
-
-[BETA] Asks the Shopper Search API with the search parameters the storefront applied, so the report compares the two like for like. By default it reads them from the storefront capture of the phase (`storefront-acs-<phase>.json`): the "more results" and sort menu links of each page carry the refinements and the sort rule the server applied, even when the search URL does not (`searchParams.addedRefinements` and `added`). Each attribute is mapped to its Shopper Search API ID (`c_` for custom attributes), and the searches are grouped by identical options; searches whose page showed no such link get the options of the largest group. With ACS on (`--phase on`) it captures `--search-mode semantic` into `scapi-semantic-matched.json`; with ACS off, `--search-mode lexical` into `scapi-lexical-matched.json`. When the pages applied nothing beyond the search URL, it skips and connects to nothing.
-
-With `--logged-queries-file`, it reads the storefront's ACS requests from the server log (`search-log-acs-on.json`) instead, and the searches that were not logged get the options most logged searches were sent with.
-
-It needs the Shopper Search API settings, as `b2c search capture` does.
-
-```bash
-b2c search storefront matched --queries-file queries.txt [--phase off] [flags]
-```
-
-| Flag                     | Description                                                                                  | Default |
-| ------------------------ | -------------------------------------------------------------------------------------------- | ------- |
-| `--queries-file`         | The query list (required)                                                                    |         |
-| `--phase`                | `on` or `off`: the storefront capture to read and the search mode to capture with            | `on`    |
-| `--logged-queries-file`  | Read the server log instead: the searches loaded while debug logging was on, from `log pick` |         |
-| `--dir`                  | Folder with the storefront test files                                                        | `.`     |
-| `--limit`                | Products per search, as in the file names `scapi-semantic-<limit>.json`                      | `24`    |
-| `--locale`, `--currency` | Used unless the storefront request sets one                                                  |         |
-
-The report shows SCAPI · ACS and SCAPI · Native from these captures for each search they cover, marked "storefront parameters", and the default captures for the rest.
-
-With `--json`, the command prints `groups`, `lines`, and `written`.
-
-## b2c search storefront availability
-
-[BETA] Tells whether the storefront shows only orderable products, which decides whether like-for-like Shopper Search API captures use `--refine orderable_only=true`. With the server log (`--logged-queries-file` and `search-log-acs-on.json`), the storefront's ACS requests settle it. Without it, the API totals with and without `orderable_only`, and with the storefront's default filters, are compared with the totals the storefront page shows (`storefront-acs-on.json`). It writes `availability-check.json`, which the report reads.
-
-```bash
-b2c search storefront availability [--queries-file <file> --logged-queries-file <file>] [flags]
-```
-
-The flags are those of `matched`, with `--queries-file` and `--logged-queries-file` optional (both or neither), and `--locale` and `--currency` the locale and currency to search in.
-
-With `--json`, the command prints `lines` and `orderableOnly` (absent when it cannot be told).
-
-## b2c search storefront api-sorts
-
-[BETA] Captures the Shopper Search API with ACS for each storefront sort option the API offers too (the `scapiId` in `sort-plan.json`, from `sorts --api-capture`), on the sort searches. With the server log (`--logged-queries-file`), each search is sent with the parameters the storefront sent ACS, with only the sort replaced; without it, with the default settings. It writes `scapi-semantic-<limit>-<name>.json` for each sort.
-
-```bash
-b2c search storefront api-sorts [--sort-queries-file <file>] [--queries-file <file> --logged-queries-file <file>] [flags]
-```
-
-The flags are those of `matched`, with `--queries-file` and `--logged-queries-file` optional, and `--sort-queries-file`, the sort searches in `--dir` (default `storefront-sort-queries-on.txt`). It fails when no sort in the plan has an API ID.
-
-With `--json`, the command prints `lines` and `written`.
-
-## b2c search storefront notes
-
-[BETA] Summarizes the storefront captures of a phase: the failed searches per capture file, the search parameters the storefront applied that the search URL does not carry (read from the "more results" and sort menu URLs), the searches served as a category or redirected, and, unless `--storefront-only`, the filters or query changes the Shopper Search API reported applying on its own. The files are only read.
-
-```bash
-b2c search storefront notes --phase on|off [--file <capture>]... [flags]
-```
-
-| Flag                | Description                                                             | Default                       |
-| ------------------- | ----------------------------------------------------------------------- | ----------------------------- |
-| `--phase`           | `on` or `off` (required)                                                |                               |
-| `--dir`             | Folder with the storefront test files                                   | `.`                           |
-| `--file`            | Capture file in `--dir` to list failed searches for (repeatable)        | `storefront-acs-<phase>.json` |
-| `--limit`           | Products per search, as in the file names `scapi-semantic-<limit>.json` | `24`                          |
-| `--storefront-only` | Leave the Shopper Search API out                                        | `false`                       |
-
-```bash
-b2c search storefront notes --phase on --file storefront-acs-on.json --file scapi-semantic-24.json
-b2c search storefront notes --phase off --storefront-only
-```
-
-With `--json`, the command prints `failures`, `failed`, `applied`, `categories`, and `api`.
 
 ## Workflows
 

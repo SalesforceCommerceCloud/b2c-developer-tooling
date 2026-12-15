@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
-/* eslint-disable @typescript-eslint/no-explicit-any -- the report reads capture, log, and plan JSON as the other commands write it, without a schema */
+/* eslint-disable @typescript-eslint/no-explicit-any -- the report reads capture and plan JSON as the other commands write it, without a schema */
 /**
  * The storefront search report: a plain-language HTML page of the storefront search results with
  * Agentic Commerce Search on and off, next to the Shopper Search API with ACS (semantic) and native
@@ -15,9 +15,8 @@
  * - `storefront-acs-on.json`, `storefront-acs-off.json` (`b2c search storefront capture`)
  * - `scapi-semantic<api>.json`, `scapi-lexical<api>.json` (`b2c search capture`), where `<api>` is
  *   the API suffix (default `-24`)
- * - optional: `sort-plan.json` with the sort captures it names, `search-log-acs-on.json`,
- *   `search-log-acs-off.json`, `search-log-api-matched.json` (`b2c search storefront log read`),
- *   `scapi-semantic-matched.json`, `availability-check.json`, and the sample queries file.
+ * - optional: `sort-plan.json` with the sort captures it names, `scapi-semantic-matched.json`,
+ *   `scapi-lexical-matched.json`, `availability-check.json`, and the sample queries file.
  *
  * A missing capture is shown as "Not captured yet", so the report can be built after phase 1. The
  * files are only read.
@@ -26,7 +25,6 @@
  */
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {captureArgsFromSearchLogPayload, searchLogPayloadDiff, summarizeSearchLog} from './storefront-log.js';
 
 /** Default suffix of the SCAPI capture names, as in `scapi-semantic-24.json`. */
 export const DEFAULT_STOREFRONT_REPORT_API_SUFFIX = '-24';
@@ -71,7 +69,7 @@ export interface StorefrontReportResult {
  * @param dir - The folder with the captures
  * @param options - Report options
  * @returns The HTML and what it covers
- * @throws Error when the folder has no storefront or SCAPI capture, or a file is not a capture or a search log
+ * @throws Error when the folder has no storefront or SCAPI capture, or a file is not a capture
  */
 export function buildStorefrontReport(dir: string, options: StorefrontReportOptions = {}): StorefrontReportResult {
   const now = options.now ?? new Date();
@@ -136,25 +134,10 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
     throw new Error(`No storefront-acs-*.json or scapi-*${API}*.json captures in ${dir}`);
   }
 
-  // The server log read during each phase ("b2c search storefront log read"), and the API capture sent with the
-  // storefront's own ACS parameters. All optional.
-  function loadLog(file: any) {
-    const path = join(dir, file);
-    if (!existsSync(path)) return undefined;
-    const l = JSON.parse(readFileSync(path, 'utf8'));
-    if (l?.kind !== 'search-log' || !Array.isArray(l.searches)) throw new Error(`${file} is not a search log`);
-    files.push(file);
-    return l;
-  }
-  const logs: Record<string, any> = {
-    on: loadLog('search-log-acs-on.json'),
-    off: loadLog('search-log-acs-off.json'),
-    api: NO_API ? undefined : loadLog('search-log-api-matched.json'),
-  };
   const matchedCap = NO_API ? undefined : load('scapi-semantic-matched.json');
   // Like for like: the SCAPI columns of the default order take the captures sent with the
-  // storefront's parameters (step 7e: scapi-semantic-matched.json for SCAPI · ACS, from the server log
-  // or the pages; scapi-lexical-matched.json for SCAPI · Native, from the pages) for every search
+  // storefront's parameters (step 7e, from the pages: scapi-semantic-matched.json for SCAPI · ACS,
+  // scapi-lexical-matched.json for SCAPI · Native) for every search
   // they have, and the default captures for the rest.
   const matchedCaps: Record<string, any> = {
     sem: matchedCap,
@@ -179,7 +162,7 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
     };
   }
   // Whether the storefront shows only orderable products ("b2c search storefront availability", step 7f of the run): from
-  // the server log, or from SCAPI totals with and without orderable_only against the storefront.
+  // SCAPI totals with and without orderable_only against the storefront.
   const availability = (() => {
     const path = join(dir, 'availability-check.json');
     if (NO_API || !existsSync(path)) return undefined;
@@ -389,25 +372,6 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
   };
   const pending = (ch: any, key: any) => !ch.caps[key];
 
-  // --- Server log -------------------------------------------------------------------
-
-  const logCache = new Map();
-  // What the server log says about one query in one phase (key on, off, or api), or undefined.
-  function logOf(query: any, key: any) {
-    if (!logs[key]) return undefined;
-    const k = `${key}|${query.toLowerCase()}`;
-    if (!logCache.has(k))
-      logCache.set(k, summarizeSearchLog(logs[key], query, key === 'api' ? 'api' : 'storefront') ?? null);
-    return logCache.get(k) ?? undefined;
-  }
-  // Attribute IDs as the Shopper Search API names them (custom ones with c_), from the API captures.
-  const knownIds = [
-    ...new Set(
-      [base.caps.sem, base.caps.lex, matchedCap].flatMap((c) =>
-        (c?.results ?? []).flatMap((r: any) => (r.refinements ?? []).map((f: any) => f.attributeId)),
-      ),
-    ),
-  ];
   const attrKey = (a: any) => {
     const k = norm(
       String(a ?? '')
@@ -416,58 +380,12 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
     );
     return k === 'category id' ? 'cgid' : k;
   };
-  // The filters ACS returned for the search's main product request, by attribute, or undefined.
-  function acsFacets(s: any) {
-    const ids = s?.product?.facetIds ?? s?.product?.facetFields;
-    return ids ? new Map(ids.map((x: any) => [attrKey(x), x])) : undefined;
-  }
-  // Storefront searches in the ACS off log outside the query list that still reached ACS.
-  const offOthers = () => {
-    const listed = new Set(base.rows.map((r: any) => norm(r.query)));
-    return (logs.off?.searches ?? []).filter(
-      (s: any) => s.source === 'storefront' && (s.calls.length || s.mode === 'SEMANTIC') && !listed.has(norm(s.query)),
-    );
-  };
-  const ms = (n: any) => `${fmtN(n)} ms`;
   const fmtN = (n: any) => Number(n).toLocaleString('en-US');
 
-  // The engine that served a storefront search, as the server log reports it. tone: acs, native,
-  // warn (not what the phase should get), bad (ACS was asked but did not answer), muted.
-  function served(s: any, key: any) {
-    if (!s) return {tone: 'muted', text: 'Not in the server log'};
-    // With ACS off no search may reach the ACS search service, from any pipeline.
-    if (key === 'off' && (s.calls || s.engine === 'acs' || s.engine === 'mixed'))
-      return {tone: 'bad', text: `Went through ACS (Cimulate) with ACS off: ${plural(s.calls, 'request')}`};
-    if (s.engine === 'none') return {tone: 'muted', text: 'No results-page search in the server log'};
-    if (s.semanticWithoutCall)
-      return {
-        tone: 'bad',
-        text: `ACS, but the ACS search service was not called on ${plural(s.semanticWithoutCall, 'search request')}`,
-      };
-    if (s.engine === 'native')
-      return key === 'on'
-        ? {tone: 'warn', text: 'Native search (fell back with ACS on)'}
-        : {tone: 'native', text: 'Native search'};
-    if (s.engine === 'mixed')
-      return {tone: 'warn', text: `Mixed: ${s.modes.SEMANTIC ?? 0} ACS, ${s.modes.LEXICAL ?? 0} native`};
-    if (s.errors.some((e: any) => /time.?out|timed out/i.test(e)))
-      return {tone: 'bad', text: `ACS (Cimulate) timed out on ${plural(s.unanswered || 1, 'request')}`};
-    if (s.unanswered || s.errors.length)
-      return {
-        tone: 'bad',
-        text: `ACS (Cimulate) did not answer ${s.unanswered} of ${plural(s.calls, 'request')}${s.errors.length ? ', with errors' : ''}`,
-      };
-    return {tone: 'acs', text: 'ACS (Cimulate)'};
-  }
-  const callsText = (s: any) =>
-    s?.calls
-      ? `${s.answered} of ${plural(s.calls, 'ACS request')} answered${s.avgMs !== undefined ? `, ${ms(s.avgMs)} on average, up to ${ms(s.maxMs)}` : ''}${s.slow ? `; ${s.slow} over the slow-call threshold` : ''}`
-      : 'no requests to ACS';
   // Table 1's engine column: per phase, the engine that served the storefront search, from the
-  // server log when it has the search, else from the page URL: a category ID (cgid) means the search
-  // went to a category page, served by native search; the search phrase without a cgid means a text
-  // search, which ACS serves with ACS on. With ACS off every search is native search.
-  const logIncomplete = (key: any) => (logs[key]?.source?.files ?? []).some((f: any) => f.error || f.capped);
+  // page URL: a category ID (cgid) means the search went to a category page, served by native
+  // search; the search phrase without a cgid means a text search, which ACS serves with ACS on.
+  // With ACS off every search is native search.
   const scapiEngine = (query: any) => {
     const r = base.caps.sem?.results.find((x: any) => norm(x.query) === norm(query));
     return r && ok(r) ? r.effectiveSearchMode : undefined;
@@ -513,40 +431,9 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
   }
   function engineOf(query: any, key: any): {tone: string; text: string; title?: string} {
     if (pending(base, key)) return {tone: 'muted', text: 'Not captured yet'};
-    const s = logs[key] ? logOf(query, key) : undefined;
-    if (s) {
-      const v = served(s, key);
-      const short =
-        v.tone === 'acs'
-          ? 'Semantic'
-          : v.tone === 'native'
-            ? 'Lexical'
-            : /timed out/.test(v.text)
-              ? 'Semantic timed out'
-              : /did not answer|not called/.test(v.text)
-                ? 'Semantic, no answer'
-                : /fell back/.test(v.text)
-                  ? 'Lexical (fallback)'
-                  : /with ACS off/.test(v.text)
-                    ? 'Semantic'
-                    : v.text;
-      const cat = s.category ? `; served as category ${s.category}` : '';
-      return {tone: v.tone, text: short, title: `${v.text}${cat} (server log)`};
-    }
     const pg = pageEngine(query, key);
-    const why = !logs[key]
-      ? key === 'off' && logs.on
-        ? 'server log not read with ACS off'
-        : 'server log not read'
-      : logIncomplete(key)
-        ? 'not in the server log; the read stopped early'
-        : 'not in the server log';
-    if (pg)
-      return {
-        ...pg,
-        title: pg.why ? `${pg.why[0].toUpperCase()}${pg.why.slice(1)} (${why})` : why,
-      };
-    return {tone: 'muted', text: 'Unknown', title: why};
+    if (pg) return {...pg, title: pg.why ? `${pg.why[0].toUpperCase()}${pg.why.slice(1)}` : undefined};
+    return {tone: 'muted', text: 'Unknown', title: 'the page URL does not show the search'};
   }
   function engineCell(query: any) {
     // One engine per search: the one that served it with ACS on. With ACS off every search is
@@ -559,11 +446,6 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
     const offOdd = off.tone !== 'native' && off.tone !== 'muted';
     return `${line('on', 'ACS on')}${offOdd ? line('off', 'ACS off') : ''}`;
   }
-  const servedLine = (s: any, key: any) => {
-    const v = served(s, key);
-    return `<div class="srv"><span class="eng ${v.tone}">${esc(v.text)}</span>${s?.calls ? `<span class="small"> · ${esc(callsText(s))}</span>` : ''}</div>`;
-  };
-
   // Filters the storefront applies to every search (addedRefinements, as isRecipe=false), by
   // attribute. The page can still show them as a filter group (for example on a second tab's
   // filter bar), but shoppers do not choose them, so the filter comparisons leave them out.
@@ -573,8 +455,7 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
       for (const f of r.searchParams?.addedRefinements ?? []) defaultFilters.set(attrKey(f.split('=')[0]), f);
   const isDefaultFilter = (f: any) => defaultFilters.has(attrKey(f.attributeId));
 
-  // Captures taken on different days, or long before or after the server log was read, describe
-  // different states of the site.
+  // Captures taken on different days describe different states of the site.
   const capDates = [
     ...checks.flatMap((ch) => COLS.filter((c) => ch.caps[c.key]).map((c) => [c.file(ch.suffix), ch.caps[c.key]])),
     ...(matchedCap ? [['scapi-semantic-matched.json', matchedCap]] : []),
@@ -587,14 +468,6 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
     ? (Math.max(...capDates.map((x) => Date.parse(x.at))) - Math.min(...capDates.map((x) => Date.parse(x.at)))) / 36e5
     : 0;
   const staleCaps = spreadH > 24;
-  // A storefront capture the server log of its phase does not cover (read on another day).
-  const logMismatch = ['on', 'off']
-    .filter((k) => logs[k]?.window?.from && base.caps[k]?.capturedAt)
-    .filter((k) => {
-      const at = Date.parse(base.caps[k].capturedAt);
-      return at < Date.parse(logs[k].window.from) - 6 * 36e5 || at > Date.parse(logs[k].window.to) + 6 * 36e5;
-    });
-
   // --- Table 1: every search ------------------------------------------------------
 
   // Green: the product is also in the top 10 of the column it is compared with first.
@@ -722,11 +595,6 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
             `The storefront finds far more with ACS ${on.total > off.total ? 'on' : 'off'} (${on.total} vs ${off.total}).`,
           ),
         );
-    }
-    for (const key of ['on', 'off'].filter((k) => logs[k] && !pending(ch, k))) {
-      const v = served(logOf(row.query, key), key);
-      if (v.tone === 'warn' || v.tone === 'bad')
-        out.push(point('warn', `Server log, ${esc(label[key])}: ${esc(v.text)}.`));
     }
     if (ch === base)
       for (const h of HYD) {
@@ -1453,24 +1321,14 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
         }
         return m;
       };
-      for (const [name, {qs, f}] of only('off', 'on')) {
-        // The server log says whether ACS returned this filter for these searches.
-        const logged = qs.map((q: any) => acsFacets(logOf(q, 'on'))).filter(Boolean);
-        const notReturned = logged.length && logged.every((m: any) => !m.has(facetKey(f)));
+      for (const [name, {qs}] of only('off', 'on'))
         add(
           'medium',
           `The “${esc(name)}” filter is missing with ACS on`,
-          `Shoppers see it with ACS off but not with ACS on, on ${plural(qs.length, 'search')}: ${quoteList(qs, 4)}.${
-            notReturned
-              ? ` The server log shows ACS does not return <code>${esc(f.attributeId)}</code> for these searches; it returned ${[...new Set(logged.flatMap((m: any) => [...m.values()]))].map((x) => `<code>${esc(x)}</code>`).join(', ')}.`
-              : ''
-          }`,
-          notReturned
-            ? 'ACS does not return this attribute as a filter. Check that it is set up as a search refinement in the ACS configuration and that the catalog has been indexed since.'
-            : 'Check that this filter is set up as a search refinement ACS returns, and that its values have products.',
+          `Shoppers see it with ACS off but not with ACS on, on ${plural(qs.length, 'search')}: ${quoteList(qs, 4)}.`,
+          'Check that this filter is set up as a search refinement ACS returns, and that its values have products.',
           'facets',
         );
-      }
       for (const [name, {qs}] of only('on', 'off'))
         add(
           'info',
@@ -1494,110 +1352,13 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
         );
     }
 
-    // Server log: which engine served each storefront search, and whether ACS (Cimulate) answered.
-    if (logs.on && have('on')) {
-      const logged = rows.map((r: any) => ({r, s: logOf(r.query, 'on')}));
-      const notIn = logged.filter((x: any) => !x.s);
-      const fell = logged.filter((x: any) => x.s && (x.s.engine === 'native' || x.s.engine === 'mixed'));
-      const noAnswer = logged.filter(
-        (x: any) => x.s && (x.s.unanswered || x.s.errors.length || x.s.semanticWithoutCall),
-      );
-      const slow = logged.filter((x: any) => x.s?.slow);
-      if (fell.length)
-        add(
-          'high',
-          `${plural(fell.length, 'search')} ${fell.length === 1 ? 'was' : 'were'} served by native search with ACS on`,
-          `The server log shows the storefront used native (lexical) search for ${quoteList(fell.map((x: any) => x.r.query))}. Shoppers get native results there even though ACS is on.`,
-          'Check the ACS search dashboard for these searches; single-word searches and category pages can be served by native search on purpose.',
-          'serverlog',
-        );
-      if (noAnswer.length)
-        add(
-          'high',
-          `The ACS search service (Cimulate) did not answer on ${plural(noAnswer.length, 'search')}`,
-          `${quoteList(noAnswer.map((x: any) => `${x.r.query} (${x.s.answered} of ${x.s.calls} answered)`))}.${noAnswer.some((x: any) => x.s.errors.length) ? ` Errors: ${esc(noAnswer.flatMap((x: any) => x.s.errors)[0])}` : ''}`,
-          'Check the connection from the instance to the ACS search service: the service status, the errors in the server log, and the circuit breaker state.',
-          'serverlog',
-        );
-      const extra = new Map();
-      for (const {r, s: sl} of logged) {
-        const acsM = acsFacets(sl);
-        if (!acsM) continue;
-        for (const f of facetsOf(r.res.on) ?? [])
-          if (!acsM.has(facetKey(f)) && facetKey(f) !== 'cgid' && facetKey(f) !== 'price') {
-            const e = extra.get(facetKey(f)) ?? {f, qs: []};
-            e.qs.push(r.query);
-            extra.set(facetKey(f), e);
-          }
-      }
-      for (const {f, qs} of extra.values())
-        add(
-          logMismatch.includes('on') || staleCaps ? 'info' : 'medium',
-          `The “${esc(facetName(f))}” filter on the ACS on page is not among the filters ACS returned`,
-          `The ACS on capture shows it (<code>${esc(f.attributeId)}</code>) on ${plural(qs.length, 'search')}, ${quoteList(qs, 4)}, but the server log shows ACS did not return it.${logMismatch.includes('on') || staleCaps ? ' The capture is from another day than the log, so the page has probably changed since: capture again.' : ''}`,
-          'Capture the storefront again with ACS on. If the filter is still shown, the storefront template adds it on its own.',
-          'serverlog',
-        );
-      if (notIn.length)
-        add(
-          'info',
-          `${plural(notIn.length, 'search')} with ACS on ${notIn.length === 1 ? 'is' : 'are'} not in the server log`,
-          `No search lines for ${quoteList(notIn.map((x: any) => x.r.query))}${notIn.length === rows.length ? '; debug logging was probably off' : ''}.`,
-          'Turn debug logging on in Business Manager before the run, so the server log records each search, then run the phase again.',
-          'serverlog',
-        );
-      if (slow.length)
-        add(
-          'info',
-          `ACS answered slowly on ${plural(slow.length, 'search')}`,
-          `The service's circuit breaker recorded a request over its slow-call threshold on ${quoteList(
-            slow.map((x: any) => `${x.r.query} (up to ${ms(x.s.maxMs)})`),
-            4,
-          )}. Repeated slow calls can open the circuit breaker, and the storefront then falls back to native search.`,
-          'Watch the response times in the ACS search dashboard.',
-          'serverlog',
-        );
-    }
-    if (logs.off && have('off')) {
-      const acs = rows.filter((r: any) => served(logOf(r.query, 'off'), 'off').tone === 'bad');
-      const others = offOthers();
-      if (acs.length || others.length)
-        add(
-          'high',
-          `With ACS off, ${plural(acs.length + others.length, 'search')} still went through ACS (Cimulate)`,
-          `With ACS off no search should reach the ACS search service, but the server log shows requests to it${acs.length ? ` for ${quoteList(acs.map((r: any) => `${r.query} (${plural(logOf(r.query, 'off').calls, 'request')})`))}` : ''}${others.length ? `${acs.length ? ', and' : ' for'} ${plural(others.length, 'other storefront search')} in the log window` : ''}.`,
-          'The switch has not taken effect everywhere: check that Enable Agentic Commerce Search is off and saved, clear the page cache, and run the ACS off phase again.',
-          'serverlog',
-        );
-    }
-
-    if (matchedCap && logs.on && logs.api) {
-      const differ = rows
-        .map((r: any) => ({r, a: logOf(r.query, 'on')?.product?.payload, b: logOf(r.query, 'api')?.product?.payload}))
-        .filter((x: any) => x.a && x.b)
-        .map((x: any) => ({...x, d: searchLogPayloadDiff(x.a, x.b)}))
-        .filter((x: any) => x.d.length);
-      if (differ.length)
-        add(
-          'info',
-          `SCAPI sent ACS a different request than the storefront on ${plural(differ.length, 'search')}`,
-          `${quoteList(
-            differ.map((x: any) => `${x.r.query} (${x.d.slice(0, 3).join(', ')})`),
-            4,
-          )}.`,
-          'Compare the two requests in the server log table; SCAPI column is not a like-for-like check for these.',
-          'serverlog',
-        );
-    }
     if (availability && availability.orderableOnly !== undefined) {
       const flag = availability.orderableOnly ? 'with' : 'without';
       const m = availability.matches;
       add(
         'info',
         `Like-for-like SCAPI captures for this site are ${flag} orderable_only`,
-        availability.method === 'server-log'
-          ? `The server log shows the storefront asks ACS for <code>${esc(availability.field ?? 'no availability filter')}</code>, which ${availability.orderableOnly ? 'keeps orderable products only' : 'keeps products that are not orderable but searchable if unavailable'}.`
-          : `SCAPI totals ${flag} <code>orderable_only=true</code> match the storefront totals on <b>${m[flag]} of ${m.of}</b> searches, against ${m[availability.orderableOnly ? 'without' : 'with']} the other way${availability.refine?.length ? ` (both with ${availability.refine.map((x: any) => `<code>${esc(x)}</code>`).join(', ')}, the storefront's default filter)` : ''}.`,
+        `SCAPI totals ${flag} <code>orderable_only=true</code> match the storefront totals on <b>${m[flag]} of ${m.of}</b> searches, against ${m[availability.orderableOnly ? 'without' : 'with']} the other way${availability.refine?.length ? ` (both with ${availability.refine.map((x: any) => `<code>${esc(x)}</code>`).join(', ')}, the storefront's default filter)` : ''}.`,
         availability.orderableOnly
           ? 'Capture SCAPI with --refine orderable_only=true when comparing it with the storefront.'
           : 'Capture SCAPI without --refine orderable_only=true when comparing it with the storefront; adding it hides products shoppers see.',
@@ -1617,15 +1378,11 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
           );
       }
     }
-    if (staleCaps || logMismatch.length)
+    if (staleCaps)
       add(
         'medium',
-        staleCaps
-          ? 'The captures in this report are from different days'
-          : 'The server log is from another run than the captures',
-        staleCaps
-          ? `They were taken on ${days.join(', ')}. The site may have changed in between (filters, prices, the ACS setup), so differences between columns can come from the date alone.`
-          : `The server log of ${logMismatch.map((k) => esc(label[k])).join(' and ')} was read at another time than its capture, so it does not describe the captured page.`,
+        'The captures in this report are from different days',
+        `They were taken on ${days.join(', ')}. The site may have changed in between (filters, prices, the ACS setup), so differences between columns can come from the date alone.`,
         'Run both phases again in one run, so every column is from the same day.',
         'results',
       );
@@ -1666,263 +1423,6 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
     const rank: Record<string, number> = {high: 0, medium: 1, info: 2};
     return items.sort((a, b) => rank[a.level] - rank[b.level]);
   }
-  // --- Table 5: server log ------------------------------------------------------------
-
-  const matchedRes = (q: any) =>
-    matchedCap?.results.find((r: any) => String(r.query).toLowerCase() === q.toLowerCase());
-  const hasServerLog = Boolean(logs.on || logs.off);
-
-  function logOnCell(row: any) {
-    if (!logs.on) return '<span class="muted">No server log for this phase</span>';
-    const s = logOf(row.query, 'on');
-    if (!s) return servedLine(s, 'on');
-    const lines = [];
-    const v = served(s, 'on');
-    lines.push(`<div><span class="eng ${v.tone}">${esc(v.text)}</span></div>`);
-    lines.push(`<div class="small">${esc(callsText(s))}</div>`);
-    if (s.pipelines.length)
-      lines.push(`<div class="small">From ${s.pipelines.map((x: any) => `<code>${esc(x)}</code>`).join(', ')}</div>`);
-    if (s.category) lines.push(`<div class="small">Category <code>${esc(s.category)}</code></div>`);
-    if (s.product) {
-      if (Number.isFinite(s.product.totalHits))
-        lines.push(
-          `<div>ACS found <b>${fmtN(s.product.totalHits)}</b>${s.total !== undefined && s.total !== s.product.totalHits ? `, the page ${fmtN(s.total)}` : ''}</div>`,
-        );
-      const fm = acsFacets(s);
-      if (fm)
-        lines.push(
-          `<div class="small">Filters ACS returned: ${[...fm.values()].map((x) => `<code>${esc(x)}</code>`).join(', ') || 'none'}</div>`,
-        );
-      if (s.product.payload) {
-        const {args: a, notes} = captureArgsFromSearchLogPayload(s.product.payload, knownIds);
-        lines.push(
-          `<details><summary>Request the storefront sent ACS</summary><div class="small">As capture options: <code>${esc(a.join(' '))}</code>${notes.length ? `<br>${notes.map(esc).join('; ')}` : ''}</div><pre>${esc(JSON.stringify(s.product.payload, null, 1))}</pre></details>`,
-        );
-      }
-    }
-    for (const e of s.errors.slice(0, 2)) lines.push(`<div class="bad small">${esc(e)}</div>`);
-    for (const w of s.warnings.slice(0, 2)) lines.push(`<div class="small">${esc(w)}</div>`);
-    return lines.join('');
-  }
-
-  function logOffCell(row: any) {
-    if (!logs.off) return '<span class="muted">No server log for this phase</span>';
-    const s = logOf(row.query, 'off');
-    if (!s) return servedLine(s, 'off');
-    const v = served(s, 'off');
-    return `<div><span class="eng ${v.tone}">${esc(v.text)}</span></div><div class="small">${esc(callsText(s))}</div>${s.total !== undefined ? `<div>Found <b>${fmtN(s.total)}</b></div>` : ''}${s.category ? `<div class="small">Category <code>${esc(s.category)}</code></div>` : ''}`;
-  }
-
-  function logApiCell(row: any) {
-    const r = matchedRes(row.query);
-    if (!matchedCap) return '<span class="muted">Not captured</span>';
-    if (!r) return missingCell();
-    if (!ok(r)) return `<span class="bad">Failed: ${esc(String(r.error ?? `HTTP ${r.status}`).slice(0, 80))}</span>`;
-    const hits = r.hits ?? [];
-    const lines = [`<div class="total">${fmtN(r.total ?? hits.length)} results</div>`];
-    if (matchedCap.request) {
-      const req = matchedCap.request;
-      const bits = [
-        req.limit && `--limit ${req.limit}`,
-        req.sort && `--sort ${req.sort}`,
-        ...(req.refine ?? []).map((x: any) => `--refine ${x}`),
-      ].filter(Boolean);
-      if (bits.length) lines.push(`<div class="small"><code>${esc(bits.join(' '))}</code></div>`);
-    }
-    if (r.refinements)
-      lines.push(
-        `<div class="small">Filters: ${r.refinements.map((f: any) => esc(facetName(f))).join(', ') || 'none'}</div>`,
-      );
-    lines.push(
-      `<ol>${hits
-        .slice(0, SHOW)
-        .map(
-          (h: any) =>
-            `<li class="${
-              hitsOf(row.res.on)
-                ?.slice(0, TOP)
-                .some((x: any) => same(h, x))
-                ? 'both'
-                : ''
-            }">${esc(h.productName ?? h.productId)}</li>`,
-        )
-        .join('')}</ol>`,
-    );
-    return lines.join('');
-  }
-
-  function logCompare(row: any) {
-    const out = [];
-    const on = logOf(row.query, 'on');
-    const off = logOf(row.query, 'off');
-    if (logs.on) {
-      const v = served(on, 'on');
-      out.push(point(v.tone === 'acs' ? 'ok' : v.tone === 'muted' ? 'muted' : 'warn', `ACS on: ${esc(v.text)}.`));
-    }
-    if (logs.off) {
-      const v = served(off, 'off');
-      out.push(point(v.tone === 'native' ? 'ok' : v.tone === 'muted' ? 'muted' : 'warn', `ACS off: ${esc(v.text)}.`));
-    }
-    const fm = acsFacets(on);
-    const shown = facetsOf(row.res.on);
-    if (fm && shown) {
-      const notRet = shown.filter((f) => !fm.has(facetKey(f)) && !['cgid', 'price'].includes(facetKey(f)));
-      if (notRet.length)
-        out.push(
-          point(
-            'info',
-            `The ACS on capture shows ${notRet.map((f) => `<b>${esc(facetName(f))}</b>`).join(', ')}, which ACS did not return.`,
-          ),
-        );
-      const shownKeys = new Set(shown.map(facetKey));
-      const notShown = [...fm]
-        .filter(([k]) => !shownKeys.has(k) && !defaultFilters.has(k) && k !== 'cgid')
-        .map(([, x]) => x);
-      if (notShown.length)
-        out.push(
-          point(
-            'muted',
-            `ACS returned ${notShown.map((x) => `<code>${esc(x)}</code>`).join(', ')}, which the page does not show.`,
-          ),
-        );
-    }
-    const r = matchedRes(row.query);
-    if (r && ok(r)) {
-      const api = logOf(row.query, 'api');
-      if (on?.product?.payload && api?.product?.payload) {
-        const d = searchLogPayloadDiff(on.product.payload, api.product.payload);
-        out.push(
-          d.length
-            ? point(
-                'info',
-                `SCAPI sent ACS a different request: ${d
-                  .slice(0, 4)
-                  .map((x) => `<code>${esc(x)}</code>`)
-                  .join(', ')}.`,
-              )
-            : point('ok', 'SCAPI sent ACS the same request as the storefront.'),
-        );
-      } else if (logs.api) out.push(point('muted', 'SCAPI request is not in the server log.'));
-      const c = common(hitsOf(row.res.on), r.hits);
-      if (c)
-        out.push(
-          point(
-            c.n >= Math.ceil(c.depth * 0.7) ? 'ok' : c.n ? 'info' : 'warn',
-            `Storefront ACS on vs SCAPI with its parameters: <b>${c.n} of the top ${c.depth}</b> the same.`,
-          ),
-        );
-      if (ok(row.res.on) && row.res.on.total !== undefined && r.total !== undefined && row.res.on.total !== r.total)
-        out.push(point('info', `Totals: storefront ${fmtN(row.res.on.total)}, SCAPI ${fmtN(r.total)}.`));
-    }
-    return points(out);
-  }
-
-  // One line per phase for the box at the top and the summary row.
-  function connectivity() {
-    const res: Record<string, any> = {};
-    for (const key of ['on', 'off']) {
-      if (!logs[key] || pending(base, key)) continue;
-      const ss = base.rows.map((r: any) => logOf(r.query, key));
-      const inLog = ss.filter(Boolean);
-      const acs = inLog.filter((s: any) => s.engine === 'acs').length;
-      const native = inLog.filter((s: any) => s.engine === 'native').length;
-      const calls = inLog.reduce((a: any, s: any) => a + s.calls, 0);
-      const answered = inLog.reduce((a: any, s: any) => a + s.answered, 0);
-      const slow = inLog.reduce((a: any, s: any) => a + s.slow, 0);
-      const msAll = inLog.filter((s: any) => s.maxMs !== undefined);
-      res[key] = {
-        rows: ss.length,
-        inLog: inLog.length,
-        acs,
-        native,
-        calls,
-        answered,
-        slow,
-        maxMs: msAll.length ? Math.max(...msAll.map((s: any) => s.maxMs)) : undefined,
-        endpoint: inLog.find((s: any) => s.endpoint)?.endpoint,
-        good:
-          key === 'on'
-            ? inLog.length === ss.length && acs === inLog.length && answered === calls
-            : acs === 0 && calls === 0 && !offOthers().length,
-        others: key === 'off' ? offOthers().length : 0,
-      };
-    }
-    return res;
-  }
-  const conn = connectivity();
-  const connText = (key: any) => {
-    const c = conn[key];
-    if (!c) return '';
-    return key === 'on'
-      ? `ACS on: <b>${c.acs} of ${plural(c.rows, 'search')}</b> went to ACS${c.native ? `, ${c.native} to native search` : ''}${c.inLog < c.rows ? `, ${c.rows - c.inLog} not in the log` : ''}; Cimulate answered <b>${c.answered} of ${plural(c.calls, 'request')}</b>${c.slow ? ` (${c.slow} slow, up to ${ms(c.maxMs)})` : ''}`
-      : `ACS off: ${c.native} of ${plural(c.rows, 'search')} on native search${c.inLog < c.rows ? `, ${c.rows - c.inLog} not in the log` : ''}; ${c.calls || c.others ? `<b>${plural(c.calls, 'request')} to Cimulate${c.others ? ` and ${plural(c.others, 'other search')} through it` : ''}</b>, expected none` : 'no requests to Cimulate, as expected'}`;
-  };
-  function logSummaryRow() {
-    const cellOn = conn.on
-      ? `<div>${connText('on')}</div>${conn.on.endpoint ? `<div class="small">Service <code>${esc(conn.on.endpoint)}</code></div>` : ''}`
-      : '<span class="muted">No server log</span>';
-    const cellOff = conn.off ? `<div>${connText('off')}</div>` : '<span class="muted">No server log</span>';
-    let cellApi = '<span class="muted">Not captured</span>';
-    const out = [];
-    if (matchedCap) {
-      const rs = base.rows.filter((r: any) => ok(matchedRes(r.query)));
-      const cmp = rs
-        .map((r: any) => ({on: logOf(r.query, 'on')?.product?.payload, api: logOf(r.query, 'api')?.product?.payload}))
-        .filter((x: any) => x.on && x.api);
-      const same = cmp.filter((x: any) => !searchLogPayloadDiff(x.on, x.api).length).length;
-      cellApi = `<div>${plural(rs.length, 'search')} captured with the storefront's parameters</div>${cmp.length ? `<div>Same ACS request as the storefront on <b>${same} of ${cmp.length}</b></div>` : ''}`;
-      if (cmp.length)
-        out.push(
-          point(
-            same === cmp.length ? 'ok' : 'info',
-            `SCAPI sent ACS the same request as the storefront on ${same} of ${plural(cmp.length, 'search')}.`,
-          ),
-        );
-    }
-    if (conn.on) {
-      const c = conn.on;
-      const allAcs = c.acs === c.inLog && c.answered === c.calls;
-      out.push(
-        c.good
-          ? point('ok', 'Every storefront search with ACS on went through ACS, and ACS answered every request.')
-          : allAcs && c.inLog
-            ? point(
-                'info',
-                `Every search in the log went through ACS and was answered; ${plural(c.rows - c.inLog, 'search')} ${c.rows - c.inLog === 1 ? 'is' : 'are'} not in the log.`,
-              )
-            : point('warn', 'Not every storefront search with ACS on was answered by ACS; see the rows below.'),
-      );
-    }
-    if (conn.off)
-      out.push(
-        conn.off.good
-          ? point('ok', 'With ACS off, no storefront search went through Cimulate.')
-          : point('warn', 'With ACS off, storefront searches still went through Cimulate; none should.'),
-      );
-    return `<tr class="sum"><th scope="row" class="query">All searches</th><td class="src">${cellOn}</td>${logs.off ? `<td class="src">${cellOff}</td>` : ''}${NO_API ? '' : `<td class="src">${cellApi}</td>`}<td class="cmp">${points(out)}</td></tr>`;
-  }
-  // Only the searches with requests to Cimulate in the log: with ACS on (the evidence behind table 1's
-  // Engine column), and with ACS off when that log was read (any request there is a problem). The
-  // engine of every other search is in table 1.
-  const logged = base.rows.filter(
-    (row: any) => logOf(row.query, 'on')?.calls || (logs.off && logOf(row.query, 'off')?.calls),
-  );
-  const logRows = () =>
-    logged
-      .map((row: any) => {
-        const cmp = logCompare(row);
-        return `<tr${/class="(warn|info)"/.test(cmp) ? ' class="attn"' : ''}><th scope="row" class="query">${esc(row.query)}</th><td class="src">${logOnCell(row)}</td>${logs.off ? `<td class="src">${logOffCell(row)}</td>` : ''}${NO_API ? '' : `<td class="src">${logApiCell(row)}</td>`}<td class="cmp">${cmp}</td></tr>`;
-      })
-      .join('');
-  const logWindow = (key: any) =>
-    logs[key]?.window?.from
-      ? `${logs[key].window.from.slice(0, 16).replace('T', ' ')} – ${logs[key].window.to.slice(11, 16)} UTC`
-      : 'no search lines';
-  const logSection = hasServerLog
-    ? `<details class="sec" id="serverlog" open><summary><h2>${NO_API ? 4 : 5}. ACS requests (server log)</h2></summary>
-<p class="hint">The ${logged.length ? plural(logged.length, 'search') : 'searches'} with requests to the ACS search service (Cimulate) in the instance's server log, read while debug logging was on: the requests the storefront sent with the results page and its filter bars, whether each was answered and how fast, the filters ACS returned, and the request itself. Table 1 gives the engine of every search; the searches not listed here were not logged${logs.off ? ', or, with ACS off, sent no request to Cimulate, as expected' : ''}. ${NO_API ? '' : 'The last source column is SCAPI sent with the request parameters the storefront sent ACS. '}Log windows: ACS on ${esc(logWindow('on'))}${logs.off ? `; ACS off ${esc(logWindow('off'))}` : ''}.</p>
-<table><colgroup><col class="c1"><col class="cl">${logs.off ? '<col class="cl">' : ''}${NO_API ? '' : '<col class="cl">'}<col class="cc"></colgroup><thead><tr><th>Search</th><th class="src" style="border-top-color:${ALL_COLS[0].color}">${dot('on')}Storefront · ACS on</th>${logs.off ? `<th class="src" style="border-top-color:${ALL_COLS[1].color}">${dot('off')}Storefront · ACS off</th>` : ''}${NO_API ? '' : `<th class="src" style="border-top-color:${ALL_COLS[2].color}">${dot('sem')}SCAPI · storefront parameters</th>`}<th>Comparison</th></tr></thead><tbody>${logSummaryRow()}${logRows()}</tbody></table></details>`
-    : '';
 
   const actions = actionItems();
   const LEVEL: Record<string, string> = {high: 'Fix first', medium: 'Look into', info: 'Good to know'};
@@ -1942,14 +1442,7 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
       .filter(count)
       .map((l) => `${count(l)} ${LEVEL[l].toLowerCase()}`)
       .join(' · ') || 'nothing to look into'
-  }</span></span><span class="go"><span class="see">See the list ↓</span><span class="hide">Hide the list ↑</span></span></summary><div class="plist">${actionList}</div></details>${
-    conn.on || conn.off
-      ? `<div class="conn"><b>ACS connection, from the server log</b>: ${['on', 'off']
-          .filter((k) => conn[k])
-          .map(connText)
-          .join('. ')}. <a href="#serverlog">Details</a></div>`
-      : ''
-  }</div>`;
+  }</span></span><span class="go"><span class="see">See the list ↓</span><span class="hide">Hide the list ↑</span></span></summary><div class="plist">${actionList}</div></details></div>`;
   // --- Page -----------------------------------------------------------------------
 
   const anyCap: any = Object.values(base.caps).find(Boolean);
@@ -2097,7 +1590,6 @@ body.attn-only tbody tr:not(.attn):not(.sum){display:none}.switch{cursor:pointer
 .probox .hide,.probox details[open] .see{display:none}.probox details[open] .hide{display:inline}.plist{border-top:1px solid var(--line);margin-top:10px;padding-top:4px}
 .pnum{font-size:30px;font-weight:800;min-width:44px;text-align:center}.probox.high .pnum{color:var(--bad)}.probox.medium .pnum{color:var(--warn)}
 .ptext{display:flex;flex-direction:column;font-size:15px}.go{margin-left:auto;color:var(--info);font-size:13.5px;white-space:nowrap}
-.conn{border-top:1px solid var(--line);margin-top:8px;padding-top:7px;font-size:13px}
 .eng{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700}
 .eng.acs{background:#f3e8ff;color:#6b21a8}.eng.native{background:#ffedd5;color:#9a3412}.eng.warn{background:var(--warn-bg);color:var(--warn)}.eng.bad{background:var(--warn-bg);color:var(--bad)}.eng.muted{background:var(--bg);color:var(--muted)}
 @media (prefers-color-scheme:dark){.eng.acs{background:#2e1a47;color:#d8b4fe}.eng.native{background:#3b1d0b;color:#fdba74}}
@@ -2111,17 +1603,17 @@ ${appliedNotes.length ? `<p class="notice">Filters the storefront applies withou
 ${categoryNotes.length ? `<p class="notice">Searches the storefront served as a category or redirected: ${categoryNotes.join('; ')}.${NO_API ? '' : ' SCAPI columns search the phrase across the whole catalog, so these rows can differ for that reason alone.'}</p>` : ''}
 ${apiAppliedNotes.length ? `<p class="notice">Filters or query changes SCAPI reported applying on its own: ${apiAppliedNotes.join('; ')}.</p>` : ''}
 ${staleCaps ? `<p class="notice warn">The captures are from different days (${days.map(esc).join(', ')}): ${[...new Set(capDates.map((x) => `${x.file.replace(/\.json$/, '')} ${day(x.at)}`))].slice(0, 8).map(esc).join(', ')}${capDates.length > 8 ? ', …' : ''}. Differences between columns can come from the date alone.</p>` : ''}
-${availability ? `<p class="notice">Orderable only: ${availability.orderableOnly === undefined ? 'the storefront rule could not be told apart (every product found is orderable, or other storefront logic changes the totals).' : `the storefront shows ${availability.orderableOnly ? 'orderable products only' : 'products that are not orderable too'}, so SCAPI compares like for like <b>${availability.orderableOnly ? 'with' : 'without'}</b> <code>orderable_only=true</code>${availability.method === 'server-log' ? ' (from the server log)' : ` (SCAPI totals matched the storefront on ${availability.matches[availability.orderableOnly ? 'with' : 'without']} of ${availability.matches.of} searches this way, ${availability.matches[availability.orderableOnly ? 'without' : 'with']} the other way)`}.`}</p>` : ''}
+${availability ? `<p class="notice">Orderable only: ${availability.orderableOnly === undefined ? 'the storefront rule could not be told apart (every product found is orderable, or other storefront logic changes the totals).' : `the storefront shows ${availability.orderableOnly ? 'orderable products only' : 'products that are not orderable too'}, so SCAPI compares like for like <b>${availability.orderableOnly ? 'with' : 'without'}</b> <code>orderable_only=true</code>${` (SCAPI totals matched the storefront on ${availability.matches[availability.orderableOnly ? 'with' : 'without']} of ${availability.matches.of} searches this way, ${availability.matches[availability.orderableOnly ? 'without' : 'with']} the other way)`}.`}</p>` : ''}
 ${defaultFilters.size ? `<p class="notice">Not compared as filters: ${[...defaultFilters.values()].map((f) => `<code>${esc(f)}</code>`).join(', ')}, which the storefront applies to every search.${defaultLabels.length ? ` The page also shows it as a filter group (${defaultLabels.map((l) => `“${esc(l)}”`).join(', ')}), for example on a second filter bar, but it is the page's default, not a filter shoppers choose.` : ''}</p>` : ''}
 ${NO_API ? '<p class="notice">Storefront only: the Shopper Search API (SCAPI) was not compared. Tables 4 and 5 of the full report (products, variants, and prices against SCAPI) are left out.</p>' : ''}
 ${missing.length ? `<p class="notice">Not captured yet: ${missing.map((c) => `${dot(c.key)}<b>${esc(c.label)}</b>`).join(', ')}. Those cells are empty until the capture is added and the report is built again.</p>` : ''}
 
 
 <p class="meta"><label class="switch"><input type="checkbox" id="attn"> Show only searches with a difference to look at</label></p>
-<p class="meta">Tables: <a href="#results">1. Search results</a> · <a href="#sorting">2. Sorting</a> · <a href="#facets">3. Filters</a>${NO_API ? '' : ' · <a href="#variants">4. Products and variants</a>'}${hasServerLog ? ` · <a href="#serverlog">${NO_API ? 4 : 5}. Server log</a>` : ''} · <a href="#actions">Problems identified</a></p>
+<p class="meta">Tables: <a href="#results">1. Search results</a> · <a href="#sorting">2. Sorting</a> · <a href="#facets">3. Filters</a>${NO_API ? '' : ' · <a href="#variants">4. Products and variants</a>'} · <a href="#actions">Problems identified</a></p>
 
 <h2 id="results">1. Search results</h2>
-<p class="hint">Each column starts with the total number of products that source reports for the search (on the storefront, the count the page shows), then lists the first ${SHOW} products (open “Show more” for the rest of the top ${TOP}). <b>Engine</b>: the engine that served the storefront search with ACS on, Semantic (ACS) or Lexical (native search). With ACS off every search should be Lexical, so that phase is shown only for a search that was not. It comes from the server log, or, for a search not in the log, from the page URL: Lexical when it has a category ID (cgid), so the search went to a category page; Semantic when it has the search phrase (q) and no cgid. With SCAPI, hovering over Semantic also says when SCAPI · ACS fell back to native search for that query, a hint that the storefront search fell back too. Hover for the source.${(
+<p class="hint">Each column starts with the total number of products that source reports for the search (on the storefront, the count the page shows), then lists the first ${SHOW} products (open “Show more” for the rest of the top ${TOP}). <b>Engine</b>: the engine that served the storefront search with ACS on, Semantic (ACS) or Lexical (native search). With ACS off every search should be Lexical, so that phase is shown only for a search that was not. It comes from the page URL: Lexical when it has a category ID (cgid), so the search went to a category page; Semantic when it has the search phrase (q) and no cgid. With SCAPI, hovering over Semantic also says when SCAPI · ACS fell back to native search for that query, a hint that the storefront search fell back too. Hover for the source.${(
     ['sem', 'lex'] as const
   )
     .filter((k) => matchedQueries[k].size)
@@ -2162,7 +1654,6 @@ ${
 `
 }
 
-${logSection}
 
 
 <footer>Generated ${now.toISOString().slice(0, 16).replace('T', ' ')} UTC from ${esc(files.join(', '))}. The capture files are only read, never changed.</footer>

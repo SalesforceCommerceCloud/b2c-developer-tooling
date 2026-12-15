@@ -10,7 +10,7 @@ import {ERROR_CODE} from '@salesforce/b2c-tooling-sdk/cli';
 import {captureProductSearch} from '@salesforce/b2c-tooling-sdk/operations/search';
 import {
   captureStorefrontApiSorts,
-  storefrontLogSteps,
+  storefrontPageGroups,
   storefrontSortQueriesFile,
   storefrontSortSets,
   type StorefrontPlannedSort,
@@ -31,16 +31,16 @@ export default class SearchStorefrontApiSortsCommand extends ShopperSearchComman
   static description = withDocs(
     t(
       'commands.search.storefront.api-sorts.description',
-      '[BETA] Capture the Shopper Search API with ACS for each storefront sort option\n\nRuns the sort searches with each storefront sort option the API with ACS offers too (the scapiId in sort-plan.json, from "b2c search storefront sorts --api-capture"). With the server log (--logged-queries-file), each search is sent with the parameters the storefront sent ACS, with only the sort replaced; without it, with the default settings. Writes scapi-semantic-<limit>-<name>.json for each sort.',
+      '[BETA] Capture the Shopper Search API with ACS for each storefront sort option\n\nRuns the sort searches with each storefront sort option the API with ACS offers too (the scapiId in sort-plan.json, from "b2c search storefront sorts --api-capture"). With --queries-file, each search is sent with the parameters the storefront pages applied (storefront-acs-on.json), with only the sort replaced, as "b2c search storefront run" does; without it, with the default settings. Writes scapi-semantic-<limit>-<name>.json for each sort.',
     ),
-    '/cli/search.html#b2c-search-storefront-api-sorts',
+    '/cli/search.html#b2c-search-storefront-run',
   );
 
   static enableJsonFlag = true;
 
   static examples = [
     '<%= config.bin %> <%= command.id %>',
-    '<%= config.bin %> <%= command.id %> --queries-file queries.txt --logged-queries-file log-queries-on.txt',
+    '<%= config.bin %> <%= command.id %> --queries-file queries.txt',
   ];
 
   static flags = {
@@ -49,10 +49,8 @@ export default class SearchStorefrontApiSortsCommand extends ShopperSearchComman
     'sort-queries-file': Flags.string({
       description: `Sort searches in --dir (default ${storefrontSortQueriesFile('on')})`,
     }),
-    'queries-file': Flags.string({description: 'The query list (with the server log)'}),
-    'logged-queries-file': Flags.string({
-      description: 'The searches loaded while debug logging was on, to send the storefront parameters',
-      dependsOn: ['queries-file'],
+    'queries-file': Flags.string({
+      description: "The query list, to send each sort search with the storefront pages' parameters",
     }),
     limit: storefrontLimitFlag,
     locale: Flags.string({description: 'Locale, unless the storefront request sets one', helpGroup: 'SEARCH'}),
@@ -62,7 +60,7 @@ export default class SearchStorefrontApiSortsCommand extends ShopperSearchComman
   // A step of "b2c search storefront run", hidden from help; run, capture, and report are the public commands.
   static hidden = true;
 
-  protected operations = {captureProductSearch, captureStorefrontApiSorts, getGuestToken, storefrontLogSteps};
+  protected operations = {captureProductSearch, captureStorefrontApiSorts, getGuestToken, storefrontPageGroups};
 
   async run(): Promise<{lines: string[]; written: string[]}> {
     const {flags} = this;
@@ -80,12 +78,11 @@ export default class SearchStorefrontApiSortsCommand extends ShopperSearchComman
         {code: ERROR_CODE.VALIDATION},
       );
     }
-    const groups = flags['logged-queries-file']
-      ? this.operations.storefrontLogSteps(flags.dir, 'on', {
+    const groups = flags['queries-file']
+      ? this.operations.storefrontPageGroups(flags.dir, 'on', {
           limit: flags.limit,
-          loggedQueries: readStorefrontQueries(flags['logged-queries-file']),
-          queries: readStorefrontQueries(flags['queries-file']!),
-        }).groups
+          queries: readStorefrontQueries(flags['queries-file']),
+        })
       : [];
     const sortQueries = readStorefrontQueries(
       path.join(flags.dir, flags['sort-queries-file'] ?? storefrontSortQueriesFile('on')),

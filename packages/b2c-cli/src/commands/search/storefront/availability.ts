@@ -5,15 +5,11 @@
  */
 import {Flags, ux} from '@oclif/core';
 import {captureProductSearch} from '@salesforce/b2c-tooling-sdk/operations/search';
-import {
-  checkStorefrontAvailability,
-  storefrontLogSteps,
-} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
+import {checkStorefrontAvailability} from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
 import {getGuestToken} from '@salesforce/b2c-tooling-sdk/slas';
 import {t, withDocs} from '../../../i18n/index.js';
 import {ShopperSearchCommand} from '../../../utils/search/shopper.js';
 import {
-  readStorefrontQueries,
   shopperStorefrontCapture,
   storefrontLimitFlag,
   storefrontStepFlags,
@@ -32,26 +28,18 @@ export default class SearchStorefrontAvailabilityCommand extends ShopperSearchCo
   static description = withDocs(
     t(
       'commands.search.storefront.availability.description',
-      "[BETA] Tell whether the storefront shows only orderable products\n\nThis decides whether like-for-like Shopper Search API captures use --refine orderable_only=true. With the server log (--logged-queries-file and search-log-acs-on.json) the storefront's ACS requests settle it. Without it, the API totals with and without orderable_only, and with the storefront's default filters, are compared with the totals the storefront page shows (storefront-acs-on.json). Writes availability-check.json, which the report reads.",
+      "[BETA] Tell whether the storefront shows only orderable products\n\nThis decides whether like-for-like Shopper Search API captures use --refine orderable_only=true. The API totals with and without orderable_only, and with the storefront's default filters, are compared with the totals the storefront page shows (storefront-acs-on.json). Writes availability-check.json, which the report reads.",
     ),
-    '/cli/search.html#b2c-search-storefront-availability',
+    '/cli/search.html#b2c-search-storefront-run',
   );
 
   static enableJsonFlag = true;
 
-  static examples = [
-    '<%= config.bin %> <%= command.id %>',
-    '<%= config.bin %> <%= command.id %> --queries-file queries.txt --logged-queries-file log-queries-on.txt',
-  ];
+  static examples = ['<%= config.bin %> <%= command.id %>'];
 
   static flags = {
     ...ShopperSearchCommand.baseFlags,
     dir: storefrontStepFlags.dir,
-    'queries-file': Flags.string({description: 'The query list (with the server log)'}),
-    'logged-queries-file': Flags.string({
-      description: 'The searches loaded while debug logging was on, to read the rule from the server log',
-      dependsOn: ['queries-file'],
-    }),
     limit: storefrontLimitFlag,
     locale: Flags.string({description: 'Locale to search in', helpGroup: 'SEARCH'}),
     currency: Flags.string({description: 'Currency for prices', helpGroup: 'SEARCH'}),
@@ -60,19 +48,11 @@ export default class SearchStorefrontAvailabilityCommand extends ShopperSearchCo
   // A step of "b2c search storefront run", hidden from help; run, capture, and report are the public commands.
   static hidden = true;
 
-  protected operations = {captureProductSearch, checkStorefrontAvailability, getGuestToken, storefrontLogSteps};
+  protected operations = {captureProductSearch, checkStorefrontAvailability, getGuestToken};
 
   async run(): Promise<StorefrontAvailabilityResult> {
     const {flags} = this;
-    const fromLog = flags['logged-queries-file']
-      ? this.operations.storefrontLogSteps(flags.dir, 'on', {
-          limit: flags.limit,
-          loggedQueries: readStorefrontQueries(flags['logged-queries-file']),
-          queries: readStorefrontQueries(flags['queries-file']!),
-        }).availability
-      : undefined;
     const result = await this.operations.checkStorefrontAvailability(flags.dir, {
-      fromLog,
       limit: flags.limit,
       capture: shopperStorefrontCapture(
         () => this.connectShopperSearch(),

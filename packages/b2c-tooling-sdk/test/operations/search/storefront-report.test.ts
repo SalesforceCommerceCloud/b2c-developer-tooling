@@ -143,8 +143,5 @@ describe('operations/search/storefront-report', () => {
     expect(() => buildStorefrontReport(dir)).to.throw('No storefront-acs-*.json or scapi-*-24*.json captures in');
     write('storefront-acs-on.json', {kind: 'other'});
     expect(() => buildStorefrontReport(dir)).to.throw('storefront-acs-on.json is not a search capture');
-    write('storefront-acs-on.json', capture('storefront', []));
-    write('search-log-acs-on.json', {kind: 'other'});
-    expect(() => buildStorefrontReport(dir)).to.throw('search-log-acs-on.json is not a search log');
   });
 });

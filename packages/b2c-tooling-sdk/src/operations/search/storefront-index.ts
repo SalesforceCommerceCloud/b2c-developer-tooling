@@ -12,18 +12,13 @@
  *   query with a Playwright browser the caller loads with {@link loadPlaywright},
  *   and returns captures in the layout of `operations/search` with
  *   `request.source` `storefront`.
- * - {@link markServerLogs} and {@link readSearchLogSinceMark} read the search
- *   lines the instance's server log got during the searches (debug logging on),
- *   from the debug log over WebDAV with a Business Manager user and its WebDAV
- *   access key. {@link summarizeSearchLog} says per query which engine served it and
- *   what the storefront asked Agentic Commerce Search for.
  * - {@link buildStorefrontReport} builds the HTML report of the storefront with
  *   Agentic Commerce Search on and off, next to the Shopper Search API.
  * - {@link buildSearchReport} builds the HTML report of the Shopper Search API
  *   captures, native search against Agentic Commerce Search.
  * - The steps of the storefront test between the captures, each reading and
- *   writing the files in one folder (sort plan, merge, log summary, matched API
- *   capture, availability rule, API sorts).
+ *   writing the files in one folder (sort plan, matched API capture,
+ *   availability rule, API sorts).
  *
  * @beta
  * @module operations/search/storefront
@@ -81,40 +76,6 @@ export type {
   StorefrontSelectors,
 } from './storefront-page.js';
 export {
-  captureArgsFromSearchLogPayload,
-  createSearchLogParser,
-  listServerLogs,
-  markServerLogs,
-  parseSearchLogFiles,
-  readSearchLogSinceMark,
-  searchLogAttributeId,
-  searchLogAvailability,
-  searchLogPayloadDiff,
-  summarizeSearchLog,
-  DEFAULT_SEARCH_LOG_IDLE_MS,
-  DEFAULT_SEARCH_LOG_MAX_MB,
-  DEFAULT_SEARCH_LOG_MAX_SECONDS,
-  pickSearchLogQueries,
-  SEARCH_LOG_WEBDAV_CAVEAT,
-} from './storefront-log.js';
-export type {
-  PickSearchLogQueriesOptions,
-  ReadSearchLogOptions,
-  SearchLogLastResult,
-  SearchLogQueryPick,
-  SearchLog,
-  SearchLogCall,
-  SearchLogEvent,
-  SearchLogFileRead,
-  SearchLogParser,
-  SearchLogPayload,
-  SearchLogQuerySummary,
-  SearchLogReadResult,
-  SearchLogSearch,
-  ServerLogFile,
-  ServerLogMark,
-} from './storefront-log.js';
-export {
   buildStorefrontReport,
   DEFAULT_STOREFRONT_REPORT_API_SUFFIX,
   DEFAULT_STOREFRONT_REPORT_OUTPUT,
@@ -129,32 +90,26 @@ export {
   checkStorefrontAvailability,
   cleanStorefrontQueries,
   matchStorefrontApiSorts,
-  mergeStorefrontCaptures,
   planStorefrontSorts,
   runStorefrontApiCapture,
   saveStorefrontSortPlan,
   staleStorefrontSorts,
-  STOREFRONT_NO_LOG,
   storefrontApiApplied,
   storefrontAppliedParams,
+  storefrontAttributeId,
   storefrontCaptureRequestFromArgs,
   storefrontCategorySearches,
   storefrontFailedSearches,
-  storefrontLogSteps,
-  storefrontMatchedGroups,
   storefrontPageGroups,
   storefrontQueryLists,
   storefrontSortId,
   storefrontSortMenu,
   storefrontSortQueriesFile,
   storefrontSortSets,
-  summarizeStorefrontLog,
 } from './storefront-run.js';
 export type {
   StorefrontApiCapture,
   StorefrontApiCaptureRequest,
-  StorefrontLogAvailability,
-  StorefrontLogSummary,
   StorefrontMatchedGroup,
   StorefrontPhase,
   StorefrontPlannedSort,

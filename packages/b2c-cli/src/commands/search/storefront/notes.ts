@@ -29,7 +29,7 @@ export default class SearchStorefrontNotesCommand extends BaseCommand<typeof Sea
       'commands.search.storefront.notes.description',
       '[BETA] Summarize the storefront captures of a phase\n\nLists the failed searches per capture file (--file), the search parameters the storefront applied that the search URL does not carry (read from the "more results" and sort menu URLs), the searches served as a category or redirected, and, unless --storefront-only, the filters or query changes the Shopper Search API reported applying on its own. The files are only read.',
     ),
-    '/cli/search.html#b2c-search-storefront-notes',
+    '/cli/search.html#b2c-search-storefront-run',
   );
 
   static enableJsonFlag = true;

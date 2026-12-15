@@ -33,7 +33,7 @@ export default class SearchStorefrontReportCommand extends BaseCommand<typeof Se
   static description = withDocs(
     t(
       'commands.search.storefront.report.description',
-      '[BETA] Build the HTML report of the storefront search with Agentic Commerce Search on and off\n\nReads the captures in a folder by name (storefront-acs-on.json, storefront-acs-off.json, scapi-semantic-24.json, scapi-lexical-24.json, and the sort, server log, and availability files when they are there) and writes one HTML page: results and totals for every query, then sorting, filters, variants, and prices, with the problems identified. A missing capture is shown as "Not captured yet", so the report can be built after the ACS on phase. It reports differences only, with no pass or fail verdict. The files are only read.',
+      '[BETA] Build the HTML report of the storefront search with Agentic Commerce Search on and off\n\nReads the captures in a folder by name (storefront-acs-on.json, storefront-acs-off.json, scapi-semantic-24.json, scapi-lexical-24.json, and the sort, matched, and availability files when they are there) and writes one HTML page: results and totals for every query, then sorting, filters, variants, and prices, with the problems identified. A missing capture is shown as "Not captured yet", so the report can be built after the ACS on phase. It reports differences only, with no pass or fail verdict. The files are only read.',
     ),
     '/cli/search.html#b2c-search-storefront-report',
   );

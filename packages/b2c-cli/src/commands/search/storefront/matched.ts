@@ -7,7 +7,6 @@ import {Flags, ux} from '@oclif/core';
 import {captureProductSearch} from '@salesforce/b2c-tooling-sdk/operations/search';
 import {
   captureStorefrontMatched,
-  storefrontLogSteps,
   storefrontPageGroups,
   type StorefrontMatchedGroup,
 } from '@salesforce/b2c-tooling-sdk/operations/search/storefront';
@@ -34,9 +33,9 @@ export default class SearchStorefrontMatchedCommand extends ShopperSearchCommand
   static description = withDocs(
     t(
       'commands.search.storefront.matched.description',
-      '[BETA] Ask the Shopper Search API what the storefront asked for\n\nReads the search parameters the storefront pages show they applied (the filters and sort rule in the "more results" or sort menu URL the page builds, in storefront-acs-<phase>.json) and turns them into capture options, grouped by identical options. The searches whose page showed no such URL get the options most searches had. With --logged-queries-file, reads the storefront\'s ACS requests from search-log-acs-on.json instead. Writes scapi-semantic-matched.json (ACS on) or scapi-lexical-matched.json (ACS off), which the report compares with the storefront like for like.',
+      '[BETA] Ask the Shopper Search API what the storefront asked for\n\nReads the search parameters the storefront pages show they applied (the filters and sort rule in the "more results" or sort menu URL the page builds, in storefront-acs-<phase>.json) and turns them into capture options, grouped by identical options. The searches whose page showed no such URL get the options most searches had. Writes scapi-semantic-matched.json (ACS on) or scapi-lexical-matched.json (ACS off), which the report compares with the storefront like for like.',
     ),
-    '/cli/search.html#b2c-search-storefront-matched',
+    '/cli/search.html#b2c-search-storefront-run',
   );
 
   static enableJsonFlag = true;
@@ -44,7 +43,6 @@ export default class SearchStorefrontMatchedCommand extends ShopperSearchCommand
   static examples = [
     '<%= config.bin %> <%= command.id %> --queries-file queries.txt',
     '<%= config.bin %> <%= command.id %> --queries-file queries.txt --phase off',
-    '<%= config.bin %> <%= command.id %> --queries-file queries.txt --logged-queries-file log-queries-on.txt',
   ];
 
   static flags = {
@@ -55,10 +53,6 @@ export default class SearchStorefrontMatchedCommand extends ShopperSearchCommand
       description: 'The storefront phase whose pages give the parameters: on (SCAPI with ACS) or off (native)',
       options: ['on', 'off'],
       default: 'on',
-    }),
-    'logged-queries-file': Flags.string({
-      description:
-        'Read the parameters from the server log instead: the searches loaded while debug logging was on ("b2c search storefront log pick --output"); ACS on only',
     }),
     limit: storefrontLimitFlag,
     locale: Flags.string({description: 'Locale, unless the storefront request sets one', helpGroup: 'SEARCH'}),
@@ -72,7 +66,6 @@ export default class SearchStorefrontMatchedCommand extends ShopperSearchCommand
     captureProductSearch,
     captureStorefrontMatched,
     getGuestToken,
-    storefrontLogSteps,
     storefrontPageGroups,
   };
 
@@ -80,13 +73,7 @@ export default class SearchStorefrontMatchedCommand extends ShopperSearchCommand
     const {flags} = this;
     const queries = readStorefrontQueries(flags['queries-file']);
     const phase = flags.phase as 'off' | 'on';
-    const groups = flags['logged-queries-file']
-      ? this.operations.storefrontLogSteps(flags.dir, 'on', {
-          limit: flags.limit,
-          loggedQueries: readStorefrontQueries(flags['logged-queries-file']),
-          queries,
-        }).groups
-      : this.operations.storefrontPageGroups(flags.dir, phase, {limit: flags.limit, queries});
+    const groups = this.operations.storefrontPageGroups(flags.dir, phase, {limit: flags.limit, queries});
     const capture = shopperStorefrontCapture(
       () => this.connectShopperSearch(),
       {locale: flags.locale, currency: flags.currency},
@@ -96,7 +83,7 @@ export default class SearchStorefrontMatchedCommand extends ShopperSearchCommand
       flags.dir,
       groups,
       capture,
-      flags['logged-queries-file'] || phase === 'on' ? 'semantic' : 'lexical',
+      phase === 'on' ? 'semantic' : 'lexical',
     );
     if (!this.jsonEnabled()) for (const line of lines) ux.stdout(line);
     return {groups, lines, written};
