@@ -21,6 +21,15 @@ every available signal.
   workaround) and the incident owner. Apply the team's severity policy; do not
   invent a priority or support SLA. Escalate active material impact early without
   waiting for root cause; agree who communicates and the next update time.
+- Size the impact, not only the error. When asked how widespread a failure is,
+  which other pages or APIs are affected, or how much traffic it hits, call
+  `metrics_get` (`controller` for SFRA routes, `scapi` for headless API
+  families) over the window with `summarize: true` before concluding from logs:
+  it counts every request, so it shows which routes fail and their share of
+  calls, while a log search shows only what was logged and has no denominator.
+  Try it rather than listing it as not checked; if it is refused, record the
+  access gap and say the share of traffic is unknown. Then search each failing
+  route's logs by `thread` ([signal joins](references/signal-joins.md)).
 
 ## Access and tools
 
@@ -47,7 +56,7 @@ Native assistants use the installed skill name; MCP can read these URIs or use
 
 | Symptom                                                   | Toolkit path                                                                                                                                | Decision / detail                                                                                                                                                            |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Error spike in application logs | `logs_search` with `level`, the reported window and words from the error; then the entry's `requestId` without a level, and `logs_stack_trace` for how often. Without the Logs API: `logs_list_files` -> returned `prefix` -> `logs_get_recent` with `count: 20`, `since`, and a relevant `search` | The Logs API searches server-side and returns a `total`. Log file defaults cover error/customerror, not every `custom-*` integration log. External service failures: use integration triage below. CLI: `b2c logs search` / `b2c logs get`. |
+| Error spike in application logs | `logs_search` with `level`, the reported window and words from the error; then the entry's `requestId` without a level, and `logs_stack_trace` for how often. Without the Logs API: `logs_list_files` -> returned `prefix` -> `logs_get_recent` with `count: 20`, `since`, and a relevant `search` | The Logs API searches server-side and returns a `total`; it can't say which other routes fail or what share of traffic, so size that with `metrics_get` (see Scope and impact). Log file defaults cover error/customerror, not every `custom-*` integration log. External service failures: use integration triage below. CLI: `b2c logs search` / `b2c logs get`. |
 | Failed job or stale data                                  | Code mode `codemode.describe("builtin/failed-job-triage")`, then run with fixed `from`/`to` -> execution IDs and `logFilePath` -> log tools | [Job health](skill://b2c-ops/b2c-job-health/SKILL.md) covers continuation, step details, exact WebDAV logs, and green-but-incomplete runs.                                        |
 | Checkout failures or orders down                          | Custom logs -> determine whether failures produce order records -> relevant data/traffic evidence                                           | [Checkout triage](skill://b2c-ops/b2c-checkout-triage/SKILL.md) distinguishes checkout symptoms from failed-order records.                                                   |
 | Find/count FAILED orders or investigate affected products | Verify Admin filter support; otherwise external OCAPI Shop order search -> safe IDs -> logs and selected Admin product reads                | [Failed-order triage](skill://b2c-ops/b2c-order-failure-triage/SKILL.md) owns enumeration, count/sample limits, and the workaround. No OCAPI helper exists inside code mode. |
