@@ -13,7 +13,7 @@ All three use the same safety configuration format. Approval prompts are
 available for [supported actions](#confirmation-mode).
 For your own work, Safety Mode is off by default (`NONE`). When an AI assistant
 works with a production or staging instance, [default protections](#instance-defaults)
-apply until you choose a level for that instance. Safety Mode adds controls
+apply until you configure Safety Mode yourself. Safety Mode adds controls
 alongside your B2C Commerce permissions; it does not grant access you do not
 already have.
 
@@ -103,7 +103,7 @@ jobs, and sandbox management.
 | ----------- | ------------------------------------------------------------- | ----------------------------------------------------------- |
 | `NONE`      | No level-based restrictions; explicit rules still apply.       | Confirm or block only the operations you select with rules. |
 | `NO_DELETE` | Blocks DELETE; POST, PUT, and PATCH remain allowed.            | Allow writes while blocking DELETE requests.               |
-| `READ_ONLY` | Blocks POST, PUT, PATCH, and DELETE, except known searches.    | Inspect data, then allow or approve selected changes.      |
+| `READ_ONLY` | Allows reads, known searches, and CIP queries; blocks other requests, including WebDAV uploads, moves, and new folders. | Inspect data, then allow or approve selected changes.      |
 
 For "ask before changes, block deletes," start with the
 [shared SCAPI approval example](#global-scapi-confirmation). It uses `READ_ONLY`
@@ -255,7 +255,8 @@ allows POST to a fixed list of checked search endpoints, for example SCAPI
 `/operation/jobs/v1/organizations/*/job-execution-search`, the Logs API search
 (`b2c logs search` and the MCP `logs_search` tool), and OCAPI Data API
 `product_search` and `job_execution_search`. A search that isn't on the list stays
-blocked.
+blocked. CIP analytics queries (`b2c cip` and the MCP `cip_*` tools) also count as
+reads; a custom CIP host set with `--cip-host` or `SFCC_CIP_HOST` does not.
 
 Rules are checked first, so you can still block a listed search:
 
@@ -608,6 +609,9 @@ connection. The file contains the safety object directly:
 - **Rules:** instance rules are checked before global rules. The first match
   decides the outcome, so an instance rule can make an exception to a global rule.
 - **No matching rule:** the safety level decides whether the request can proceed.
+- **Production and staging defaults:** apply only when no source configures
+  safety. A global file or environment setting replaces them for every instance.
+  See [defaults for production and staging](#instance-defaults).
 
 For example, an instance's `NONE` level cannot lower a global `READ_ONLY` level.
 An instance's explicit `allow` rule can still permit a particular request.

@@ -170,8 +170,10 @@ data tracking; see the [analytics configuration guide](../guide/analytics-report
 Reports and SQL can return business-sensitive data. Request only the sites,
 dates, and fields needed, and review your assistant provider's data-use settings.
 
-CIP uses POST even for analytics reads. `READ_ONLY` can therefore block report
-execution and live table discovery. Where appropriate, configure an explicit
-allow rule for POST requests to the selected CIP tenant path, such as `/abcd_prd`,
-instead of permitting POST everywhere. The [Safety Mode guide](../guide/safety)
-explains rule precedence and confirmation behavior.
+CIP uses POST even for analytics reads. Safety Mode treats queries to the standard
+CIP hosts as reads, so `READ_ONLY` and the production default allow reports and
+live table discovery. A custom CIP host is not recognized; for one, configure an
+explicit allow rule for POST requests to the selected CIP tenant path, such as
+`/abcd_prd`, instead of permitting POST everywhere. The
+[Safety Mode guide](../guide/safety) explains rule precedence and confirmation
+behavior.
