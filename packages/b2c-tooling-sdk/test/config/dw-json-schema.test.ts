@@ -31,6 +31,7 @@ const DW_JSON_CONFIG_KEYS = {
   webdavHostname: true,
   authMethods: true,
   userAuth: true,
+  defaultClient: true,
   accountManagerHost: true,
   clientAuthMethod: true,
   mrtProject: true,

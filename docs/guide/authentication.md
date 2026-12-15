@@ -447,14 +447,29 @@ Common paths for CLI operations:
 
 An access key is used when configured, then an API client, then signing in with your account. To use the API client for WebDAV when an access key is also configured, pass `--auth-methods client-credentials` (or set `SFCC_AUTH_METHODS=client-credentials`).
 
-To sign in with your account even when an access key or API client is configured, for example when the configured client isn't set up for browser sign-in, pass `--default-client` (or set `SFCC_DEFAULT_CLIENT=true`). It uses the built-in client and keeps the rest of your configuration, such as the server:
+To sign in with your account for WebDAV even when an access key or API client is configured, for example when the configured client isn't set up for browser sign-in, use the built-in client: pass `--default-client`, set `SFCC_DEFAULT_CLIENT=true`, or add `"default-client": true` to `dw.json`. WebDAV (code upload, logs, files, and site archive transfers) then signs in through the browser with the built-in client, and the rest of your configuration, such as the server, stays the same:
 
 ```bash
 b2c auth login --default-client
 b2c webdav ls --root temp --server my-sandbox.dx.commercecloud.salesforce.com --default-client
 ```
 
-Commands that call OCAPI or SCAPI can't use `--default-client`, because the built-in client has no API access.
+The built-in client has no OCAPI, SCAPI, or CIP access, so those calls keep using the configured API client's client credentials or JWT. This lets you upload code as yourself while an API client with a secret handles the API calls:
+
+```json
+{
+  "hostname": "my-sandbox.dx.commercecloud.salesforce.com",
+  "client-id": "your-client-id",
+  "client-secret": "your-client-secret",
+  "short-code": "kv7kzm78",
+  "tenant-id": "zzxy_prd",
+  "default-client": true
+}
+```
+
+With this configuration, `b2c code deploy --activate` uploads the cartridges as you and activates the code version with the API client, and `b2c job import` uploads the archive as you and runs the import job with the API client. Without a client secret or JWT, commands that call OCAPI or SCAPI fail. Run `b2c auth status` or `b2c setup inspect` to see which credentials each kind of request uses.
+
+Sandbox, Account Manager, and SLAS Admin commands accept the built-in client, so `default-client` signs them in with it too. A client ID, secret, or JWT given on the command line overrides `default-client` from `dw.json` for these commands; with `--default-client`, it's an error. `b2c auth token` ignores `default-client` in `dw.json`, so scripts keep getting the configured client's token; pass `--default-client` to get a token from the built-in client.
 
 ::: warning
 Avoid `--auth-methods basic` on commands that also call APIs, such as `code deploy --activate`: it disables the API client for those calls too.

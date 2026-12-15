@@ -274,6 +274,7 @@ describe('config/config-write', () => {
         'auth-methods': '["client-credentials"]',
         'auto-upload': 'true',
         'self-signed': 'true',
+        'default-client': 'true',
         'client-auth-method': 'basic',
         'api-backend': 'ocapi',
         'mrt-backend': 'scapi',

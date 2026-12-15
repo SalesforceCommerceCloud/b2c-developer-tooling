@@ -14,10 +14,14 @@
  */
 import type {AuthStrategy} from '../../auth/types.js';
 import {createMrtB2CClient} from '../../clients/mrt-b2c.js';
+import {createMrtClient, DEFAULT_MRT_ORIGIN} from '../../clients/mrt.js';
+import type {components} from '../../clients/mrt.js';
 import {getLogger} from '../../logging/logger.js';
 import {toB2COrigin} from './b2c-config.js';
 import {listEnvs} from './env.js';
 import {getProject} from './project.js';
+
+type PatchedAPIProjectV2Update = components['schemas']['PatchedAPIProjectV2Update'];
 
 /**
  * Surface where a storefront's governance is managed.
@@ -140,4 +144,138 @@ export async function getStorefrontManageAccess(
     environments,
     instanceIds,
   };
+}
+
+/**
+ * Manage-access fields to change. Omitted fields are left unchanged.
+ */
+export interface StorefrontManageAccessChanges {
+  /** Surface managing the storefront. */
+  uiManagedAt?: UiManagedAt;
+  /** Whether the SCAPI MRT Admin API is enabled. */
+  scapiEnabled?: boolean;
+  /** Whether direct (legacy) MRT API access is enabled. */
+  mrtApiEnabled?: boolean;
+}
+
+/**
+ * Options for setting storefront manage-access state.
+ */
+export interface SetStorefrontManageAccessOptions extends StorefrontManageAccessChanges {
+  /**
+   * Project slug.
+   */
+  projectSlug: string;
+
+  /**
+   * MRT API origin URL.
+   * @default "https://cloud.mobify.com"
+   */
+  origin?: string;
+}
+
+/**
+ * Applies manage-access changes to a storefront in a single PATCH request.
+ * Only the supplied fields are sent.
+ *
+ * @param options - Operation options
+ * @param auth - Authentication strategy (ApiKeyStrategy)
+ * @throws Error if no changes are supplied or the API rejects the update
+ *
+ * @example
+ * ```typescript
+ * import { setStorefrontManageAccess } from '@salesforce/b2c-tooling-sdk/operations/mrt';
+ *
+ * await setStorefrontManageAccess({ projectSlug: 'my-storefront', uiManagedAt: 'b2c', scapiEnabled: true }, auth);
+ * ```
+ */
+export async function setStorefrontManageAccess(
+  options: SetStorefrontManageAccessOptions,
+  auth: AuthStrategy,
+): Promise<void> {
+  const logger = getLogger();
+  const {projectSlug, origin, uiManagedAt, scapiEnabled, mrtApiEnabled} = options;
+
+  const body: PatchedAPIProjectV2Update = {};
+  if (uiManagedAt !== undefined) body.ui_managed_at = uiManagedAt;
+  if (scapiEnabled !== undefined) body.is_scapi_enabled = scapiEnabled;
+  if (mrtApiEnabled !== undefined) body.is_mrt_api_enabled = mrtApiEnabled;
+
+  if (Object.keys(body).length === 0) {
+    throw new Error('No manage-access changes to apply.');
+  }
+
+  logger.debug({projectSlug, body}, '[MRT] Updating storefront manage-access');
+
+  const client = createMrtClient({origin: origin || DEFAULT_MRT_ORIGIN}, auth);
+  const {error, response} = await client.PATCH('/api/projects/{project_slug}/', {
+    params: {path: {project_slug: projectSlug}},
+    body,
+  });
+
+  // Read before narrowing: the spec declares no error responses, so `response` narrows to `never` below.
+  // Also check `ok`: openapi-fetch returns `error: undefined` for an error response with an empty body.
+  const {ok, status, statusText} = response;
+  if (error || !ok) {
+    throw new MrtManageAccessError(projectSlug, status, describeMrtError(error, status, statusText), error);
+  }
+}
+
+/**
+ * Thrown when Managed Runtime returns an error for a manage-access update. The
+ * update is transactional, so a 4xx rejection means none of the requested changes
+ * were applied. For a 5xx (for example a gateway timeout) the outcome is unknown.
+ */
+export class MrtManageAccessError extends Error {
+  /** Project slug the update was sent for. */
+  readonly projectSlug: string;
+
+  /** Server-provided reason, extracted from the error body. */
+  readonly reason: string;
+
+  /** HTTP status of the rejected request (for example 400 or 403). */
+  readonly status: number;
+
+  constructor(projectSlug: string, status: number, reason: string, body?: unknown) {
+    super(`Failed to update manage-access for ${projectSlug}: ${reason}`, {cause: body});
+    this.name = 'MrtManageAccessError';
+    this.projectSlug = projectSlug;
+    this.status = status;
+    this.reason = reason;
+  }
+}
+
+/**
+ * Extracts a readable message from an MRT error body. Handles `message`,
+ * `detail`, and Django REST Framework validation bodies (`non_field_errors`
+ * and per-field error lists). An HTML error page (for example from a gateway)
+ * or an empty body is replaced by the HTTP status; anything else is returned as JSON.
+ */
+function describeMrtError(error: unknown, status: number, statusText: string): string {
+  const statusLine = `HTTP ${status}${statusText ? ` ${statusText}` : ''}`;
+  if (error === undefined || error === null || (typeof error === 'string' && !error.trim())) {
+    return statusLine;
+  }
+
+  if (typeof error === 'string') {
+    return /^\s*</.test(error) ? statusLine : error;
+  }
+
+  if (error && typeof error === 'object') {
+    const body = error as Record<string, unknown>;
+    if (typeof body.message === 'string' && body.message) return body.message;
+    if (typeof body.detail === 'string' && body.detail) return body.detail;
+
+    const messages: string[] = [];
+    for (const [key, value] of Object.entries(body)) {
+      const texts = (Array.isArray(value) ? value : [value]).filter(
+        (v): v is string => typeof v === 'string' && v.length > 0,
+      );
+      if (texts.length === 0) continue;
+      messages.push(key === 'non_field_errors' ? texts.join(' ') : `${key}: ${texts.join(' ')}`);
+    }
+    if (messages.length > 0) return messages.join('; ');
+  }
+
+  return JSON.stringify(error);
 }

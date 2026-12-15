@@ -90,6 +90,19 @@ The header is enforced by eslint via `eslint-plugin-header`. The canonical defin
 - use `pnpm run -r format` (or individually in packages) to format code with prettier
 - use `exports` field in package.json files to define public API surface for packages; use `development` field for nodejs --conditions for development ergonomics (packages/b2c-cli/bin/dev.js will use this condition)
 
+### Dependency release-age exemptions
+
+pnpm only installs versions published at least 48 hours ago (`minimumReleaseAge` in `pnpm-workspace.yaml`). This gives the registry and maintainers time to catch a compromised release. Add a `minimumReleaseAgeExclude` entry only when a version can't wait, such as an urgent security fix, and only after reviewing that exact release:
+
+- Exempt an exact version (`js-yaml@4.3.3`), never a bare package name, so each new release gets its own review.
+- Download the tarball from the registry into an empty directory without installing or running it, and check its integrity hash against `npm view <pkg>@<version> dist.integrity`.
+- Confirm the publisher and maintainers are the same as for the previous release, and check for npm provenance where the package publishes it.
+- Confirm there are no new `preinstall`, `install`, or `postinstall` scripts and no new or changed dependencies.
+- Diff the package against the previous version. Changes should be limited to the stated fix; look for network, filesystem, process, `eval`, or obfuscated code, including in bundled `dist/` files.
+- Confirm the published source matches the tagged commit in the package's repository, and that the advisory (if any) is published by the project.
+
+Record the reason and review date in a comment next to the entry, and remove the entry once the version is older than 48 hours. Renovate's security PRs already wait two days, so they don't need exemptions; remove any it adds.
+
 ## Documentation
 
 - Update docs in `./docs/` folder and relevant skills in `./skills/b2c-cli/skills/` when updating or adding CLI commands.
