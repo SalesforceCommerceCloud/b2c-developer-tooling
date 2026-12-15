@@ -22,7 +22,7 @@ function status(state: AgenticCommerceSearchState, failed = false): SearchModeSt
     checkedAt: new Date().toISOString(),
     agenticCommerceSearch: state,
     siteDefault: failed ? 'failed' : 'semantic',
-    semanticRequests: [],
+    semanticRequests: failed ? 'failed' : 'served',
     probes: [
       {
         query: 'red dress',

@@ -105,7 +105,7 @@ describe('search storefront run', () => {
         const output = argValue(argv, '--output')!;
         const queries = fs.readFileSync(argValue(argv, '--queries-file')!, 'utf8').split('\n').filter(Boolean);
         // ACS on: the ACS sort menu; ACS off: the native one.
-        const menu = output.includes('acs-off')
+        const menu: Record<string, string> = output.includes('acs-off')
           ? {PriceLowtoHigh: 'Price Low To High'}
           : {'best-match': 'Best Matches', 'price-asc': 'Price (low to high)'};
         fs.writeFileSync(output, JSON.stringify({results: queries.map((q) => page(q, menu))}));
