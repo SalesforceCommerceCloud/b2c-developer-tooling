@@ -14,7 +14,6 @@ import {
   type LogsApiContext,
   type TailLogsResult,
   type LogEntry,
-  discoverAndCreateNormalizer,
 } from '@salesforce/b2c-tooling-sdk/operations/logs';
 import type {B2CInstance} from '@salesforce/b2c-tooling-sdk/instance';
 import * as vscode from 'vscode';
@@ -61,17 +60,6 @@ export class LogTailManager implements vscode.Disposable {
     const prefixes = await this.pickPrefixes(instance);
     if (!prefixes || prefixes.length === 0) return;
 
-    // Try to create a path normalizer for clickable file links
-    const workDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    let pathNormalizer: ((message: string) => string) | undefined;
-    if (workDir) {
-      try {
-        pathNormalizer = await discoverAndCreateNormalizer(workDir);
-      } catch {
-        // Path normalizer is optional
-      }
-    }
-
     this.outputChannel.clear();
     this.outputChannel.show(true);
     this.outputChannel.info(`--- Tailing logs: ${prefixes.join(', ')} ---`);
@@ -80,14 +68,13 @@ export class LogTailManager implements vscode.Disposable {
 
     const apiContext = await this.resolveApiContext(instance);
     if (apiContext) {
-      await this.startApiTail(apiContext, prefixes, pathNormalizer);
+      await this.startApiTail(apiContext, prefixes);
       return;
     }
 
     try {
       this.tailResult = await tailLogs(instance, {
         prefixes,
-        pathNormalizer,
         onEntry: (entry) => {
           this.entryCount++;
           this.writeEntry(entry);
@@ -148,11 +135,7 @@ export class LogTailManager implements vscode.Disposable {
   }
 
   /** Tails through the Logs API, translating the picked file prefixes to queries. */
-  private async startApiTail(
-    context: LogsApiContext,
-    prefixes: string[],
-    pathNormalizer: ((message: string) => string) | undefined,
-  ): Promise<void> {
+  private async startApiTail(context: LogsApiContext, prefixes: string[]): Promise<void> {
     const mapping = prefixesToQueries(prefixes);
     if (mapping.unmapped.length > 0) {
       this.outputChannel.warn(
@@ -168,7 +151,6 @@ export class LogTailManager implements vscode.Disposable {
     this.outputChannel.info('Reading from the Logs API.');
     try {
       const result = await tailLogEntries(context, queries, {
-        pathNormalizer,
         onEntry: (entry) => {
           this.entryCount++;
           this.writeEntry(entry);
@@ -297,8 +279,8 @@ export class LogTailManager implements vscode.Disposable {
     // Server event time (GMT) — the accurate time the event occurred. Leads the
     // entry so it is unambiguously the source of truth over VS Code's poll time.
     const serverTs = entry.timestamp ? `${entry.timestamp} ` : '';
-    // Path normalization is applied in the SDK before onEntry, so entry.message
-    // already carries local cartridge paths — keep it intact for clickable links.
+    // Keep the server's cartridge paths: the B2C Logs link provider links them
+    // to workspace files without rewriting the text.
     const body = entry.message.split('\n').join('\n    ');
     const line = `${serverTs}${tag}${body}`;
 

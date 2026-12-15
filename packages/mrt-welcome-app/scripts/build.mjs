@@ -84,7 +84,7 @@ async function build() {
   await esbuild.build({
     bundle: true,
     platform: 'node',
-    target: 'node22',
+    target: 'node26',
     format,
     minify: true,
     sourcemap: false,
@@ -120,7 +120,7 @@ async function build() {
   await writeMrtConfig({
     ssrOnly: ['ssr.js', 'loader.js', 'package.json', 'views/layout.html'],
     ssrShared: [],
-    ssrParameters: {SSRFunctionNodeVersion: '24.x'},
+    ssrParameters: {SSRFunctionNodeVersion: '26.x'},
   });
 
   console.log('Build complete');

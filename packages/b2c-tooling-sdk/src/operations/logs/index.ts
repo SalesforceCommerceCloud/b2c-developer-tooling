@@ -111,6 +111,17 @@ export {
   type PathNormalizerOptions,
 } from './path-normalizer.js';
 
+// Source references (clickable stack frames)
+export {
+  findLogSourceRefs,
+  localFileToLogPath,
+  logSourceRemotePath,
+  resolveLogSourceRef,
+  type LogSourceRef,
+  type ResolvedLogSource,
+  type ResolveLogSourceOptions,
+} from './source-refs.js';
+
 // Logs API
 export * from './api/index.js';
 

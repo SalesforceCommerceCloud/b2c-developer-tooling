@@ -184,7 +184,8 @@ the safety level determines the result.
 Many B2C APIs search with POST even though a search changes nothing. `READ_ONLY`
 allows POST to a fixed list of checked search endpoints, for example SCAPI
 `/product/products/v1/organizations/*/product-search` and
-`/operation/jobs/v1/organizations/*/job-execution-search`, and OCAPI Data API
+`/operation/jobs/v1/organizations/*/job-execution-search`, the Logs API search
+(`b2c logs search` and the MCP `logs_search` tool), and OCAPI Data API
 `product_search` and `job_execution_search`. A search that isn't on the list stays
 blocked.
 

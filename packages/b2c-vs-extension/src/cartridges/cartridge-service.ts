@@ -203,8 +203,10 @@ export class CartridgeService implements vscode.Disposable {
       return result !== undefined;
     } catch (error) {
       if (generation !== this.instanceGeneration) return false;
-      this.instanceError = error instanceof Error ? error.message.split('\n')[0] : String(error);
-      this.log(`[Cartridges] Could not read the site cartridge path: ${this.instanceError}`);
+      const message = error instanceof Error ? error.message : String(error);
+      // The view shows the first line; the log keeps the rest (e.g. the OCAPI fallback failure).
+      this.instanceError = message.split('\n')[0];
+      this.log(`[Cartridges] Could not read the site cartridge path: ${message}`);
       this.emitter.fire(this.cartridges);
       return false;
     }

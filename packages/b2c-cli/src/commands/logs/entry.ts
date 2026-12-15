@@ -24,7 +24,7 @@ export default class LogsEntry extends LogsApiCommand<typeof LogsEntry> {
   static description = withDocs(
     t(
       'commands.logs.entry.description',
-      '[CLOSED BETA] Get one log entry with all its fields from the Logs API, by the logEntryId from an earlier result',
+      'Get one log entry with all its fields from the Logs API, by the logEntryId from an earlier result',
     ),
     '/cli/logs.html#b2c-logs-entry',
   );

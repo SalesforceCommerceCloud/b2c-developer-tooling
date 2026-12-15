@@ -7,7 +7,7 @@ packages:
 
 catalog:
   '@eslint/compat': ^1
-  '@oclif/core': 5.1.15
+  '@oclif/core': 5.1.17
   '@oclif/prettier-config': ^0.2.1
   '@oclif/test': ^5
   '@salesforce/dev-config': ^4.3.2
@@ -24,12 +24,12 @@ catalog:
   eslint-config-prettier: ^10
   eslint-plugin-header: ^3.1.1
   eslint-plugin-prettier: ^5.5.5
-  glob: 14.0.6
+  glob: 14.0.7
   jsonschema: 1.5.0
   mocha: ^11
   msw: ^2.12.4
   oclif: ^6
-  open: 11.0.0
+  open: 11.0.4
   prettier: ^3.8.3
   shx: ^0.3.3
   sinon: ^21.0.1
@@ -38,20 +38,19 @@ catalog:
   typescript-eslint: ^8
   vscode-html-languageservice: 5.6.0
 
+# Wait 48 hours before installing a newly published version.
 minimumReleaseAge: 2880
 
+# Exemptions from the wait. Every entry must be an exact, reviewed version
+# (never a bare package name), with a comment naming why it is exempt and the
+# review. Remove an entry once that version is older than 48 hours.
+# See "Dependency release-age exemptions" in AGENTS.md.
 minimumReleaseAgeExclude:
   [
-    # Renovate security update: pnpm@10.34.5
-    pnpm@10.34.5,
-    # oclif/core 5 upgrade (dependency audit): pin latest patch
-    '@oclif/core@5.1.15',
-    # Renovate security update: markdown-it@14.3.1 || 14.3.2 || 14.3.3
-    markdown-it@14.3.1 || 14.3.2 || 14.3.3,
-    # Renovate security update: node-forge@1.4.1
-    node-forge@1.4.1,
-    # Renovate security update: qs@6.16.1
-    qs@6.16.1
+    # Reviewed 2026-12-08: Salesforce-maintained; plugin discovery fix under pnpm
+    '@oclif/core@5.1.17',
+    # Reviewed 2026-12-08: security fix GHSA-2xrw-5p2q-h55j
+    js-yaml@4.3.3
   ]
 
 nodeLinker: hoisted
@@ -105,7 +104,7 @@ overrides:
   hono@<4.12.25: '>=4.12.25 <5'
   http-proxy-middleware@>=3.0.4 <3.0.7: '>=3.0.7 <4'
   js-yaml@>=3.0.0 <3.15.2: '>=3.15.2 <4'
-  js-yaml@>=4.0.0 <4.3.2: '>=4.3.2 <5'
+  js-yaml@>=4.0.0 <4.3.3: '>=4.3.3 <5'
   lodash@>=4.0.0 <4.18.0: '>=4.18.0 <5'
   mdast-util-to-hast@>=13.0.0 <13.2.1: '>=13.2.1'
   minimatch@>=3.0.0 <3.1.4: '>=3.1.4 <4'
@@ -128,7 +127,7 @@ overrides:
   source-map-js@<1.2.2: '>=1.2.2 <2'
   tmp@<0.2.6: '>=0.2.6 <0.3'
   underscore@<=1.13.7: '>=1.13.8 <2'
-  undici@>=7.0.0 <7.24.0: '>=7.24.0 <8'
+  undici@>=7.0.0 <7.30.5: '>=7.30.5 <8'
   vue@<3.5.42: '>=3.5.42 <4'
   vite@>=7.0.0 <7.3.7: '>=7.3.7 <8'
   vite@>=8.0.0 <8.2.4: '>=8.2.4 <9'

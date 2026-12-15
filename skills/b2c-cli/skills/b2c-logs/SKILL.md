@@ -240,7 +240,7 @@ b2c logs get --filter error --filter internal/server
 
 This works the same across `logs list`, `logs get`, and `logs tail` (and the equivalent MCP tools).
 
-## Logs API (Closed Beta)
+## Logs API (B2C Commerce 27.1)
 
 When `SFCC_LOGS_API=1` is set and the instance has an API client (client credentials or JWT with the `sfcc.logs` scope), a short code, and a tenant ID, `logs get` and `logs tail` read from the server-side Logs API, and these commands become available:
 

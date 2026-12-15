@@ -100,6 +100,28 @@ describe('tools/diagnostics/logs', () => {
       expect(json.count).to.equal(2);
       expect(stub.firstCall.args[1]).to.deep.include({prefixes: ['error'], sortBy: 'date', sortOrder: 'desc'});
     });
+
+    it('limits the files and still summarizes every prefix', async () => {
+      const files = [
+        ...Array.from({length: 60}, (_, i) => makeFile(`error-${i}.log`)),
+        ...Array.from({length: 5}, (_, i) => makeFile(`custom-erp-${i}.log`, 'custom-erp')),
+      ];
+      const tool = createLogsListFilesTool(loadServices, serverContext, {listLogFiles: sinon.stub().resolves(files)});
+      const json = getResultJson<{
+        count: number;
+        files: LogFile[];
+        hint: string;
+        prefixes: Array<{files: number; prefix: string}>;
+        total: number;
+      }>(await tool.handler({}));
+      expect(json.count).to.equal(50);
+      expect(json.total).to.equal(65);
+      expect(json.hint).to.contain('15 more files');
+      expect(json.prefixes.map((p) => [p.prefix, p.files])).to.deep.equal([
+        ['custom-erp', 5],
+        ['error', 60],
+      ]);
+    });
   });
 
   describe('logs_get_recent', () => {

@@ -4,10 +4,11 @@
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
 // Details of the selected entry: every field with include/exclude filter
-// actions, and the full message.
+// actions, and the full message with its cartridge paths linked to the
+// workspace files.
 import * as React from 'react';
 import {formatUtc, relativeTime} from './time.js';
-import {FILTER_FIELD_LABELS, type ExplorerFilterField, type ExplorerRow} from './protocol.js';
+import {FILTER_FIELD_LABELS, type ExplorerFilterField, type ExplorerRow, type ExplorerSourceRef} from './protocol.js';
 
 interface Props {
   now: number;
@@ -15,13 +16,26 @@ interface Props {
   onCopy: (text: string) => void;
   onFilter: (field: ExplorerFilterField, value: string, exclude: boolean) => void;
   onOpen: (row: ExplorerRow) => void;
+  onOpenSource: (ref: ExplorerSourceRef) => void;
+  onPeekFrames: (row: ExplorerRow) => void;
   onStackTrace: (stackTraceId: string) => void;
   row: ExplorerRow;
 }
 
 const FIELDS: ExplorerFilterField[] = ['category', 'thread', 'requestId', 'sessionId', 'activityId', 'externalId'];
 
-export function EntryDetail({now, onClose, onCopy, onFilter, onOpen, onStackTrace, row}: Props) {
+export function EntryDetail({
+  now,
+  onClose,
+  onCopy,
+  onFilter,
+  onOpen,
+  onOpenSource,
+  onPeekFrames,
+  onStackTrace,
+  row,
+}: Props) {
+  const frames = (row.sources ?? []).filter((s) => s.local && s.line !== undefined).length;
   return (
     <div className="lx-detail">
       <div className="lx-detail__bar">
@@ -30,6 +44,16 @@ export function EntryDetail({now, onClose, onCopy, onFilter, onOpen, onStackTrac
           {formatUtc(row.timestampMs)} UTC <span className="muted">· {relativeTime(row.timestampMs, now)}</span>
         </span>
         <span className="lx-spacer" />
+        {frames > 0 ? (
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => onPeekFrames(row)}
+            title="Step through the stack frames that are in this workspace"
+          >
+            Peek frames
+          </button>
+        ) : null}
         <button
           type="button"
           className="btn-ghost"
@@ -100,7 +124,58 @@ export function EntryDetail({now, onClose, onCopy, onFilter, onOpen, onStackTrac
           </>
         ) : null}
       </dl>
-      <pre className="lx-message">{row.message}</pre>
+      <pre className="lx-message">
+        <MessageText message={row.message} sources={row.sources} onOpenSource={onOpenSource} />
+      </pre>
     </div>
   );
+}
+
+/**
+ * The message, with each cartridge path that is in the workspace as a link to
+ * the file and line. Paths that are not in the workspace stay as text.
+ */
+export function MessageText({
+  message,
+  onOpenSource,
+  sources,
+}: {
+  message: string;
+  onOpenSource: (ref: ExplorerSourceRef) => void;
+  sources?: ExplorerSourceRef[];
+}) {
+  if (!sources?.length) return <>{message}</>;
+  const parts: React.ReactNode[] = [];
+  let at = 0;
+  for (const ref of sources) {
+    if (ref.start < at) continue;
+    if (ref.start > at) parts.push(message.slice(at, ref.start));
+    const text = message.slice(ref.start, ref.locationEnd);
+    if (ref.local) {
+      const target = `${ref.local}${ref.line ? `:${ref.line}` : ''}`;
+      parts.push(
+        <a
+          key={ref.start}
+          href="#"
+          className="lx-source"
+          title={`Open ${target}`}
+          onClick={(event) => {
+            event.preventDefault();
+            onOpenSource(ref);
+          }}
+        >
+          {text}
+        </a>,
+      );
+    } else {
+      parts.push(
+        <span key={ref.start} className="lx-source lx-source--missing" title="Not in this workspace">
+          {text}
+        </span>,
+      );
+    }
+    at = ref.locationEnd;
+  }
+  parts.push(message.slice(at));
+  return <>{parts}</>;
 }

@@ -148,7 +148,7 @@ export function searchText(words: string[], lcql: boolean): {advanced?: string; 
 
 /** The message shown when a Logs API feature is used without SFCC_LOGS_API. */
 export function logsApiDisabledMessage(): string {
-  return t('error.logsApiDisabled', 'The Logs API is in closed beta. Set {{env}}=1 to use it.', {
+  return t('error.logsApiDisabled', 'The Logs API is releasing in B2C Commerce 27.1. Set {{env}}=1 to use it.', {
     env: LOGS_API_FLAG_ENV,
   });
 }

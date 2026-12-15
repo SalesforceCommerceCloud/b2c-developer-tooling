@@ -11,7 +11,7 @@ import {getLogger} from '../logging/logger.js';
 import {DEFAULT_ACCOUNT_MANAGER_HOST} from '../defaults.js';
 import {globalAuthMiddlewareRegistry, applyAuthRequestMiddleware, applyAuthResponseMiddleware} from './middleware.js';
 import {applyClientCredentials, type ClientAuthMethod} from './client-credentials.js';
-import {AccountManagerTokenError} from './errors.js';
+import {AccountManagerTokenError, ScopeNotGrantedError} from './errors.js';
 import {createHash} from 'node:crypto';
 
 // Module-level token cache to support multiple instances with same clientId
@@ -358,8 +358,9 @@ export class OAuthStrategy implements AuthStrategy {
       }
     }
 
-    // All candidates exhausted. Rethrow the last invalid_scope.
-    throw lastError ?? new Error('All scope cascade candidates failed');
+    // All candidates exhausted: the client isn't allowed any of them.
+    if (lastError === undefined) throw new Error('All scope cascade candidates failed');
+    throw new ScopeNotGrantedError({clientId: this.config.clientId, candidates, baseScopes, cause: lastError});
   }
 
   /**

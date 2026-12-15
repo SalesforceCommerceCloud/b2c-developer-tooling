@@ -159,7 +159,7 @@ Logs may contain sensitive data; see [data handling](./security#protect-credenti
 
 | Tool              | Capability                                   |
 | ----------------- | -------------------------------------------- |
-| `logs_list_files` | Browse instance log files.                   |
+| `logs_list_files` | Browse instance log files by prefix.         |
 | `logs_get_recent` | Read and filter recent instance logs.        |
 | `logs_watch`      | Start, list, or stop instance log watches.   |
 | `logs_watch_poll` | Retrieve entries from an instance log watch. |
@@ -172,11 +172,11 @@ Instance logs need only your instance hostname; you'll be asked to sign in the f
 
 </ExamplePrompt>
 
-### Logs API (closed beta) {#logs-api}
+### Logs API {#logs-api}
 
 **Toolsets:** `CARTRIDGES`, `DIAGNOSTICS`, `SCAPI`
 
-Search application logs on the server, up to 15 days back, with the [Logs API](/cli/logs#logs-api). The Logs API is in closed beta until 27.1. It needs a short code, tenant ID, and an API client with the OAuth scope `sfcc.logs`; browser sign-in is not supported.
+Search application logs on the server, up to 15 days back, with the [Logs API](/cli/logs#logs-api). The Logs API is releasing in B2C Commerce 27.1. It needs a short code, tenant ID, and an API client with the OAuth scope `sfcc.logs`; browser sign-in is not supported.
 
 `logs_get_recent` and `logs_watch` read from the Logs API when the instance has an API client, short code, and tenant ID, and read log files otherwise. They accept a `source` input (`auto`, `api`, or `webdav`) and server-side filters (`category`, `excludeCategory`, `thread`, `requestId`, `sessionId`, `activityId`, `externalId`, `advanced`), and report the `source` they used.
 
@@ -185,10 +185,10 @@ The `b2c-mcp-logs` skill (`skill://mcp/b2c-mcp-logs/SKILL.md`) shows assistants 
 | Tool               | Capability                                                                        |
 | ------------------ | --------------------------------------------------------------------------------- |
 | `logs_search`      | Search log entries by keyword, severity, category, request, session, or activity. |
-| `logs_get_entry`   | Get one entry with all fields by its `logEntryId`.                                |
+| `logs_get_entry`   | Get the full text of a truncated entry by its `ref`.                              |
 | `logs_stack_trace` | List entries that reported the same stack trace.                                  |
 
-`logs_search` and `logs_stack_trace` return a `nextCursor` when more entries match; passing it back as `cursor` reads the next, older page.
+`logs_search` and `logs_stack_trace` return a `nextCursor` when more entries match; passing it back as `cursor` reads the next, older page. Results are sized to stay readable in your assistant: messages are cut at 2,000 characters by default and shortened further when a result has many long entries, and a result that still would not fit returns fewer entries with a cursor for the rest.
 
 <ExamplePrompt>
 

@@ -1,5 +1,13 @@
 # @salesforce/b2c-dx-docs
 
+## 0.4.17
+
+### Patch Changes
+
+- [#880](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/880) [`cdabc06`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/cdabc06783fc8dba94dba810dd5753b66194f8e5) - List `site_archive_import` in the SCAPI toolset table of the MCP toolsets reference (Thanks [@clavery](https://github.com/clavery)!)
+
+- [`542d709`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/542d709cde2ed4b6b0429cc48c238336f0498432) - Add a Site Audit guide that explains how to check a Storefront Next storefront's launch readiness with your AI assistant. (Thanks [@kevinxh](https://github.com/kevinxh)!)
+
 ## 0.4.16
 
 ### Patch Changes

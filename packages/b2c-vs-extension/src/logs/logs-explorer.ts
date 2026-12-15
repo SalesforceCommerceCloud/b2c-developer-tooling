@@ -5,9 +5,10 @@
  */
 // Logs Explorer: searches the Logs API from a webview panel.
 import {randomBytes} from 'node:crypto';
+import {createInstanceManager, type InstanceInfo} from '@salesforce/b2c-tooling-sdk/config';
+import type {B2CInstance} from '@salesforce/b2c-tooling-sdk/instance';
 import {
   createLogsApiContext,
-  discoverAndCreateNormalizer,
   getStackTraceLogEntriesRange,
   resolveLogsWindow,
   searchLogEntriesRange,
@@ -16,6 +17,10 @@ import {
 } from '@salesforce/b2c-tooling-sdk/operations/logs';
 import * as vscode from 'vscode';
 import type {B2CExtensionConfig} from '../config-provider.js';
+import {createWorkspaceInstanceSelection} from '../instance-selection.js';
+import type {LogSearchLibrary} from './log-search-library.js';
+import {ENTRY_SCHEME, type LogSources} from './log-source-links.js';
+import {explorerSourceRefs, sourceSearchQuery} from './log-sources.js';
 import {
   buildExplorerQuery,
   explorerCount,
@@ -26,10 +31,20 @@ import {
   type ExplorerSearchForm,
 } from './logs-explorer-model.js';
 import {renderLogsExplorerHtml} from './logs-explorer-html.js';
-import type {FromHostMessage, ToHostMessage} from '../webview-ui/logs-explorer/protocol.js';
+import type {
+  ExplorerInstanceOption,
+  FromHostMessage,
+  LogSearchQuery,
+  ToHostMessage,
+} from '../webview-ui/logs-explorer/protocol.js';
+import {describeQuery, queryFromForm} from '../webview-ui/logs-explorer/saved-searches.js';
 
-/** Read-only documents for "Open in editor", so closing one never asks to save. */
-const ENTRY_SCHEME = 'b2c-log-entry';
+/** An instance picked in the Explorer, other than the workspace's active one. */
+interface PickedInstance {
+  info: InstanceInfo;
+  instance: B2CInstance;
+  label: string;
+}
 
 const NO_API_MESSAGE =
   'The Logs API needs a short code, tenant ID, and an API client (client ID and secret) with the sfcc.logs scope. Browser sign-in is not supported.';
@@ -37,9 +52,13 @@ const NO_API_MESSAGE =
 export class LogsExplorer implements vscode.Disposable {
   private readonly entries = new Map<string, string>();
   private readonly entryProvider: vscode.Disposable;
+  private readonly libraryListener: vscode.Disposable;
   private panel: vscode.WebviewPanel | undefined;
-  private pathNormalizer: ((message: string) => string) | undefined;
-  private normalizerLoaded = false;
+  /** Instance picked in the Explorer; undefined reads from the active instance. */
+  private picked: PickedInstance | undefined;
+  /** A search to run once the webview is ready. */
+  private pendingQuery: LogSearchQuery | undefined;
+  private ready = false;
   private requestSeq = 0;
   /** Reads the next page of the current results, while there is one. */
   private nextPage: (() => Promise<void>) | undefined;
@@ -48,18 +67,30 @@ export class LogsExplorer implements vscode.Disposable {
   constructor(
     private readonly configProvider: B2CExtensionConfig,
     private readonly extensionUri: vscode.Uri,
+    private readonly library: LogSearchLibrary,
+    private readonly sources: LogSources,
   ) {
     this.entryProvider = vscode.workspace.registerTextDocumentContentProvider(ENTRY_SCHEME, {
       provideTextDocumentContent: (uri) => this.entries.get(uri.toString()) ?? '',
     });
+    this.libraryListener = library.onDidChange(() => this.postLibrary());
   }
 
-  /** Opens the panel, or reveals it when already open. */
-  show(): void {
+  /**
+   * Opens the panel, or reveals it when already open. With a query, replaces
+   * the search with it and runs it.
+   */
+  show(query?: LogSearchQuery): void {
     if (this.panel) {
       this.panel.reveal();
+      if (query) {
+        if (this.ready) this.post({type: 'apply', query});
+        else this.pendingQuery = query;
+      }
       return;
     }
+    this.pendingQuery = query;
+    this.ready = false;
     const panel = vscode.window.createWebviewPanel(
       'b2c-dx.logsExplorer',
       'B2C DX · Logs Explorer',
@@ -73,6 +104,9 @@ export class LogsExplorer implements vscode.Disposable {
     this.panel = panel;
     panel.onDidDispose(() => {
       this.panel = undefined;
+      this.ready = false;
+      this.requestSeq++;
+      this.nextPage = undefined;
     });
     panel.webview.onDidReceiveMessage((message: ToHostMessage) => this.handle(message));
     const webview = panel.webview;
@@ -87,14 +121,32 @@ export class LogsExplorer implements vscode.Disposable {
     });
   }
 
-  /** Re-sends the instance label after a configuration change. */
+  /**
+   * Opens the Explorer with a search for errors that cite a file, or a line of
+   * it. Errors only, so per-request debug lines that name the script do not
+   * crowd out failures; widen the severities in the Explorer to see them.
+   */
+  searchSource(remotePath: string, line?: number): void {
+    this.show({search: sourceSearchQuery(remotePath, line), lcql: true, levels: ['ERROR', 'FATAL'], filters: []});
+  }
+
+  /** Opens the Explorer and runs a saved search. */
+  runSaved(id: string): void {
+    const saved = this.library.get(id);
+    if (!saved) return;
+    const {id: _id, name: _name, scope: _scope, ...query} = saved;
+    this.show(query);
+  }
+
+  /** Re-sends the instance after a configuration change. */
   refreshContext(): void {
-    this.post({type: 'context', instance: this.instanceLabel(), lcql: lcqlSuggestions()});
+    void this.postContext();
   }
 
   dispose(): void {
     this.panel?.dispose();
     this.entryProvider.dispose();
+    this.libraryListener.dispose();
   }
 
   /** The bundled webview scripts (esbuild output). */
@@ -110,10 +162,34 @@ export class LogsExplorer implements vscode.Disposable {
   private async handle(message: ToHostMessage): Promise<void> {
     switch (message?.type) {
       case 'ready':
-        this.refreshContext();
+        this.ready = true;
+        await this.postContext();
+        this.postLibrary();
+        if (this.pendingQuery) {
+          this.post({type: 'apply', query: this.pendingQuery});
+          this.pendingQuery = undefined;
+        }
         break;
       case 'search':
+        void this.library.addRecent(queryFromForm(message.form));
         await this.search(message.form);
+        break;
+      case 'saveSearch':
+        await this.saveSearch(message.form);
+        break;
+      case 'deleteSearch':
+        await this.deleteSearch(message.id);
+        break;
+      case 'selectInstance':
+        await this.selectInstance(message.key);
+        break;
+      case 'openSource':
+        await this.sources.open(message, {viewColumn: vscode.ViewColumn.Beside});
+        break;
+      case 'peekFrames':
+        if (!(await this.sources.peek(message.row.message))) {
+          void vscode.window.showInformationMessage('B2C DX: None of the stack frames are files in this workspace.');
+        }
         break;
       case 'stackTrace':
         await this.stackTrace(message.stackTraceId, message.form);
@@ -138,29 +214,117 @@ export class LogsExplorer implements vscode.Disposable {
   }
 
   private instanceLabel(): string | undefined {
-    const config = this.configProvider.getConfig();
-    const values = config?.values;
-    if (!values) return undefined;
-    return values.shortCode && values.tenantId ? `${values.tenantId} (${values.shortCode})` : values.hostname;
+    if (this.picked) return this.picked.label;
+    return labelFor(this.configProvider.getConfig()?.values);
   }
 
   private context(): LogsApiContext | undefined {
-    const instance = this.configProvider.getInstance();
+    const instance = this.picked?.instance ?? this.configProvider.getInstance();
     return instance ? createLogsApiContext(instance) : undefined;
   }
 
-  private async normalizer(): Promise<((message: string) => string) | undefined> {
-    if (this.normalizerLoaded) return this.pathNormalizer;
-    this.normalizerLoaded = true;
-    const workDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    if (workDir) {
-      try {
-        this.pathNormalizer = await discoverAndCreateNormalizer(workDir);
-      } catch {
-        // Optional: messages keep server paths.
-      }
+  /** Configured instances, for the Explorer's instance menu. */
+  private async listInstances(): Promise<InstanceInfo[]> {
+    try {
+      const all = await createInstanceManager().listAllInstances(this.configProvider.getInstanceCatalogOptions());
+      return all.filter((i) => i.name);
+    } catch {
+      return [];
     }
-    return this.pathNormalizer;
+  }
+
+  private async postContext(): Promise<void> {
+    if (!this.panel) return;
+    const instances = await this.listInstances();
+    const options: ExplorerInstanceOption[] = [
+      {key: '', label: 'Workspace instance', description: labelFor(this.configProvider.getConfig()?.values)},
+      ...instances.map((i) => ({key: instanceKey(i), label: i.name, description: i.hostname})),
+    ];
+    this.post({
+      type: 'context',
+      instance: this.instanceLabel(),
+      instanceKey: this.picked ? instanceKey(this.picked.info) : '',
+      instances: options,
+      lcql: lcqlSuggestions(),
+    });
+  }
+
+  private postLibrary(): void {
+    this.post({type: 'library', saved: this.library.list(), recent: this.library.recent()});
+  }
+
+  /** Reads from another configured instance, or the active one for an empty key. */
+  private async selectInstance(key: string): Promise<void> {
+    if (!key) {
+      this.picked = undefined;
+      await this.postContext();
+      return;
+    }
+    const info = (await this.listInstances()).find((i) => instanceKey(i) === key);
+    const selection = info && createWorkspaceInstanceSelection(info);
+    if (!info || !selection) {
+      this.post({type: 'error', message: 'That instance is no longer configured.'});
+      await this.postContext();
+      return;
+    }
+    try {
+      const config = await this.configProvider.resolveInstance(selection);
+      if (!config.hasB2CInstanceConfig()) throw new Error(`Instance "${info.name}" has no hostname.`);
+      const instance = config.createB2CInstance(await this.configProvider.getUserAuthOptions());
+      this.picked = {info, instance, label: labelFor(config.values) ?? info.name};
+    } catch (error) {
+      this.post({type: 'error', message: error instanceof Error ? error.message : String(error)});
+    }
+    await this.postContext();
+  }
+
+  private async saveSearch(form: ExplorerSearchForm): Promise<void> {
+    let query = queryFromForm(form);
+    if (form.from && form.to) {
+      const time = await vscode.window.showQuickPick(
+        [
+          {label: `Last ${form.window || '1h'}`, description: 'Runs over a new period each time', keep: false},
+          {label: 'This exact time range', description: `${form.from} – ${form.to}`, keep: true},
+        ],
+        {title: 'Save Log Search', placeHolder: 'Time range to save'},
+      );
+      if (!time) return;
+      query = queryFromForm(form, {keepTime: time.keep});
+    }
+    const existing = this.library.findMatching(query);
+    const name = await vscode.window.showInputBox({
+      title: 'Save Log Search',
+      prompt: describeQuery(query),
+      value: existing?.name ?? '',
+      placeHolder: 'Name, such as "Checkout errors"',
+      validateInput: (value) => (value.trim() ? undefined : 'Enter a name.'),
+    });
+    if (!name) return;
+    const scope = await vscode.window.showQuickPick(
+      [
+        {label: 'This workspace', description: 'Kept by VS Code for this workspace', scope: 'workspace' as const},
+        {
+          label: 'Shared',
+          description: 'Written to the workspace settings (b2c-dx.logs.savedSearches) to commit and share',
+          scope: 'shared' as const,
+        },
+      ],
+      {title: 'Save Log Search', placeHolder: 'Where to save it'},
+    );
+    if (!scope) return;
+    await this.library.save(name, query, scope.scope);
+    vscode.window.setStatusBarMessage(`Saved log search "${name.trim()}"`, 3000);
+  }
+
+  private async deleteSearch(id: string): Promise<void> {
+    const saved = this.library.get(id);
+    if (!saved) return;
+    const answer = await vscode.window.showWarningMessage(
+      `Delete the saved log search "${saved.name}"?`,
+      {modal: true, detail: saved.scope === 'shared' ? 'It is removed from .vscode/settings.json.' : undefined},
+      'Delete',
+    );
+    if (answer === 'Delete') await this.library.delete(id);
   }
 
   private async search(form: ExplorerSearchForm): Promise<void> {
@@ -210,13 +374,19 @@ export class LogsExplorer implements vscode.Disposable {
     let cappedWindows = 0;
     let approximate = false;
 
-    const toResults = (result: SearchLogEntriesRangeResult, normalizer?: (message: string) => string) => {
+    const resolver = this.sources.resolver();
+    const root = this.configProvider.getWorkingDirectory() || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const toResults = (result: SearchLogEntriesRangeResult) => {
       total += result.total;
       cappedWindows += result.cappedWindows.length;
       approximate ||= result.totalIsApproximate;
       this.nextPage = result.nextCursor ? () => more(result.nextCursor!) : undefined;
       return {
-        rows: result.entries.map((entry) => toExplorerRow(entry, normalizer)),
+        rows: result.entries.map((entry) => {
+          const row = toExplorerRow(entry);
+          const sources = explorerSourceRefs(row.message, resolver, root);
+          return sources.length > 0 ? {...row, sources} : row;
+        }),
         from: range.from.toISOString(),
         to: range.to.toISOString(),
         total,
@@ -231,9 +401,9 @@ export class LogsExplorer implements vscode.Disposable {
     const more = async (cursor: string) => {
       this.post({type: 'loadingMore'});
       try {
-        const [result, normalizer] = await Promise.all([fetch(ctx, {cursor}, pageSize), this.normalizer()]);
+        const result = await fetch(ctx, {cursor}, pageSize);
         if (seq !== this.requestSeq) return;
-        this.post({type: 'more', results: toResults(result, normalizer)});
+        this.post({type: 'more', results: toResults(result)});
       } catch (error) {
         if (seq !== this.requestSeq) return;
         this.post({type: 'moreError', message: error instanceof Error ? error.message : String(error)});
@@ -242,10 +412,10 @@ export class LogsExplorer implements vscode.Disposable {
 
     try {
       range = resolveLogsWindow(explorerWindow(form));
-      const [result, normalizer] = await Promise.all([fetch(ctx, range, pageSize), this.normalizer()]);
+      const result = await fetch(ctx, range, pageSize);
       // A newer search replaced this one.
       if (seq !== this.requestSeq) return;
-      this.post({type: 'results', results: toResults(result, normalizer)});
+      this.post({type: 'results', results: toResults(result)});
     } catch (error) {
       if (seq !== this.requestSeq) return;
       this.post({type: 'error', message: error instanceof Error ? error.message : String(error)});
@@ -255,4 +425,15 @@ export class LogsExplorer implements vscode.Disposable {
   private post(message: FromHostMessage): void {
     void this.panel?.webview.postMessage(message);
   }
+}
+
+/** `tenant (short code)` for the Logs API, or the hostname. */
+function labelFor(values: {hostname?: string; shortCode?: string; tenantId?: string} | undefined): string | undefined {
+  if (!values) return undefined;
+  return values.shortCode && values.tenantId ? `${values.tenantId} (${values.shortCode})` : values.hostname;
+}
+
+/** Identifies a configured instance across listings. */
+function instanceKey(info: InstanceInfo): string {
+  return [info.source, info.location ?? '', info.name].join('\u0000');
 }

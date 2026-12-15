@@ -42,6 +42,53 @@ export interface ExplorerSearchForm {
   window?: string;
 }
 
+/** A cartridge source reference in an entry's message, such as a stack frame. */
+export interface ExplorerSourceRef {
+  column?: number;
+  /** End offset in the message (exclusive). */
+  end: number;
+  /** Function name from the frame, when the log gives one. */
+  function?: string;
+  line?: number;
+  /** The local file, relative to the workspace, when it is in the workspace. */
+  local?: string;
+  /** End offset of the path and line, before a trailing ` (function)`. */
+  locationEnd: number;
+  /** `<cartridge>/<path>` as the server wrote it. */
+  remotePath: string;
+  /** Start offset in the message. */
+  start: number;
+}
+
+/**
+ * A search to run again: the words or LCQL query, severities, filters, and a
+ * relative window (or, when chosen, a fixed start and end).
+ */
+export interface LogSearchQuery {
+  filters?: ExplorerFilter[];
+  from?: string;
+  lcql?: boolean;
+  levels?: string[];
+  search?: string;
+  to?: string;
+  window?: string;
+}
+
+/** A named search. `shared` searches come from the `b2c-dx.logs.savedSearches` setting. */
+export interface SavedLogSearch extends LogSearchQuery {
+  id: string;
+  name: string;
+  scope: 'shared' | 'workspace';
+}
+
+/** An instance the Logs Explorer can read from. */
+export interface ExplorerInstanceOption {
+  description?: string;
+  /** Empty for the workspace's active instance. */
+  key: string;
+  label: string;
+}
+
 /** One entry, pre-formatted for the list and details pane. */
 export interface ExplorerRow {
   activityId?: string;
@@ -55,6 +102,8 @@ export interface ExplorerRow {
   message: string;
   requestId?: string;
   sessionId?: string;
+  /** Cartridge source references in `message`. */
+  sources?: ExplorerSourceRef[];
   stackTraceId?: string;
   /** First line of the message. */
   summary: string;
@@ -91,12 +140,27 @@ export type ToHostMessage =
   | {form: ExplorerSearchForm; stackTraceId: string; type: 'stackTrace'}
   | {form: ExplorerSearchForm; type: 'search'}
   | {row: ExplorerRow; type: 'openEntry'}
+  | {row: ExplorerRow; type: 'peekFrames'}
+  | {column?: number; line?: number; remotePath: string; type: 'openSource'}
+  | {form: ExplorerSearchForm; type: 'saveSearch'}
+  | {id: string; type: 'deleteSearch'}
+  | {key: string; type: 'selectInstance'}
   | {text: string; type: 'copy'}
   | {type: 'loadMore'}
   | {type: 'ready'};
 
 export type FromHostMessage =
-  | {instance?: string; lcql: LcqlSuggestion[]; type: 'context'}
+  | {
+      instance?: string;
+      /** Selected entry of `instances`. */
+      instanceKey: string;
+      instances: ExplorerInstanceOption[];
+      lcql: LcqlSuggestion[];
+      type: 'context';
+    }
+  | {recent: LogSearchQuery[]; saved: SavedLogSearch[]; type: 'library'}
+  /** Replace the search with this one and run it. */
+  | {query: LogSearchQuery; type: 'apply'}
   | {message: string; type: 'error'}
   | {message: string; type: 'moreError'}
   | {results: ExplorerResults; type: 'results'}

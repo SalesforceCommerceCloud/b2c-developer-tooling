@@ -401,6 +401,48 @@ describe('services', () => {
     });
   });
 
+  describe('getLogsApiContext', () => {
+    it('uses the instance API client when there is one', () => {
+      const config = createMockResolvedConfig({shortCode: 'test-shortcode', tenantId: 'test_tenant'});
+      const createOAuthStub = stub(config, 'createOAuth');
+      const b2cInstance = {
+        scapiClientConfig: {shortCode: 'test-shortcode', tenantId: 'test_tenant', auth: mockOAuthStrategy},
+      } as unknown as B2CInstance;
+      const services = new Services({b2cInstance, resolvedConfig: config});
+
+      expect(services.getLogsApiContext()).to.include({shortCode: 'test-shortcode', tenantId: 'test_tenant'});
+      expect(createOAuthStub.called).to.equal(false);
+    });
+
+    it('never starts a browser sign-in with only a client ID', () => {
+      const config = createMockResolvedConfig({
+        clientId: 'public',
+        shortCode: 'test-shortcode',
+        tenantId: 'test_tenant',
+      });
+      stub(config, 'hasOAuthConfig').returns(true);
+      const createOAuthStub = stub(config, 'createOAuth');
+      const services = new Services({resolvedConfig: config});
+
+      expect(() => services.getLogsApiContext()).to.throw('logs_get_recent or logs_list_files');
+      expect(createOAuthStub.called).to.equal(false);
+    });
+
+    it('allows only client credentials for a client with a secret', () => {
+      const config = createMockResolvedConfig({
+        clientId: 'client',
+        clientSecret: 'secret',
+        shortCode: 'test-shortcode',
+        tenantId: 'test_tenant',
+      });
+      const createOAuthStub = stub(config, 'createOAuth').returns(mockOAuthStrategy);
+      const services = new Services({resolvedConfig: config});
+
+      services.getLogsApiContext();
+      expect(createOAuthStub.firstCall.args).to.deep.equal([{allowedMethods: ['client-credentials']}]);
+    });
+  });
+
   describe('getOrganizationId', () => {
     it('should return organization ID with f_ecom_ prefix', () => {
       const config = createMockResolvedConfig({tenantId: 'test_tenant'});

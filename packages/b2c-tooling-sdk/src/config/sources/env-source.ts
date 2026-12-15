@@ -76,6 +76,7 @@ const ENV_VAR_MAP: Record<string, keyof NormalizedConfig> = {
   SFCC_DOCS_CATEGORIES: 'docsCategories',
   SFCC_SCAPI_SCHEMAS: 'scapiSchemas',
   SFCC_AUTH_METHODS: 'authMethods',
+  SFCC_DEFAULT_CLIENT: 'defaultClient',
   SFCC_ACCOUNT_MANAGER_HOST: 'accountManagerHost',
   SFCC_CLIENT_AUTH_METHOD: 'clientAuthMethod',
   SFCC_SANDBOX_API_HOST: 'sandboxApiHost',
@@ -128,7 +129,7 @@ const ARRAY_FIELDS = new Set<keyof NormalizedConfig>([
 ]);
 
 /** Fields that should be parsed as booleans. */
-const BOOLEAN_FIELDS = new Set<keyof NormalizedConfig>(['selfSigned', 'selfSignedApi']);
+const BOOLEAN_FIELDS = new Set<keyof NormalizedConfig>(['defaultClient', 'selfSigned', 'selfSignedApi']);
 
 /**
  * Enum-valued fields and their allowed values. Values outside the set are

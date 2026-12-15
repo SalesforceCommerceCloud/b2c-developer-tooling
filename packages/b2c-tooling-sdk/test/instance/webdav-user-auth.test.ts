@@ -6,7 +6,7 @@
 import {expect} from 'chai';
 import {http, HttpResponse} from 'msw';
 import {setupServer} from 'msw/node';
-import type {AuthStrategy, UserAuthStrategy} from '@salesforce/b2c-tooling-sdk/auth';
+import {OAuthStrategy, type AuthStrategy, type UserAuthStrategy} from '@salesforce/b2c-tooling-sdk/auth';
 import {
   WebDavClient,
   describeWebDavUserAccessFailure,
@@ -183,6 +183,36 @@ describe('WebDAV with an Account Manager user login', () => {
     it('is off by default', () => {
       const instance = createInstanceFromConfig({hostname: TEST_HOST});
       expect(() => instance.webdav).to.throw('OAuth credentials required');
+    });
+  });
+
+  describe('createInstanceFromConfig defaultClient', () => {
+    const configured = {
+      hostname: TEST_HOST,
+      username: 'bm-user',
+      password: 'access-key',
+      clientId: 'project-client',
+      clientSecret: 'project-secret',
+      defaultClient: true,
+    };
+
+    it('signs in to WebDAV with the built-in client over Basic auth and the API client', () => {
+      const instance = createInstanceFromConfig(configured);
+      void instance.webdav;
+      expect(instance.webdavUsesUserAuth).to.equal(true);
+      const auth = (instance as unknown as {_webdavAuth: {config: {clientId: string}}})._webdavAuth;
+      expect(auth.config.clientId).to.equal(DEFAULT_PUBLIC_CLIENT_ID);
+    });
+
+    it('keeps client credentials for API calls, skipping browser sign-in', () => {
+      const instance = createInstanceFromConfig({...configured, authMethods: ['user', 'client-credentials']});
+      const strategy = (instance as unknown as {getOAuthStrategy(): AuthStrategy}).getOAuthStrategy();
+      expect(strategy).to.be.instanceOf(OAuthStrategy);
+    });
+
+    it('has no API access without client credentials or JWT', () => {
+      const instance = createInstanceFromConfig({hostname: TEST_HOST, clientId: 'project-client', defaultClient: true});
+      expect(() => instance.ocapi).to.throw('No valid OAuth method');
     });
   });
 });

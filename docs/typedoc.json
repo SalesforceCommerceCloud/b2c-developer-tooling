@@ -13,6 +13,7 @@
     "../packages/b2c-tooling-sdk/src/project-index/index.ts",
     "../packages/b2c-tooling-sdk/src/security/index.ts",
     "../packages/b2c-tooling-sdk/src/agentic-search-questionnaire/index.ts",
+    "../packages/b2c-tooling-sdk/src/security/eslint-plugin.ts",
     "../packages/b2c-tooling-sdk/src/operations/code/index.ts",
     "../packages/b2c-tooling-sdk/src/utils/index.ts",
     "../packages/b2c-tooling-sdk/src/operations/content/index.ts",

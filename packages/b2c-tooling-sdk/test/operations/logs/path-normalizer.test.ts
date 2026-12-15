@@ -67,6 +67,20 @@ describe('operations/logs/path-normalizer', () => {
       expect(normalize(input)).to.equal(expected);
     });
 
+    it('writes a #line suffix as :line so editors link it', () => {
+      const normalize = createPathNormalizer({cartridgePath: './cartridges'})!;
+      const input = 'TypeError (app_storefront/cartridge/controllers/Cart.js#93)';
+
+      expect(normalize(input)).to.equal('TypeError (./cartridges/app_storefront/cartridge/controllers/Cart.js:93)');
+    });
+
+    it('keeps a #function suffix', () => {
+      const normalize = createPathNormalizer({cartridgePath: './cartridges'})!;
+      const input = '"int_jobs/cartridge/scripts/steps/export.js#execute"';
+
+      expect(normalize(input)).to.equal('"./cartridges/int_jobs/cartridge/scripts/steps/export.js#execute"');
+    });
+
     it('does not modify messages without cartridge paths', () => {
       const normalize = createPathNormalizer({cartridgePath: './cartridges'})!;
       const input = 'This is a regular error message without paths';

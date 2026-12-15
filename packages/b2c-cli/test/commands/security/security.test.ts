@@ -169,6 +169,24 @@ describe('security', () => {
       expect(output()).to.include('Baseline: .b2c-security-baseline.json');
     });
 
+    it('leaves baselined findings out of SARIF unless --show-suppressed', async () => {
+      const baseline = await createTestCommand(SecurityBaselineCommand, hooks.getConfig(), {
+        output: '.b2c-security-baseline.json',
+      });
+      sinon.stub(baseline as any, 'jsonEnabled').returns(true);
+      await (baseline as any).run();
+
+      await (await createScan([], {format: 'sarif', output: 'report.sarif'})).run();
+      const sarif = JSON.parse(fs.readFileSync(path.join(tmp, 'report.sarif'), 'utf8'));
+      expect(sarif.runs[0].results).to.have.length(0);
+      expect(sarif.runs[0].tool.driver.rules).to.not.be.empty;
+
+      await (await createScan([], {format: 'sarif', output: 'all.sarif', 'show-suppressed': true})).run();
+      const all = JSON.parse(fs.readFileSync(path.join(tmp, 'all.sarif'), 'utf8'));
+      expect(all.runs[0].results).to.have.length(2);
+      expect(all.runs[0].results[0].suppressions).to.deep.equal([{kind: 'external', justification: 'baseline'}]);
+    });
+
     it('scans the --project-directory and writes and reads its baseline there', async () => {
       const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'b2c-security-cwd-'));
       try {

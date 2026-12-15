@@ -4,6 +4,7 @@
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
 
+import {LogEntryRefs} from './tools/diagnostics/log-entry-refs.js';
 import {LogWatchRegistry} from './tools/diagnostics/log-watch-registry.js';
 import {MrtLogWatchRegistry} from './tools/diagnostics/mrt-log-watch-registry.js';
 import {DebugSessionRegistry} from './tools/diagnostics/session-registry.js';
@@ -34,6 +35,8 @@ import type {UpdateCheck} from './update-check.js';
  */
 export class ServerContext {
   readonly debugSessions: DebugSessionRegistry;
+  /** Short refs for Logs API entries in tool results, resolved by logs_get_entry. */
+  readonly logEntryRefs = new LogEntryRefs();
   readonly logWatches: LogWatchRegistry;
   readonly mrtLogWatches: MrtLogWatchRegistry;
   readonly scapiExecutions: ScapiExecutionRegistry;

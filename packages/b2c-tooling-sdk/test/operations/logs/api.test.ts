@@ -29,6 +29,7 @@ import {
   type LogsApiContext,
   type LogsApiQuery,
 } from '../../../src/operations/logs/index.js';
+import {AccountManagerTokenError, type AuthStrategy} from '../../../src/auth/index.js';
 import {MockAuthStrategy} from '../../helpers/mock-auth.js';
 
 const SHORT_CODE = 'kv7kzm78';
@@ -286,6 +287,22 @@ describe('operations/logs Logs API', () => {
       const err = (await searchLogEntries(ctx, {}, {from: 0, to: HOUR}).catch((error) => error)) as LogsApiRequestError;
       expect(err.isUnavailable).to.equal(true);
       expect(err.message).to.contain('sfcc.logs');
+    });
+
+    it('reports a token request refused for its scopes as unavailable', async () => {
+      const refuse = async (): Promise<never> => {
+        throw new AccountManagerTokenError(
+          'Failed to get access token: 400 Bad Request',
+          400,
+          JSON.stringify({error: 'invalid_scope', error_description: 'Invalid scopes: sfcc.logs'}),
+        );
+      };
+      const auth = {fetch: refuse, getAuthorizationHeader: refuse} as unknown as AuthStrategy;
+      const refused = {...ctx, client: createLogsClient({shortCode: SHORT_CODE, tenantId: TENANT_ID}, auth)};
+      const err = (await searchLogEntries(refused, {}, {from: 0, to: HOUR}).catch((error) => error)) as Error;
+      expect(err).to.be.instanceOf(LogsApiRequestError);
+      expect((err as LogsApiRequestError).isUnavailable).to.equal(true);
+      expect(err.message).to.contain('Logs API unavailable');
     });
   });
 

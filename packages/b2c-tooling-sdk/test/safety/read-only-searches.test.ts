@@ -16,6 +16,7 @@ describe('safety/read-only-searches', () => {
     for (const path of [
       `/dx/object-definitions/v1/organizations/${ORG}/system/object-types/Product/attribute-definition-search`,
       `/operation/jobs/v1/organizations/${ORG}/job-execution-search`,
+      `/observability/logs/v1/organizations/${ORG}/application/log-entries/search`,
       `/product/products/v1/organizations/${ORG}/product-search/`,
       `/s/-/dw/data/v25_6/job_execution_search`,
       `/s/-/dw/data/v25_6/sites/RefArch/campaign_search`,
@@ -78,6 +79,13 @@ describe('safety/read-only-searches', () => {
     ) as {paths: Record<string, Record<string, unknown>>};
     for (const [path, item] of Object.entries(dataApi.paths)) {
       if (item.post) known.add(`/s/*/dw/data/*${path}`.replaceAll(/\{[^}]+\}/g, '*'));
+    }
+    // The Logs API spec ships with the SDK, not in the bundled SCAPI schemas.
+    const logsApi = JSON.parse(
+      readFileSync(fileURLToPath(new URL('../../specs/logs-v1.json', import.meta.url)), 'utf8'),
+    ) as {paths: Record<string, Record<string, unknown>>};
+    for (const [path, item] of Object.entries(logsApi.paths)) {
+      if (item.post) known.add(`/observability/logs/v1${path}`.replaceAll(/\{[^}]+\}/g, '*'));
     }
     const unknown = READ_ONLY_SEARCH_PATHS.filter((path) => !known.has(path));
     expect(unknown).to.deep.equal([]);
