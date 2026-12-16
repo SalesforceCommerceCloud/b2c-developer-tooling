@@ -254,11 +254,10 @@ export default class McpServerCommand extends BaseCommand<typeof McpServerComman
       hidden: true,
       parse: async (input) => input.toLowerCase(),
     }),
-    tasks: Flags.boolean({
+    'disable-tasks': Flags.boolean({
       description:
-        'Experimental: let site_archive_import finish as a background MCP task for clients that declare the tasks extension.',
-      env: 'SFCC_TASKS',
-      hidden: true,
+        'Do not let long imports and deploys finish as background MCP tasks (the tasks extension), even for clients that support it.',
+      env: 'SFCC_DISABLE_TASKS',
     }),
     'docs-topics': Flags.string({
       description:
@@ -500,7 +499,7 @@ export default class McpServerCommand extends BaseCommand<typeof McpServerComman
             telemetry: this.telemetry,
             cleanup: () => context.destroyAll(),
             projectDirectory: this.flags['project-directory'],
-            tasks: this.flags.tasks,
+            tasks: !this.flags['disable-tasks'],
             cacheHints: {
               'tools/list': {ttlMs: 300_000, cacheScope: 'private'},
               'resources/list': {ttlMs: 300_000, cacheScope: 'private'},

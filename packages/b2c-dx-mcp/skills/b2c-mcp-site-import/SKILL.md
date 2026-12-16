@@ -1,6 +1,6 @@
 ---
 name: b2c-mcp-site-import
-description: Required before site_archive_import. Write B2C Commerce data that has no SCAPI write (such as promotion discount rules) by importing site archive XML, then verify it.
+description: Required before site_archive_import. Write B2C Commerce data that has no SCAPI write (such as promotion discount rules) by importing site archive XML.
 ---
 
 # Site archive import
@@ -45,19 +45,17 @@ that did not pass. Symlinks in the directory are skipped.
   (`promotion`, `catalog`, `pricebook`, ...), or copy the shape of an existing
   record.
 
-## Run and verify
+## Run the import
 
 1. Call with `dryRun: true` first when the XML is new to you. Fix every `errors`
    entry (line and message) and call again. A `skip` status means no bundled schema
    applies; that file is imported without validation.
-2. Run the import. `outcome` is `imported` when the job finished OK. On `failed`,
+2. Run the import. `outcome` is `imported` when the job finished OK: the data is
+   in, so report it without reading it back unless the user asks. On `failed`,
    read `execution.logFilePath` with `webdav_get` (`tail: true`) before changing
    anything; do not rerun an import to find out what happened. If the call times
    out waiting, the job keeps running: check that execution through the SCAPI
    jobs API instead of importing again.
-3. Verify with a read: a SCAPI GET for fields it returns. For fields no API
-   returns, ask the user to check Business Manager, or with a terminal export the
-   data unit (`b2c job export`). A finished job alone does not prove the data changed.
 
 Imports are writes. Confirm the target instance and site with the user. Import
 records with the enabled state the user asked for, enabled by default; dates and

@@ -110,6 +110,12 @@ otherwise. An invalid contract stops the server when passed by flag, or fails th
 SCAPI tool call when set in project configuration.
 Safety Mode and request targeting work as they do for other contracts.
 
+## Background tasks
+
+In clients that support MCP tasks, such as Claude Code, long imports and deploys
+can finish in the background. To turn this off, use `--disable-tasks` or set
+`SFCC_DISABLE_TASKS=true`.
+
 ## Update check
 
 Once a day the server checks the npm registry (or `npm_config_registry`) for a

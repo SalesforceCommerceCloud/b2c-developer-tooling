@@ -95,10 +95,10 @@ fails, then zips the files and runs the `sfcc-site-archive-import` job. A direct
 over the instance's archive size limit is imported in several parts, as with
 `b2c job import --split`. Imports merge into existing data. It
 requires reading `skill://mcp/b2c-mcp-site-import/SKILL.md` first (`skillRead: true`)
-and the same job permissions as `b2c job import`. The tool reports the job status
-as MCP progress and waits up to 15 minutes; if the job is still running after
-that, the call returns an error naming the job execution, and the import
-continues on the instance.
+and the same job permissions as `b2c job import`. The tool reports validation,
+upload and job status as MCP progress and waits up to 15 minutes; if the job is
+still running after that, the call returns an error naming the job execution,
+and the import continues on the instance.
 
 The standard API reference works offline without credentials. Ask your assistant to
 search your instance's live schemas to include your custom attributes, custom APIs,

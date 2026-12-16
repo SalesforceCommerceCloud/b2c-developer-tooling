@@ -167,11 +167,10 @@ an existing prompt or skill. Record that decision in the pull request.
 
 ## Background tasks
 
-The server can serve the `io.modelcontextprotocol/tasks` extension (2026-07-28)
-behind the hidden, experimental `--tasks` flag (`SFCC_TASKS`); the default does
-not advertise it. With it, a long tool call can finish in the background: the
-client gets a task, polls `tasks/get` for its status and result, and can stop it
-with `tasks/cancel`.
+The server serves the `io.modelcontextprotocol/tasks` extension (2026-07-28)
+unless started with `--disable-tasks` (`SFCC_DISABLE_TASKS`). With it, a long tool
+call can finish in the background: the client gets a task, polls `tasks/get` for
+its status and result, and can stop it with `tasks/cancel`.
 
 - A tool opts in by calling `context.continueAsTask()` once the rest of the work
   needs nothing from the client: after validation and anything that can prompt,
@@ -195,7 +194,7 @@ with `tasks/cancel`.
 - Interactive Claude Code declares the extension and shows tasks as background
   MCP tasks (status, stop). Headless `claude -p` (and so the evals) and Codex do
   not, so they take the ordinary path.
-- Try it with `pnpm sandbox claude --tasks`.
+- Try it with `pnpm sandbox claude`; `--no-tasks` starts the server without it.
 
 ## Conditional result guidance
 

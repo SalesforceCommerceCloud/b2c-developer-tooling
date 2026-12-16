@@ -69,7 +69,7 @@ export interface B2CDxMcpServerOptions extends McpServerOptions {
   cleanup?: () => Promise<void>;
   /** Configured `--project-directory`; bounds the per-call `projectDirectory` argument with client roots. */
   projectDirectory?: string;
-  /** Serve the Tasks extension, so tools that call `continueAsTask` can finish in the background. Experimental. */
+  /** Serve the Tasks extension, so tools that call `continueAsTask` can finish in the background. */
   tasks?: boolean;
   /**
    * Telemetry instance for tracking server and tool events.

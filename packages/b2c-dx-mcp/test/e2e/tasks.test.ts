@@ -23,11 +23,11 @@ describe('tasks extension over real stdio', function () {
     }
   }
 
-  it('does not advertise tasks by default', async () => {
-    expect(await extensions()).to.not.have.property(TASKS);
+  it('advertises tasks by default', async () => {
+    expect(await extensions()).to.have.property(TASKS);
   });
 
-  it('advertises tasks with SFCC_TASKS', async () => {
-    expect(await extensions({SFCC_TASKS: 'true'})).to.have.property(TASKS);
+  it('does not advertise tasks with SFCC_DISABLE_TASKS', async () => {
+    expect(await extensions({SFCC_DISABLE_TASKS: 'true'})).to.not.have.property(TASKS);
   });
 });
