@@ -57,6 +57,7 @@ Options:
   --keep-session        Reuse sessions from the previous run instead of starting signed out
   --toolsets <list>     MCP toolsets (default: all)
   --prompts <list>      Experimental MCP prompts to serve (comma-separated names, or all; default: none)
+  --tasks               Experimental: let site_archive_import finish as an MCP task in clients that take tasks
   --no-mcp-debug        Start the MCP server without debug logs (default: debug JSON logs on stderr,
                         shown in the client's MCP log)
   --no-build            vscode: skip building the extension
@@ -104,6 +105,7 @@ const {values: opts} = parseArgs({
     'keep-session': {type: 'boolean', default: false},
     toolsets: {type: 'string', default: 'all'},
     prompts: {type: 'string'},
+    tasks: {type: 'boolean', default: false},
     'no-mcp-debug': {type: 'boolean', default: false},
     'no-build': {type: 'boolean', default: false},
     protocol: {type: 'string', default: '2026-07-28'},
@@ -220,6 +222,7 @@ const mcpArgs = [
   '--project-directory',
   projectDir,
   ...(opts.prompts ? ['--prompts', opts.prompts] : []),
+  ...(opts.tasks ? ['--tasks'] : []),
   ...(opts['no-mcp-debug'] ? [] : ['--log-level', 'debug', '--jsonl']),
 ];
 

@@ -139,6 +139,9 @@ export interface ToolExecutionContext {
 
   /** Aborts when the client cancels the call or disconnects. */
   signal?: AbortSignal;
+
+  /** Finish in the background as a task (see {@link ToolContext.continueAsTask}). */
+  continueAsTask?: ToolContext['continueAsTask'];
 }
 
 /**
@@ -486,6 +489,7 @@ export function createToolAdapter<TInput, TOutput>(
           recordContentRead: toolContext?.recordContentRead,
           reportProgress: toolContext?.reportProgress,
           signal: toolContext?.signal,
+          continueAsTask: toolContext?.continueAsTask,
         };
         const output = await services.runWithSafety(() => execute(args, context));
 

@@ -7,12 +7,19 @@
 import {expect} from 'chai';
 import sinon from 'sinon';
 import path from 'node:path';
+import {BACKGROUND_UPLOAD_BYTES} from '../../../src/tools/background.js';
 import {createCartridgesTools, formatDeployProgress} from '../../../src/tools/cartridges/index.js';
 import {Services} from '../../../src/services.js';
 import {createMockResolvedConfig} from '../../test-helpers.js';
 import type {ToolResult} from '../../../src/utils/types.js';
 import type {B2CInstance} from '@salesforce/b2c-tooling-sdk';
-import type {DeployResult, DeployOptions, CodeVersion} from '@salesforce/b2c-tooling-sdk/operations/code';
+import type {InstanceAuthSummary} from '@salesforce/b2c-tooling-sdk/auth';
+import type {
+  DeployResult,
+  DeployOptions,
+  CodeVersion,
+  UploadProgressInfo,
+} from '@salesforce/b2c-tooling-sdk/operations/code';
 import type {WebDavClient, OcapiClient} from '@salesforce/b2c-tooling-sdk/clients';
 
 /** Tool output: DeployResult plus postInstructions reminder. */
@@ -318,6 +325,70 @@ describe('tools/cartridges', () => {
       await tool.handler({});
 
       expect((findAndDeployCartridgesStub.firstCall.args[2] as DeployOptions).onProgress).to.equal(undefined);
+    });
+
+    describe('background tasks', () => {
+      const silent = {
+        ocapi: {method: 'client-credentials' as const, clientId: 'c'},
+        scapi: {method: 'client-credentials' as const, clientId: 'c'},
+        webdav: {method: 'basic' as const},
+        sessions: [],
+      };
+      const browserApis = {
+        ...silent,
+        ocapi: {method: 'user' as const, clientId: 'b'},
+        scapi: {method: 'user' as const, clientId: 'b'},
+      };
+      const large = BACKGROUND_UPLOAD_BYTES + 1;
+
+      /** Run a deploy that reports the given phases; return the messages passed to continueAsTask. */
+      async function deploy(auth: InstanceAuthSummary, phases: UploadProgressInfo[], args = {}) {
+        const authStub = sandbox.stub(Services.prototype, 'getInstanceAuth').returns(auth);
+        findAndDeployCartridgesStub.callsFake(async (_instance, _directory, options: DeployOptions) => {
+          for (const info of phases) options.onProgress?.(info);
+          return {cartridges: [], codeVersion: 'v1', activated: false, reloaded: false};
+        });
+        const tool = createCartridgesTools(createMockLoadServicesWrapper({b2cInstance: createMockB2CInstance()}), {
+          findAndDeployCartridges: findAndDeployCartridgesStub,
+          getActiveCodeVersion: getActiveCodeVersionStub,
+        })[0];
+        const continueAsTask = sinon.stub();
+        const controller = new AbortController();
+        const result = await tool.handler(args, {continueAsTask, signal: controller.signal});
+        authStub.restore();
+        expect(result.isError).to.not.equal(true);
+        expect((findAndDeployCartridgesStub.firstCall.args[2] as DeployOptions).signal).to.equal(controller.signal);
+        return continueAsTask.args.map(([message]) => message);
+      }
+
+      it('continues as a task when a large archive starts uploading and sign-in cannot prompt', async () => {
+        expect(await deploy(silent, [{phase: 'uploading', elapsedSeconds: 0, bytes: large}])).to.deep.equal([
+          'Uploading (10.0 MiB)',
+        ]);
+      });
+
+      it('keeps a small deploy in the foreground however long its unzip takes', async () => {
+        const phases: UploadProgressInfo[] = [
+          {phase: 'uploading', elapsedSeconds: 0, bytes: 1024},
+          {phase: 'unzipping', elapsedSeconds: 0},
+          {phase: 'unzipping', elapsedSeconds: 30},
+        ];
+        expect(await deploy(silent, phases)).to.deep.equal([]);
+      });
+
+      it('waits for WebDAV to sign in, and stays in the foreground when a reload could prompt', async () => {
+        const phases: UploadProgressInfo[] = [
+          {phase: 'uploading', elapsedSeconds: 0, bytes: large},
+          {phase: 'unzipping', elapsedSeconds: 0},
+        ];
+        const browserWebDav = {...silent, webdav: {method: 'user' as const, clientId: 'b'}};
+        expect(await deploy(browserWebDav, phases)).to.deep.equal(['Unzipping']);
+        findAndDeployCartridgesStub = sandbox.stub();
+        expect(await deploy(browserApis, phases, {reload: true})).to.deep.equal([]);
+        findAndDeployCartridgesStub = sandbox.stub();
+        // Without a reload, only WebDAV signs in.
+        expect(await deploy(browserApis, phases)).to.deep.equal(['Uploading (10.0 MiB)', 'Unzipping']);
+      });
     });
 
     describe('config cartridge filters', () => {

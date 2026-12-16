@@ -88,6 +88,12 @@ export interface UploadOptions {
   maxArchiveBytes?: number;
   /** Called once the archive plan is known, before the first upload */
   onPlan?: (plan: UploadPlanInfo) => void;
+  /**
+   * Stops the deploy (throws the abort reason): cancels the upload in flight and
+   * skips the parts and steps not yet started. An unzip the server already
+   * started finishes there, so the code version may hold some of the new files.
+   */
+  signal?: AbortSignal;
 }
 
 export interface DeployOptions extends FindCartridgesOptions {
@@ -105,6 +111,8 @@ export interface DeployOptions extends FindCartridgesOptions {
   ignoreDirs?: UploadOptions['ignoreDirs'];
   /** Per-archive size limit (see {@link UploadOptions.maxArchiveBytes}) */
   maxArchiveBytes?: UploadOptions['maxArchiveBytes'];
+  /** Stops the deploy (see {@link UploadOptions.signal}); also skips activation or reload. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -245,15 +253,18 @@ async function putArchive(
   file: string,
   bytes: number,
   maxBytes: number,
+  signal?: AbortSignal,
 ): Promise<void> {
   const logger = getLogger();
   for (let attempt = 1; ; attempt++) {
     try {
       // A Blob backed by the file streams from disk and can be re-read on retry.
       const body = await fs.openAsBlob(file, {type: 'application/zip'});
-      await instance.webdav.put(remotePath, body, 'application/zip');
+      await instance.webdav.put(remotePath, body, 'application/zip', {signal});
       return;
     } catch (error) {
+      // An abort surfaces as a network error; stop instead of retrying.
+      signal?.throwIfAborted();
       if (error instanceof HTTPError) throw uploadRejected(error, bytes, maxBytes);
       if (!(error instanceof NetworkError) || attempt >= PUT_ATTEMPTS) {
         if (error instanceof NetworkError) {
@@ -288,16 +299,23 @@ type UnzipAttempt = 'done' | 'locked' | 'dropped';
  * the archive, so while one is running another request returns 423 (Locked)
  * without starting a second extraction. A broken archive returns 500.
  */
-async function requestUnzip(instance: B2CInstance, zipPath: string, timeoutMs: number): Promise<UnzipAttempt> {
+async function requestUnzip(
+  instance: B2CInstance,
+  zipPath: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<UnzipAttempt> {
   let response: Response;
   try {
+    const timeout = AbortSignal.timeout(timeoutMs);
     response = await instance.webdav.request(zipPath, {
       method: 'POST',
       body: UNZIP_BODY,
       headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     });
   } catch (error) {
+    signal?.throwIfAborted();
     if (error instanceof NetworkError) return 'dropped';
     throw error;
   }
@@ -329,11 +347,17 @@ async function requestUnzip(instance: B2CInstance, zipPath: string, timeoutMs: n
  * Requests that drop again are capped at {@link UNZIP_MAX_DROPS} so a part is
  * never extracted over and over.
  */
-async function unzipArchive(instance: B2CInstance, zipPath: string, partLabel: string, bytes: number): Promise<void> {
+async function unzipArchive(
+  instance: B2CInstance,
+  zipPath: string,
+  partLabel: string,
+  bytes: number,
+  signal?: AbortSignal,
+): Promise<void> {
   const logger = getLogger();
   // Allow larger archives (a raised limit) proportionally more time.
   const timeoutMs = Math.max(UNZIP_WAIT.requestTimeoutMs, Math.ceil(bytes / UNZIP_WAIT.bytesPerSecond) * 1000);
-  if ((await requestUnzip(instance, zipPath, timeoutMs)) === 'done') return;
+  if ((await requestUnzip(instance, zipPath, timeoutMs, signal)) === 'done') return;
 
   logger.warn(
     {zipPath},
@@ -344,7 +368,8 @@ async function unzipArchive(instance: B2CInstance, zipPath: string, partLabel: s
   let drops = 0;
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, UNZIP_WAIT.intervalMs));
-    const attempt = await requestUnzip(instance, zipPath, timeoutMs);
+    signal?.throwIfAborted();
+    const attempt = await requestUnzip(instance, zipPath, timeoutMs, signal);
     if (attempt === 'done') {
       logger.warn({zipPath}, `Server-side unzip of ${partLabel} finished`);
       return;
@@ -413,6 +438,8 @@ export async function uploadCartridges(
 
   const webdav = instance.webdav;
   const onProgress = options?.onProgress;
+  const signal = options?.signal;
+  signal?.throwIfAborted();
   const maxBytes = options?.maxArchiveBytes ?? DEFAULT_MAX_ARCHIVE_BYTES;
   const ignoreDirs = new Set(options?.ignoreDirs ?? DEFAULT_CARTRIDGE_IGNORE_DIRS);
   const deployId = `${Date.now()}`;
@@ -440,6 +467,7 @@ export async function uploadCartridges(
       const partLabel = parts.length > 1 ? `archive part ${i + 1} of ${parts.length}` : 'the cartridge archive';
 
       // Archive
+      signal?.throwIfAborted();
       if (i > 0) onProgress?.({phase: 'archiving', elapsedSeconds: 0, ...partInfo});
       const archive = await writeArchive(part.entries, path.join(tempDir, zipName));
       logger.debug({size: archive.bytes, part: i + 1}, `Archive created: ${archive.bytes} bytes`);
@@ -453,7 +481,7 @@ export async function uploadCartridges(
       // Upload
       let stopProgress = startProgress(onProgress, {phase: 'uploading', bytes: archive.bytes, ...partInfo});
       try {
-        await putArchive(instance, zipPath, archive.path, archive.bytes, maxBytes);
+        await putArchive(instance, zipPath, archive.path, archive.bytes, maxBytes, signal);
       } finally {
         stopProgress();
       }
@@ -462,7 +490,7 @@ export async function uploadCartridges(
       // Unzip
       stopProgress = startProgress(onProgress, {phase: 'unzipping', ...partInfo});
       try {
-        await unzipArchive(instance, zipPath, partLabel, archive.bytes);
+        await unzipArchive(instance, zipPath, partLabel, archive.bytes, signal);
       } finally {
         stopProgress();
       }
@@ -560,7 +588,9 @@ export async function findAndDeployCartridges(
     onProgress: options.onProgress,
     ignoreDirs: options.ignoreDirs,
     maxArchiveBytes: options.maxArchiveBytes,
+    signal: options.signal,
   });
+  options.signal?.throwIfAborted();
 
   // Optionally activate or reload
   let activated = false;

@@ -15,7 +15,7 @@ import type {
   GetPromptResult,
   Implementation,
   ToolAnnotations,
-  ServerOptions,
+  McpServerOptions,
   Transport,
   ServerContext,
   ClientCapabilities,
@@ -28,6 +28,7 @@ import {getLogger} from '@salesforce/b2c-tooling-sdk/logging';
 import {redactAccessTokens} from '@salesforce/b2c-tooling-sdk/clients';
 import {BrowserLoginContinuations} from './utils/browser-login.js';
 import {ProjectDirectoryGate} from './utils/project-directory-gate.js';
+import {ToolTasks} from './tasks.js';
 import type {ContentRead, McpPrompt, McpToolConfig, ToolContext} from './utils/types.js';
 
 /** Requests that identify a stateless client besides tools/call. */
@@ -63,11 +64,13 @@ const reportedClients = new WeakSet<Telemetry>();
 /**
  * Extended server options.
  */
-export interface B2CDxMcpServerOptions extends ServerOptions {
+export interface B2CDxMcpServerOptions extends McpServerOptions {
   /** Release debugger sessions and log watches owned by this server instance. */
   cleanup?: () => Promise<void>;
   /** Configured `--project-directory`; bounds the per-call `projectDirectory` argument with client roots. */
   projectDirectory?: string;
+  /** Serve the Tasks extension, so tools that call `continueAsTask` can finish in the background. Experimental. */
+  tasks?: boolean;
   /**
    * Telemetry instance for tracking server and tool events.
    * If not provided, telemetry is disabled.
@@ -148,6 +151,7 @@ export class B2CDxMcpServer extends McpServer {
   /** The 2025-era client's `roots/list` result, refreshed when the client reports a change. */
   private legacyRoots?: Promise<unknown>;
   private readonly projectDirectories: ProjectDirectoryGate;
+  private readonly tasks?: ToolTasks;
   private telemetry?: Telemetry;
 
   /**
@@ -157,12 +161,15 @@ export class B2CDxMcpServer extends McpServer {
    * @param options - Optional server configuration
    */
   public constructor(serverInfo: Implementation, options?: B2CDxMcpServerOptions) {
-    const {cleanup, projectDirectory, telemetry, ...serverOptions} = options ?? {};
+    const {cleanup, projectDirectory, tasks, telemetry, ...serverOptions} = options ?? {};
+    const toolTasks = tasks ? new ToolTasks() : undefined;
     // The bundled SDK patch supports zero for human-paced approval with no server deadline.
     super(serverInfo, {
       ...serverOptions,
+      extensions: [...(serverOptions.extensions ?? []), ...(toolTasks ? [toolTasks] : [])],
       inputRequired: {maxRounds: 20, roundTimeoutMs: 0, ...serverOptions.inputRequired},
     });
+    this.tasks = toolTasks;
     this.cleanup = cleanup;
     this.telemetry = telemetry;
     this.projectDirectories = new ProjectDirectoryGate(projectDirectory);
@@ -230,6 +237,7 @@ export class B2CDxMcpServer extends McpServer {
       this.recordRequestClient(context);
       const startTime = Date.now();
       const progress = progressReporter(context, name);
+      const task = this.tasks?.callTask(context);
       try {
         const envelope = context.mcpReq?.envelope as
           | undefined
@@ -238,7 +246,7 @@ export class B2CDxMcpServer extends McpServer {
         const elicitation = capabilities?.elicitation;
         const contentReads: ContentRead[] = [];
         let toolContext: ToolContext = {
-          signal: context.mcpReq?.signal,
+          signal: task?.signal ?? context.mcpReq?.signal,
           requestState: context.mcpReq?.requestState?.(),
           inputResponses: context.mcpReq?.inputResponses,
           supportsElicitation:
@@ -246,6 +254,12 @@ export class B2CDxMcpServer extends McpServer {
           keepCancellation: !envelope?.[PROTOCOL_VERSION_META_KEY],
           recordContentRead: (read) => contentReads.push(read),
           ...(progress && {reportProgress: progress.report}),
+          ...(task && {
+            continueAsTask: (statusMessage?: string) => task.start(statusMessage),
+            reportProgress(message: string) {
+              if (!task.status(message)) progress?.report(message);
+            },
+          }),
         };
         if (typeof args.projectDirectory === 'string') {
           const decision = await this.projectDirectories.check(args.projectDirectory, toolContext, {
@@ -273,6 +287,7 @@ export class B2CDxMcpServer extends McpServer {
             runTimeMs,
             isError: result.isError ?? false,
             ...(errorMessage ? {errorMessage} : {}),
+            ...(task?.isTask ? {task: true} : {}),
           })
           .catch((error_: unknown) => {
             getLogger().debug({err: error_, toolName: name}, '[mcp] telemetry sendEventAndFlush failed');
@@ -288,6 +303,7 @@ export class B2CDxMcpServer extends McpServer {
             runTimeMs,
             isError: true,
             errorMessage: redactAccessTokens(error instanceof Error ? error.message : String(error)),
+            ...(task?.isTask ? {task: true} : {}),
             ...(error instanceof Error && error.cause ? {errorCause: redactAccessTokens(String(error.cause))} : {}),
           })
           .catch((error_: unknown) => {
@@ -317,6 +333,7 @@ export class B2CDxMcpServer extends McpServer {
   public override close(): Promise<void> {
     this.closePromise ??= (async () => {
       try {
+        this.tasks?.close();
         await this.cleanup?.();
       } finally {
         await super.close();

@@ -7,17 +7,31 @@
  * Import site archive files supplied as text, for hosts without a local
  * archive folder (agent tools, desktop apps).
  */
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import JSZip from 'jszip';
 import type {B2CInstance} from '../../instance/index.js';
 import {validateXmlContent} from '../../xml-validation/validate.js';
 import type {XmlValidationResult} from '../../xml-validation/types.js';
 import {JobExecutionError, type JobExecution, type WaitForJobOptions} from './run.js';
-import {siteArchiveImport} from './site-archive.js';
+import {
+  siteArchiveImport,
+  siteArchiveImportSplit,
+  type SiteArchiveImportResult,
+  type SiteArchiveImportStage,
+} from './site-archive.js';
 
 /** Most files accepted by {@link importSiteArchiveFiles}. */
 export const SITE_ARCHIVE_FILES_MAX = 50;
 /** Most bytes, across all files, accepted by {@link importSiteArchiveFiles}. */
 export const SITE_ARCHIVE_FILES_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Size, in bytes across all files, above which {@link importSiteArchivePath}
+ * splits a directory into several archives. Instances reject an import archive
+ * above about 200 MB.
+ */
+export const SITE_ARCHIVE_SPLIT_BYTES = 190 * 1024 * 1024;
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -39,11 +53,20 @@ export interface ImportSiteArchiveFilesOptions {
   keepArchive?: boolean;
   waitOptions?: WaitForJobOptions;
   /**
+   * Called as the import moves through its steps: validating the XML files,
+   * building the archive, uploading it and starting the job. Job status after
+   * that comes through `waitOptions.onPoll`.
+   */
+  onStage?: (stage: SiteArchiveFilesStage) => void;
+  /**
    * Cancels the upload, the job start and the wait (throws the abort reason).
    * A job that already started keeps running on the instance.
    */
   signal?: AbortSignal;
 }
+
+/** A step of {@link importSiteArchiveFiles} or {@link importSiteArchivePath}. */
+export type SiteArchiveFilesStage = SiteArchiveImportStage | {stage: 'validating'; xmlFiles: number};
 
 /** Validation outcome for one file. `skip` means no bundled schema applies; the file is still imported. */
 export interface SiteArchiveFileCheck {
@@ -159,6 +182,10 @@ export async function importSiteArchiveFiles(
   if (!SEGMENT.test(archiveName))
     throw new SiteArchiveFilesError('archiveName may contain only letters, digits, ".", "_" and "-".');
 
+  options.onStage?.({
+    stage: 'validating',
+    xmlFiles: files.filter((file) => file.path.toLowerCase().endsWith('.xml')).length,
+  });
   const checks: SiteArchiveFileCheck[] = [];
   for (const file of files) {
     if (!file.path.toLowerCase().endsWith('.xml')) {
@@ -171,6 +198,7 @@ export async function importSiteArchiveFiles(
   if (checks.some((entry) => entry.status === 'fail')) return {outcome: 'invalid', files: checks};
   if (options.dryRun) return {outcome: 'validated', files: checks};
 
+  options.onStage?.({stage: 'archiving'});
   const zip = new JSZip();
   const root = zip.folder(archiveName)!;
   for (const file of files) root.file(file.path, file.content);
@@ -182,6 +210,7 @@ export async function importSiteArchiveFiles(
       keepArchive: options.keepArchive,
       waitOptions: options.waitOptions,
       signal: options.signal,
+      onStage: options.onStage,
     });
     return {outcome: 'imported', files: checks, archiveName, execution: summarize(execution)};
   } catch (error) {
@@ -189,4 +218,146 @@ export async function importSiteArchiveFiles(
       return {outcome: 'failed', files: checks, archiveName, execution: summarize(error.execution)};
     throw error;
   }
+}
+
+export interface ImportSiteArchivePathOptions extends ImportSiteArchiveFilesOptions {
+  /**
+   * Split a directory whose files exceed this many bytes in total into several
+   * archives (XML first, static assets after). Default {@link SITE_ARCHIVE_SPLIT_BYTES}.
+   * A zip file above it is rejected, since a zip is not split.
+   */
+  maxBytes?: number;
+}
+
+export interface ImportSiteArchivePathResult extends ImportSiteArchiveFilesResult {
+  /** Counts for the source. `files` lists only the XML files that did not pass. */
+  summary: {files: number; xmlFiles: number; passed: number; failed: number; skipped: number};
+  /** Each archive part in import order, when the directory was split. */
+  parts?: Array<{archiveName: string; execution: NonNullable<ImportSiteArchiveFilesResult['execution']>}>;
+}
+
+interface SourceEntry {
+  path: string;
+  size: number;
+  read(): Promise<string>;
+}
+
+/** Regular files under a directory, as zipped by {@link siteArchiveImport}; symlinks are not followed. */
+async function directoryEntries(root: string): Promise<SourceEntry[]> {
+  const entries: SourceEntry[] = [];
+  async function walk(dir: string, prefix: string): Promise<void> {
+    for (const dirent of await fs.promises.readdir(dir, {withFileTypes: true})) {
+      const full = path.join(dir, dirent.name);
+      const rel = prefix ? `${prefix}/${dirent.name}` : dirent.name;
+      if (dirent.isDirectory()) await walk(full, rel);
+      else if (dirent.isFile()) {
+        const {size} = await fs.promises.stat(full);
+        entries.push({path: rel, size, read: () => fs.promises.readFile(full, 'utf8')});
+      }
+    }
+  }
+  await walk(root, '');
+  return entries;
+}
+
+async function zipEntries(file: string): Promise<SourceEntry[]> {
+  const zip = await JSZip.loadAsync(await fs.promises.readFile(file));
+  return Object.values(zip.files)
+    .filter((entry) => !entry.dir)
+    .map((entry) => ({path: entry.name, size: 0, read: () => entry.async('string')}));
+}
+
+/**
+ * Validate and import a local site archive: a directory laid out like an
+ * archive root (`sites/`, `catalogs/`, `libraries/`, ...) or a `.zip` of one.
+ * Every XML file is checked against its bundled schema first, and nothing is
+ * uploaded unless all pass, as with {@link importSiteArchiveFiles}. A directory
+ * whose files exceed `maxBytes` is imported in several parts.
+ *
+ * Symlinks inside a directory are neither validated nor imported. Callers that
+ * take the path from an agent should first confine it to a project directory.
+ *
+ * @throws SiteArchiveFilesError for a missing, empty or oversized source
+ *
+ * @example
+ * ```typescript
+ * const result = await importSiteArchivePath(instance, './marketstreet', {dryRun: true});
+ * console.log(result.outcome, result.summary);
+ * ```
+ */
+export async function importSiteArchivePath(
+  instance: B2CInstance,
+  sourcePath: string,
+  options: ImportSiteArchivePathOptions = {},
+): Promise<ImportSiteArchivePathResult> {
+  options.signal?.throwIfAborted();
+  const maxBytes = options.maxBytes ?? SITE_ARCHIVE_SPLIT_BYTES;
+  if (options.archiveName !== undefined && !SEGMENT.test(options.archiveName))
+    throw new SiteArchiveFilesError('archiveName may contain only letters, digits, ".", "_" and "-".');
+  const stat = await fs.promises.stat(sourcePath).catch(() => undefined);
+  const isZip = Boolean(stat?.isFile() && sourcePath.toLowerCase().endsWith('.zip'));
+  if (!stat?.isDirectory() && !isZip)
+    throw new SiteArchiveFilesError(`Source must be a directory or a .zip file: ${sourcePath}`);
+  if (isZip && stat!.size > maxBytes)
+    throw new SiteArchiveFilesError(
+      `${path.basename(sourcePath)} is ${stat!.size} bytes, over the ${maxBytes}-byte limit; import the unpacked directory, which is split into parts.`,
+    );
+
+  const entries = isZip ? await zipEntries(sourcePath) : await directoryEntries(sourcePath);
+  if (entries.length === 0) throw new SiteArchiveFilesError(`No files found to import under: ${sourcePath}`);
+
+  const xmlEntries = entries.filter((entry) => entry.path.toLowerCase().endsWith('.xml'));
+  options.onStage?.({stage: 'validating', xmlFiles: xmlEntries.length});
+  const checks: SiteArchiveFileCheck[] = [];
+  for (const entry of xmlEntries) {
+    options.signal?.throwIfAborted();
+    checks.push(
+      check(entry.path, await validateXmlContent(await entry.read(), {}, {explicit: false, filePath: entry.path})),
+    );
+  }
+  const count = (status: SiteArchiveFileCheck['status']) => checks.filter((entry) => entry.status === status).length;
+  const summary = {
+    files: entries.length,
+    xmlFiles: checks.length,
+    passed: count('pass'),
+    failed: count('fail'),
+    skipped: count('skip'),
+  };
+  const files = checks.filter((entry) => entry.status !== 'pass');
+  if (summary.failed > 0) return {outcome: 'invalid', files, summary};
+  if (options.dryRun) return {outcome: 'validated', files, summary};
+
+  const signal = options.signal ?? options.waitOptions?.signal;
+  const waitOptions = {...options.waitOptions, signal};
+  const archiveName = isZip ? undefined : (options.archiveName ?? `import-${Date.now()}`);
+  const split = !isZip && entries.reduce((sum, entry) => sum + entry.size, 0) > maxBytes;
+  try {
+    if (split) {
+      const results = await siteArchiveImportSplit(instance, sourcePath, {
+        archiveName,
+        keepArchive: options.keepArchive,
+        maxBytes,
+        waitOptions,
+        onStage: options.onStage,
+      });
+      const parts = results.map((result) => ({archiveName: stem(result), execution: summarize(result.execution)}));
+      return {outcome: 'imported', files, summary, archiveName, execution: parts.at(-1)!.execution, parts};
+    }
+    const result = await siteArchiveImport(instance, sourcePath, {
+      archiveName,
+      keepArchive: options.keepArchive,
+      waitOptions,
+      signal,
+      onStage: options.onStage,
+    });
+    return {outcome: 'imported', files, summary, archiveName: stem(result), execution: summarize(result.execution)};
+  } catch (error) {
+    if (error instanceof JobExecutionError)
+      return {outcome: 'failed', files, summary, archiveName, execution: summarize(error.execution)};
+    throw error;
+  }
+}
+
+function stem(result: SiteArchiveImportResult): string {
+  return result.archiveFilename.replace(/\.zip$/i, '');
 }

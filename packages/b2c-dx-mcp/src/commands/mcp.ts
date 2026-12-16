@@ -187,9 +187,10 @@ export const SERVER_INSTRUCTIONS =
   'Skills: load them through your client when it lists them; otherwise read skill:// URIs as MCP resources or with skills_read({uri: "<URI>"}). ' +
   'SCAPI: first read skill://mcp/b2c-mcp-scapi/SKILL.md. ' +
   'Analytics: cip_discover/cip_query; skill://mcp/b2c-mcp-cip/SKILL.md. ' +
-  'Data SCAPI cannot write (e.g. promotion discount rules): site_archive_import; first read skill://mcp/b2c-mcp-site-import/SKILL.md. ' +
+  'Data SCAPI cannot write (e.g. promotion discount rules) or a local site archive directory: site_archive_import; first read skill://mcp/b2c-mcp-site-import/SKILL.md. ' +
   'New sandbox or realm setup (sample data, storefronts, replication): first read skill://b2c-cli/b2c-setup/SKILL.md. ' +
   'Production incidents (slow or failing storefront/APIs, external service failures, jobs, orders): first read skill://b2c-ops/b2c-production-triage/SKILL.md. ' +
+  'Target instance, config and auth: config_inspect, not reading dw.json; it masks secrets and resolves multi-instance configurations. ' +
   'Missing credentials in config do not mean unauthenticated: instance tools may sign in through Account Manager in the browser; resolution.auth and config_inspect show how. ' +
   'Config, auth and deploy prerequisites skill://mcp/b2c-mcp-config/SKILL.md; debugging skill://mcp/b2c-mcp-debugger/SKILL.md; log search and queries skill://mcp/b2c-mcp-logs/SKILL.md; artifacts or dashboards skill://mcp/b2c-mcp-claude-artifacts/SKILL.md; ' +
   'skill index, setup and tool choice skill://mcp/b2c-mcp-server/SKILL.md; full catalog skill://index (b2c-ops runbooks for operations and incidents).';
@@ -252,6 +253,12 @@ export default class McpServerCommand extends BaseCommand<typeof McpServerComman
       env: 'SFCC_PROMPTS',
       hidden: true,
       parse: async (input) => input.toLowerCase(),
+    }),
+    tasks: Flags.boolean({
+      description:
+        'Experimental: let site_archive_import finish as a background MCP task for clients that declare the tasks extension.',
+      env: 'SFCC_TASKS',
+      hidden: true,
     }),
     'docs-topics': Flags.string({
       description:
@@ -493,6 +500,7 @@ export default class McpServerCommand extends BaseCommand<typeof McpServerComman
             telemetry: this.telemetry,
             cleanup: () => context.destroyAll(),
             projectDirectory: this.flags['project-directory'],
+            tasks: this.flags.tasks,
             cacheHints: {
               'tools/list': {ttlMs: 300_000, cacheScope: 'private'},
               'resources/list': {ttlMs: 300_000, cacheScope: 'private'},

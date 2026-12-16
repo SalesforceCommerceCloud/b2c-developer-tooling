@@ -25,10 +25,17 @@ export interface ToolContext {
   /** Record content returned to the client; sent as CONTENT_READ telemetry when the call succeeds. */
   recordContentRead?: (read: ContentRead) => void;
   /**
-   * Send a `notifications/progress` message for this call. Present only when
-   * the client sent a progress token; updates after the call settles are dropped.
+   * Send a `notifications/progress` message for this call, or once the call is a task, set the task's
+   * status message. Present when the client sent a progress token or can take a task; updates after
+   * the call settles are dropped.
    */
   reportProgress?: (message: string) => void;
+  /**
+   * Answer the request now with a task and keep running in the background (Tasks extension). Present only
+   * when the client declared the extension on this call. Call it once the rest of the work needs nothing
+   * from the client (no sign-in or input requests); later calls are ignored.
+   */
+  continueAsTask?: (statusMessage?: string) => void;
 }
 
 /** Identifies a skill file, doc, or schema returned to the client. Never includes queries. */

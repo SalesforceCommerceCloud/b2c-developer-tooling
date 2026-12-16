@@ -85,12 +85,15 @@ write code or choose API calls.
 | `scapi_search`        | Find Admin and Shopper API operations by task, and their requirements.    |
 | `scapi_execute`       | Read and manage B2C Commerce data through standard and custom Admin APIs. |
 | `scapi_snippet_save`  | Save a workflow for reuse across sessions.                                |
-| `site_archive_import` | Import site archive XML for data SCAPI cannot write, such as promotions.  |
+| `site_archive_import` | Import site archives, or XML for data SCAPI cannot write (promotions).    |
 
 `site_archive_import` imports site archive XML given as text,
-for data with no SCAPI write such as promotion discount rules. It validates every
-file against the bundled schemas, uploads nothing if one fails, then zips the files
-and runs the `sfcc-site-archive-import` job. Imports merge into existing data. It
+for data with no SCAPI write such as promotion discount rules, or a site archive
+directory or `.zip` inside the project, such as a dataset or an earlier export.
+It validates every XML file against the bundled schemas, uploads nothing if one
+fails, then zips the files and runs the `sfcc-site-archive-import` job. A directory
+over the instance's archive size limit is imported in several parts, as with
+`b2c job import --split`. Imports merge into existing data. It
 requires reading `skill://mcp/b2c-mcp-site-import/SKILL.md` first (`skillRead: true`)
 and the same job permissions as `b2c job import`. The tool reports the job status
 as MCP progress and waits up to 15 minutes; if the job is still running after

@@ -7,12 +7,16 @@
 import {z} from 'zod';
 import {
   importSiteArchiveFiles,
+  importSiteArchivePath,
   SITE_ARCHIVE_FILES_MAX,
   SITE_ARCHIVE_FILES_MAX_BYTES,
   type ImportSiteArchiveFilesResult,
+  type SiteArchiveFilesStage,
 } from '@salesforce/b2c-tooling-sdk/operations/jobs';
 import type {McpTool} from '../../utils/index.js';
 import {createToolAdapter, jsonResult, type ServicesLoader} from '../adapter.js';
+import {BACKGROUND_UPLOAD_BYTES, silentSignIn} from '../background.js';
+import {resolveLocalPath} from '../webdav/files.js';
 
 export const SITE_IMPORT_SKILL_URI = 'skill://mcp/b2c-mcp-site-import/SKILL.md';
 const SITE_IMPORT_SKILL_REQUIRED = `SITE_IMPORT_SKILL_REQUIRED: Read ${SITE_IMPORT_SKILL_URI} through resources or skills_read, then retry with skillRead: true.`;
@@ -22,13 +26,40 @@ export const SITE_IMPORT_WAIT_SECONDS = 15 * 60;
 const JOB_KEEPS_RUNNING =
   'The import job keeps running on the instance; check the job execution before importing again.';
 
+/** How often to repeat the upload message, so a long upload still shows progress. */
+const UPLOAD_HEARTBEAT_MS = 10_000;
+function mebibytes(bytes: number): string {
+  return `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
+}
+
+/** Progress text for an import step. */
+export function describeStage(stage: SiteArchiveFilesStage): string {
+  const part = 'part' in stage && stage.part ? `Part ${stage.part.index}/${stage.part.total}: ` : '';
+  switch (stage.stage) {
+    case 'archiving': {
+      return `${part}Building the archive`;
+    }
+    case 'starting': {
+      return `${part}Starting the import job`;
+    }
+    case 'uploading': {
+      return `${part}Uploading ${stage.filename} (${mebibytes(stage.bytes)})`;
+    }
+    case 'validating': {
+      return `Validating ${stage.xmlFiles} XML file${stage.xmlFiles === 1 ? '' : 's'}`;
+    }
+  }
+}
+
 /** `waitForJob` throws a plain Error on timeout. */
 function isWaitTimeout(error: unknown): error is Error {
   return error instanceof Error && error.message.startsWith('Timeout waiting for job ');
 }
 
 interface SiteArchiveImportInput {
-  files: Array<{path: string; content: string}>;
+  files?: Array<{path: string; content: string}>;
+  sourcePath?: string;
+  projectDirectory?: string;
   skillRead: true;
   dryRun?: boolean;
   archiveName?: string;
@@ -36,13 +67,15 @@ interface SiteArchiveImportInput {
 
 export interface SiteArchiveImportInjections {
   importSiteArchiveFiles?: typeof importSiteArchiveFiles;
+  importSiteArchivePath?: typeof importSiteArchivePath;
 }
 
 export function createSiteArchiveImportTool(
   loadServices: ServicesLoader,
   injections: SiteArchiveImportInjections = {},
 ): McpTool {
-  const run = injections.importSiteArchiveFiles ?? importSiteArchiveFiles;
+  const runFiles = injections.importSiteArchiveFiles ?? importSiteArchiveFiles;
+  const runPath = injections.importSiteArchivePath ?? importSiteArchivePath;
   return createToolAdapter<SiteArchiveImportInput, ImportSiteArchiveFilesResult>(
     {
       name: 'site_archive_import',
@@ -50,7 +83,7 @@ export function createSiteArchiveImportTool(
       effect: 'destructive',
       idempotent: false,
       openWorld: true,
-      description: `Read ${SITE_IMPORT_SKILL_URI} first. Writes merchandising data that has no SCAPI write (e.g. promotion discount rules) as XML: validates every file against its schema (no separate validate_xml_schema call needed), then runs the archive job. Nothing is uploaded if a file fails. Merges into existing data.`,
+      description: `Read ${SITE_IMPORT_SKILL_URI} first. Imports a site archive: XML files given as text (e.g. promotion discount rules, which have no SCAPI write), or a local archive directory or .zip in the project. Validates every XML file against its schema (no separate validate_xml_schema call needed), then runs the archive job. Nothing is uploaded if a file fails. Merges into existing data.`,
       toolsets: ['SCAPI'],
       requiresInstance: true,
       inputSchema: {
@@ -65,7 +98,17 @@ export function createSiteArchiveImportTool(
           )
           .min(1)
           .max(SITE_ARCHIVE_FILES_MAX)
-          .describe(`Archive files; ${SITE_ARCHIVE_FILES_MAX_BYTES / 1024 / 1024} MiB total.`),
+          .optional()
+          .describe(
+            `Archive files; ${SITE_ARCHIVE_FILES_MAX_BYTES / 1024 / 1024} MiB total. Supply exactly one of files, sourcePath.`,
+          ),
+        sourcePath: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            'Local archive directory (sites/, catalogs/, ...) or .zip within projectDirectory (relative to it); large ones split.',
+          ),
         skillRead: z
           .literal(true, {error: SITE_IMPORT_SKILL_REQUIRED})
           .describe('Set true only after reading the site import skill (MCP resource or skills_read({uri})).'),
@@ -81,26 +124,57 @@ export function createSiteArchiveImportTool(
       },
       async execute(args, context) {
         if (args.skillRead !== true) throw new Error(SITE_IMPORT_SKILL_REQUIRED);
-        const {reportProgress, signal} = context;
-        try {
-          return await run(context.b2cInstance!, args.files, {
-            dryRun: args.dryRun,
-            archiveName: args.archiveName,
+        const {continueAsTask, reportProgress, signal} = context;
+        if ((args.files === undefined) === (args.sourcePath === undefined)) {
+          throw new Error('Supply exactly one of files, sourcePath.');
+        }
+        // Once validation passes and sign-in cannot prompt, a large upload and the job need nothing from the client.
+        const backgroundUpload = Boolean(continueAsTask) && silentSignIn(context.services);
+        let heartbeat: NodeJS.Timeout | undefined;
+        const stopHeartbeat = () => clearInterval(heartbeat);
+        const options = {
+          dryRun: args.dryRun,
+          archiveName: args.archiveName,
+          signal,
+          onStage(stage: SiteArchiveFilesStage) {
+            stopHeartbeat();
+            const message = describeStage(stage);
+            if (stage.stage === 'uploading' && backgroundUpload && stage.bytes > BACKGROUND_UPLOAD_BYTES) {
+              continueAsTask?.(message);
+            }
+            reportProgress?.(message);
+            if (stage.stage === 'uploading') {
+              const started = Date.now();
+              heartbeat = setInterval(
+                () => reportProgress?.(`${message}, ${Math.round((Date.now() - started) / 1000)}s`),
+                UPLOAD_HEARTBEAT_MS,
+              );
+              heartbeat.unref();
+            }
+          },
+          waitOptions: {
+            timeoutSeconds: SITE_IMPORT_WAIT_SECONDS,
             signal,
-            waitOptions: {
-              timeoutSeconds: SITE_IMPORT_WAIT_SECONDS,
-              signal,
-              onPoll: reportProgress
-                ? ({status, elapsedSeconds}) => reportProgress(`Import job ${status} (${elapsedSeconds}s)`)
-                : undefined,
+            onPoll({status, elapsedSeconds}: {status: string; elapsedSeconds: number}) {
+              stopHeartbeat();
+              // Validation and upload are done; a client that takes tasks need not wait for a running job.
+              if (status !== 'finished' && status !== 'aborted') continueAsTask?.();
+              reportProgress?.(`Import job ${status} (${elapsedSeconds}s)`);
             },
-          });
+          },
+        };
+        try {
+          if (args.files) return await runFiles(context.b2cInstance!, args.files, options);
+          const source = await resolveLocalPath(context.services, args.sourcePath!, args.projectDirectory);
+          return await runPath(context.b2cInstance!, source, options);
         } catch (error) {
           // The instance keeps running the job; say so instead of implying the import failed.
           if (isWaitTimeout(error)) {
             throw new Error(`${error.message}. ${JOB_KEEPS_RUNNING}`, {cause: error});
           }
           throw error;
+        } finally {
+          stopHeartbeat();
         }
       },
       formatOutput: jsonResult,

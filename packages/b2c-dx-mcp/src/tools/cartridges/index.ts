@@ -17,6 +17,7 @@ import {deploySelectedFiles} from './selected-files.js';
 import type {McpTool} from '../../utils/index.js';
 import type {Services} from '../../services.js';
 import {createToolAdapter, jsonResult} from '../adapter.js';
+import {BACKGROUND_UPLOAD_BYTES, silentSignIn} from '../background.js';
 import type {ProjectContextInput, ProjectDirectoryInfo} from '../project-context.js';
 import {
   ACTIVATION_NEEDS_API_CLIENT,
@@ -51,6 +52,26 @@ export function formatDeployProgress(info: UploadProgressInfo): string {
 }
 
 /** Reminder shown after deploy so users add cartridges to the site cartridge path. */
+/**
+ * Whether a deploy progress update is the point to continue as a task. Only
+ * large archives go to the background; small deploys finish in seconds. A task
+ * cannot show a sign-in: the upload and unzip use WebDAV, and a reload also uses
+ * OCAPI or SCAPI. When WebDAV might prompt, this waits for the unzip, by which
+ * time the upload has signed in.
+ */
+function deployBackgroundRule(services: Services, reload: boolean): (info: UploadProgressInfo) => boolean {
+  const reloadSilent = !reload || silentSignIn(services, ['ocapi', 'scapi']);
+  const uploadSilent = reloadSilent && silentSignIn(services, ['webdav']);
+  let largeArchive = false;
+  return (info) => {
+    if (info.phase === 'uploading' && info.elapsedSeconds === 0) {
+      largeArchive = (info.bytes ?? 0) > BACKGROUND_UPLOAD_BYTES;
+      return largeArchive && uploadSilent;
+    }
+    return info.phase === 'unzipping' && largeArchive && reloadSilent;
+  };
+}
+
 const CARTRIDGE_PATH_REMINDER =
   "For a new cartridge, add it to your site's cartridge path in Business Manager: " +
   'Sites → Manage Sites → [your site] → Settings tab → Cartridges field.';
@@ -216,7 +237,8 @@ function createCartridgeDeployTool(
           });
 
           // Parse options
-          const {reportProgress} = context;
+          const {continueAsTask, reportProgress, signal} = context;
+          const toBackground = deployBackgroundRule(context.services, args.reload === true);
           const config = context.services.getResolvedConfig().values;
           const options: DeployOptions = {
             scriptsBackend,
@@ -226,7 +248,15 @@ function createCartridgeDeployTool(
             reload: args.reload,
             ignoreDirs: config.cartridgeIgnoreDirs,
             maxArchiveBytes: maxArchiveBytesFromConfig(config.maxArchiveSize),
-            onProgress: reportProgress && ((info) => reportProgress(formatDeployProgress(info))),
+            onProgress:
+              reportProgress || continueAsTask
+                ? (info) => {
+                    const message = formatDeployProgress(info);
+                    if (continueAsTask && toBackground(info)) continueAsTask(message);
+                    reportProgress?.(message);
+                  }
+                : undefined,
+            signal,
           };
 
           // Log all computed variables before deploying

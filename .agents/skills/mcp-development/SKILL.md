@@ -165,6 +165,38 @@ an existing prompt or skill. Record that decision in the pull request.
 - Before making a prompt default, check over the wire how Claude Code and Codex
   show it, then document it in `docs/mcp` with a changeset.
 
+## Background tasks
+
+The server can serve the `io.modelcontextprotocol/tasks` extension (2026-07-28)
+behind the hidden, experimental `--tasks` flag (`SFCC_TASKS`); the default does
+not advertise it. With it, a long tool call can finish in the background: the
+client gets a task, polls `tasks/get` for its status and result, and can stop it
+with `tasks/cancel`.
+
+- A tool opts in by calling `context.continueAsTask()` once the rest of the work
+  needs nothing from the client: after validation and anything that can prompt,
+  such as Account Manager browser sign-in (a task cannot show it). Until then the
+  call is ordinary, so errors and input requests reach the client as usual.
+  `site_archive_import` and `cartridge_deploy` call it when an archive over
+  10 MiB starts uploading and every API the rest of the call uses signs in
+  without a prompt (`silentSignIn` in `src/tools/background.ts`). Otherwise the
+  import waits for a job still running at the first poll, and a large deploy for
+  its unzip (WebDAV has signed in by then); small deploys stay in the foreground.
+- Report each step with `reportProgress`, and repeat it during long waits with no
+  natural updates (an upload), so neither progress nor task status goes quiet.
+- `continueAsTask` exists only when the request declared the extension. Other
+  clients wait for the result as before, with progress notifications.
+- After the switch, `reportProgress` sets the task's status message (tasks have
+  no progress notifications) and `signal` aborts on `tasks/cancel`, so pass
+  `signal` to the SDK operation; otherwise stopping the task stops nothing.
+- The task result is the tool result the call would have returned; thrown errors
+  become `isError` results. Tasks live in memory for an hour from creation and
+  end with the server.
+- Interactive Claude Code declares the extension and shows tasks as background
+  MCP tasks (status, stop). Headless `claude -p` (and so the evals) and Codex do
+  not, so they take the ordinary path.
+- Try it with `pnpm sandbox claude --tasks`.
+
 ## Conditional result guidance
 
 Add guidance when an observed condition changes the next action: source warnings,

@@ -5,10 +5,11 @@ description: Required before site_archive_import. Write B2C Commerce data that h
 
 # Site archive import
 
-`site_archive_import` takes archive files as text, validates each against its
-bundled schema, zips them and runs the `sfcc-site-archive-import` job. Nothing is
-uploaded if a file fails validation, so a separate `validate_xml_schema` call is
-not needed. No terminal, CLI or WebDAV steps are involved.
+`site_archive_import` takes archive files as text (`files`), or a local archive
+directory or `.zip` in the project (`sourcePath`). It validates every XML file
+against its bundled schema, zips the archive and runs the `sfcc-site-archive-import`
+job. Nothing is uploaded if a file fails validation, so a separate
+`validate_xml_schema` call is not needed. No terminal, CLI or WebDAV steps are involved.
 Read this skill once through resources or `skills_read` (`mcp/b2c-mcp-site-import`),
 then pass `skillRead: true`.
 
@@ -19,6 +20,16 @@ import for data SCAPI cannot write today, for example promotion discount rules
 (see the [SCAPI promotions reference](skill://mcp/b2c-mcp-scapi/references/promotions.md)).
 Create the records themselves through SCAPI where possible, then import only
 what SCAPI lacks.
+
+## Import a local archive
+
+When the data is already on disk (a dataset, an export, a site template), pass
+`sourcePath` instead of reading the files into `files`: the directory that holds
+`sites/`, `catalogs/`, `libraries/` and so on, or a `.zip` of it, relative to the
+project directory. Any size works; a directory over the instance's archive limit
+is imported in parts, XML first and static assets after (see `parts` in the result).
+`summary` counts the files and XML checks, and `files` lists only the XML files
+that did not pass. Symlinks in the directory are skipped.
 
 ## Write the files
 
