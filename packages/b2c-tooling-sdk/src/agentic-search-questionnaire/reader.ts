@@ -371,11 +371,14 @@ function withoutComments(html: string): string {
   }
 }
 
-/** Heading text without the optional closing run of "#" characters. */
-function headingText(text: string): string {
-  let end = text.trimEnd().length;
-  while (end > 0 && text[end - 1] === '#') end--;
-  return text.slice(0, end).trim();
+/** A Markdown heading line ("## Text ##"): its level and text, without the optional closing "#" run. */
+function markdownHeading(line: string): undefined | {level: number; text: string} {
+  let level = 0;
+  while (level < line.length && line[level] === '#') level++;
+  if (level < 1 || level > 6 || !/\s/.test(line[level] ?? '')) return undefined;
+  let end = line.trimEnd().length;
+  while (end > level && line[end - 1] === '#') end--;
+  return {level, text: line.slice(level, end).trim()};
 }
 
 /** An HTML tag or a run of text between tags. */
@@ -620,8 +623,8 @@ function markdownBlocks(md: string): Block[] {
       continue;
     }
     table = undefined;
-    const h = trimmed.match(/^(#{1,6})\s+(.*)$/);
-    if (h) blocks.push({type: 'heading', level: h[1].length, text: markdownLine(headingText(h[2])).text});
+    const h = markdownHeading(trimmed);
+    if (h) blocks.push({type: 'heading', level: h.level, text: markdownLine(h.text).text});
     else if (trimmed) blocks.push({type: 'para', text: markdownLine(trimmed).text});
   }
   return blocks;
