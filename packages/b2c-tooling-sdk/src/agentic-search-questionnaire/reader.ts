@@ -301,25 +301,131 @@ function decodeEntities(text: string): string {
 
 function styleFormat(style: string): Partial<RunFormat> {
   const out: Partial<RunFormat> = {};
-  if (/font-weight\s*:\s*(bold|[6-9]00)/i.test(style)) out.bold = true;
-  if (/font-weight\s*:\s*(normal|[1-4]00)/i.test(style)) out.bold = false;
-  if (/text-decoration[^;]*line-through/i.test(style)) out.strike = true;
-  const bg = style.match(/background(?:-color)?\s*:\s*([^;]+)/i);
-  if (bg) {
-    const v = bg[1].trim().toLowerCase().replace(/^#/, '');
-    if (!['transparent', 'none', 'initial', 'inherit'].includes(v)) out.fill = v;
+  // Read each "name: value" declaration on its own, so no pattern scans across the whole style.
+  for (const declaration of style.split(';')) {
+    const colon = declaration.indexOf(':');
+    if (colon < 0) continue;
+    const name = declaration.slice(0, colon).trim().toLowerCase();
+    const value = declaration
+      .slice(colon + 1)
+      .trim()
+      .toLowerCase();
+    if (name === 'font-weight') {
+      if (/^(bold|[6-9]00)/.test(value)) out.bold = true;
+      if (/^(normal|[1-4]00)/.test(value)) out.bold = false;
+    } else if (name.startsWith('text-decoration')) {
+      if (value.includes('line-through')) out.strike = true;
+    } else if (name === 'background' || name === 'background-color') {
+      const v = value.replace(/^#/, '');
+      if (v && !['transparent', 'none', 'initial', 'inherit'].includes(v)) out.fill = v;
+    }
   }
   return out;
+}
+
+/** The contents of each `<style>` element. */
+function styleSheets(html: string): string[] {
+  const lower = html.toLowerCase();
+  const sheets: string[] = [];
+  let pos = 0;
+  for (;;) {
+    const open = lower.indexOf('<style', pos);
+    if (open < 0) break;
+    const start = lower.indexOf('>', open);
+    if (start < 0) break;
+    const end = lower.indexOf('</style>', start);
+    if (end < 0) break;
+    sheets.push(html.slice(start + 1, end));
+    pos = end + '</style>'.length;
+  }
+  return sheets;
+}
+
+/** The selector and declarations of each `selector { declarations }` rule in a style sheet. */
+function cssRules(css: string): Array<[selector: string, body: string]> {
+  const rules: Array<[string, string]> = [];
+  let pos = 0;
+  for (;;) {
+    const open = css.indexOf('{', pos);
+    if (open < 0) break;
+    const close = css.indexOf('}', open);
+    if (close < 0) break;
+    const selector = css.slice(pos, open);
+    rules.push([selector.slice(selector.lastIndexOf('}') + 1), css.slice(open + 1, close)]);
+    pos = close + 1;
+  }
+  return rules;
+}
+
+/** HTML with its closed comments removed. An unclosed `<!--` is left as it is, so the rest of the file is still read. */
+function withoutComments(html: string): string {
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    const open = html.indexOf('<!--', pos);
+    if (open < 0) return out + html.slice(pos);
+    out += html.slice(pos, open);
+    const close = html.indexOf('-->', open + 4);
+    if (close < 0) return out + html.slice(open);
+    pos = close + 3;
+  }
+}
+
+/** Heading text without the optional closing run of "#" characters. */
+function headingText(text: string): string {
+  let end = text.trimEnd().length;
+  while (end > 0 && text[end - 1] === '#') end--;
+  return text.slice(0, end).trim();
+}
+
+/** An HTML tag or a run of text between tags. */
+type HtmlToken =
+  | {attrs: string; close: string; tag: string; text?: undefined}
+  | {attrs?: undefined; close?: undefined; tag?: undefined; text: string};
+
+/** The start of a tag: `<`, an optional `/`, and the tag name. Sticky, so it matches only at `lastIndex`. */
+const TAG_START = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)/y;
+
+/**
+ * Split HTML into tags and text, in one pass. A `<` that doesn't start a tag (no tag name, or no
+ * closing `>`) is dropped, and the text after it starts a new run.
+ */
+function* htmlTokens(html: string): Generator<HtmlToken> {
+  let pos = 0;
+  // Once no ">" is left, no later "<" can start a tag, so stop searching for one.
+  let noMoreTags = false;
+  while (pos < html.length) {
+    if (html[pos] !== '<') {
+      const next = html.indexOf('<', pos);
+      const end = next < 0 ? html.length : next;
+      yield {text: html.slice(pos, end)};
+      pos = end;
+      continue;
+    }
+    TAG_START.lastIndex = pos;
+    const tag = noMoreTags ? undefined : TAG_START.exec(html);
+    if (tag) {
+      const end = html.indexOf('>', pos + tag[0].length);
+      if (end >= 0) {
+        yield {close: tag[1], tag: tag[2], attrs: html.slice(pos + tag[0].length, end)};
+        pos = end + 1;
+        continue;
+      }
+      noMoreTags = true;
+    }
+    pos++;
+  }
 }
 
 /** Parse HTML (a browser, Google Docs, or word processor export) into blocks. */
 function htmlBlocks(html: string): Block[] {
   const classes = new Map<string, Partial<RunFormat>>();
-  for (const m of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)) {
-    for (const rule of m[1].matchAll(/([^{}]+)\{([^}]*)\}/g)) {
-      const format = styleFormat(rule[2]);
+  for (const sheet of styleSheets(html)) {
+    for (const [selector, body] of cssRules(sheet)) {
+      if (!selector.trim()) continue;
+      const format = styleFormat(body);
       if (Object.keys(format).length === 0) continue;
-      for (const sel of rule[1].split(',')) {
+      for (const sel of selector.split(',')) {
         const cls = sel.trim().match(/\.([\w-]+)$/);
         if (cls) classes.set(cls[1], {...classes.get(cls[1]), ...format});
       }
@@ -352,9 +458,7 @@ function htmlBlocks(html: string): Block[] {
       blocks.push(heading ? {type: 'heading', level: heading, text: l.text.trim()} : {type: 'para', text: l.text});
   };
 
-  const tokens = html.replaceAll(/<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|([^<]+)/g);
-  for (const t of tokens) {
-    const [, close, rawTag, attrs, text] = t;
+  for (const {close, tag: rawTag, attrs, text} of htmlTokens(withoutComments(html))) {
     if (text !== undefined) {
       if (skip) continue;
       const decoded = decodeEntities(text.replaceAll(/\s+/g, ' '));
@@ -516,8 +620,8 @@ function markdownBlocks(md: string): Block[] {
       continue;
     }
     table = undefined;
-    const h = trimmed.match(/^(#{1,6})\s+(.*?)\s*#*$/);
-    if (h) blocks.push({type: 'heading', level: h[1].length, text: markdownLine(h[2]).text});
+    const h = trimmed.match(/^(#{1,6})\s+(.*)$/);
+    if (h) blocks.push({type: 'heading', level: h[1].length, text: markdownLine(headingText(h[2])).text});
     else if (trimmed) blocks.push({type: 'para', text: markdownLine(trimmed).text});
   }
   return blocks;

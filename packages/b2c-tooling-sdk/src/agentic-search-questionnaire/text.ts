@@ -176,7 +176,8 @@ export function stripTemplateText(text: string, placeholders: Array<RegExp | str
 /** Collapse whitespace and trim connector words and punctuation left between removed parts. */
 export function tidy(text: string): string {
   let out = text.replaceAll(/[ \t ]+/g, ' ').replaceAll(/\s*\n\s*/g, '\n');
-  out = out.replaceAll(/^(\s*(or|and|\/|,|;|\.|:|-)\s*)+$/gim, '');
+  // One optional run of spaces around each connector, so the match cannot backtrack.
+  out = out.replaceAll(/^[ \t]*(?:(?:or|and|[/,;.:-])[ \t]*)+$/gim, '');
   out = out.replaceAll(/\n{2,}/g, '\n');
   return out.replace(/^[\s.,;:/\-]+|[\s,;:/\-]+$/g, '').trim();
 }

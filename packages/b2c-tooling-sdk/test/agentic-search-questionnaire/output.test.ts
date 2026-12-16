@@ -19,6 +19,7 @@ import {
   renderReport,
 } from '@salesforce/b2c-tooling-sdk/agentic-search-questionnaire';
 import {dropPreparerNotes} from '../../src/agentic-search-questionnaire/reader.js';
+import {tidy} from '../../src/agentic-search-questionnaire/text.js';
 import {check, FIXTURES, TODAY} from './helpers.js';
 
 /** A minimal .docx with one questionnaire table. Each answer paragraph is a list of [text, run properties] runs. */
@@ -53,6 +54,66 @@ async function docx(answer: Array<Array<[string, string]>>): Promise<Buffer> {
 }
 
 describe('agentic-search-questionnaire reading and output', () => {
+  describe('html', () => {
+    const htmlForm = (style: string, answer: string) =>
+      `<html><head><style>${style}</style></head><body><h2>Feature Scope</h2><table>` +
+      '<tr><td>Ref</td><td>Topic</td><td>Why It Matters</td><td>Answer / Comments</td></tr>' +
+      `<tr><td>2.2</td><td>Architecture</td><td>Why</td><td><p>What platform architecture does the site use?</p>${answer}</td></tr>` +
+      '</table></body></html>';
+    const architecture = async (style: string, answer: string) => {
+      const doc = await parseQuestionnaire(Buffer.from(htmlForm(style, answer)), 'form.html');
+      return checkQuestionnaire(doc, {today: TODAY}).fields.find((x) => x.id === 'site.architecture');
+    };
+
+    it('reads an option struck through by a style sheet class', async () => {
+      const f = await architecture(
+        '.c1{text-decoration:line-through} .c2{color:#000}',
+        '<p><span class="c1">SFCC SiteGenesis</span></p><p><span class="c2">SFCC SFRA</span></p>',
+      );
+      expect(f?.selected).to.deep.equal(['sfra']);
+    });
+
+    it('reads an option made bold by an inline style', async () => {
+      const f = await architecture(
+        '',
+        '<p><span style="font-weight:700">SFCC SiteGenesis</span></p><p><span style="font-weight:400">SFCC SFRA</span></p>',
+      );
+      expect(f?.selected).to.deep.equal(['sitegenesis']);
+    });
+
+    it('ignores comments', async () => {
+      const f = await architecture(
+        '',
+        '<!-- [x] SFCC SiteGenesis --><p>[ ] SFCC SiteGenesis</p><!-- note --><p>[x] SFCC SFRA</p>',
+      );
+      expect(f?.selected).to.deep.equal(['sfra']);
+    });
+
+    // Inputs shaped to make a backtracking pattern take far longer than this.
+    const hostile: Array<[string, string, string]> = [
+      ['repeated text-decoration', `<p style="${'text-decoration'.repeat(50_000)}">x</p>`, 'form.html'],
+      ['repeated unclosed style tags', '<style'.repeat(50_000), 'form.html'],
+      ['a style sheet with no rule braces', `<style>${'z'.repeat(100_000)}</style>`, 'form.html'],
+      ['a style sheet of unclosed rules', `<style>${'z{{|'.repeat(50_000)}</style>`, 'form.html'],
+      ['repeated comment openings', '<!--'.repeat(50_000), 'form.html'],
+      ['a heading of hash marks', `# ${'#'.repeat(100_000)}x`, 'form.md'],
+    ];
+    for (const [name, content, fileName] of hostile) {
+      it(`reads ${name} quickly`, async () => {
+        const start = Date.now();
+        await parseQuestionnaire(Buffer.from(content), fileName);
+        expect(Date.now() - start).to.be.below(1000);
+      });
+    }
+
+    it('removes lines of only connector words, quickly', () => {
+      expect(tidy('Newest first\n or \n, and\nby date')).to.equal('Newest first\nby date');
+      const start = Date.now();
+      tidy(`/${' ,'.repeat(50_000)}x`);
+      expect(Date.now() - start).to.be.below(1000);
+    });
+  });
+
   describe('docx', () => {
     const question: [string, string] = ['What platform architecture does the site use?', ''];
     it('reads a highlighted option as selected', async () => {
