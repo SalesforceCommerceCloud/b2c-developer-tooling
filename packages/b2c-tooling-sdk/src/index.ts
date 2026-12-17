@@ -439,6 +439,9 @@ export {
   getControllerMetrics,
   getOcapiMetrics,
   getMetricsByCategory,
+  getMetricsRange,
+  mergeMetricsResponses,
+  MetricsRequestError,
   parseMetricsBound,
   resolveMetricsWindow,
   parseSeriesTags,
@@ -463,6 +466,8 @@ export type {
   ScapiMetricsOptions,
   OcapiMetricsOptions,
   MetricsQueryOptions,
+  MetricsRangeOptions,
+  MetricsUnavailableReason,
 } from './operations/metrics/index.js';
 
 // Operations - Users

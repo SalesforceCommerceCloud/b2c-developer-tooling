@@ -180,6 +180,11 @@
           "default": false,
           "description": "Use the Logs API (releasing in B2C Commerce 27.1): tail logs through it when the instance has an API client, short code, and tenant ID, and enable the Logs Explorer for searching up to 15 days of logs. Needs the sfcc.logs OAuth scope."
         },
+        "b2c-dx.logs.explorerMetrics": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Offer the **Metrics** toggle in the Logs Explorer: Metrics API charts on the same time axis as your logs, and metrics around the selected entry. Needs the `sfcc.metrics` scope; the charts turn themselves off with a note when the tenant can't be read. Does not affect the **Jobs** toggle."
+        },
         "b2c-dx.logs.savedSearches": {
           "type": "array",
           "default": [],
