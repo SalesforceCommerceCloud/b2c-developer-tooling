@@ -27,9 +27,21 @@ const IMPORT_JOB_ID = 'sfcc-site-archive-import';
 const EXPORT_JOB_ID = 'sfcc-site-archive-export';
 
 /**
+ * A step of a site archive import, reported through `onStage` before it begins.
+ * `part` is set for each archive of a split import.
+ */
+export type SiteArchiveImportStage = (
+  | {stage: 'archiving'}
+  | {stage: 'starting'; filename: string}
+  | {stage: 'uploading'; filename: string; bytes: number}
+) & {part?: {index: number; total: number}};
+
+/**
  * Options for site archive import.
  */
 export interface SiteArchiveImportOptions {
+  /** Called as the import moves to building the archive, uploading it and starting the job. */
+  onStage?: (stage: SiteArchiveImportStage) => void;
   /** Keep archive on instance after import (default: false) */
   keepArchive?: boolean;
   /** Whether to wait for job completion (default: true) */
@@ -137,7 +149,7 @@ export async function siteArchiveImport(
   target: string | Buffer | {remoteFilename: string; archiveName?: string},
   options: SiteArchiveImportOptions & {archiveName?: string} = {},
 ): Promise<SiteArchiveImportResult> {
-  const {keepArchive = false, wait = true, waitOptions, archiveName, paths, maxBytes, onOversize} = options;
+  const {keepArchive = false, wait = true, waitOptions, archiveName, paths, maxBytes, onOversize, onStage} = options;
   const signal = options.signal ?? waitOptions?.signal;
   signal?.throwIfAborted();
 
@@ -193,6 +205,7 @@ export async function siteArchiveImport(
       const timestamp = Date.now();
       const archiveDirName = archiveName || `import-${timestamp}`;
       zipFilename = `${archiveDirName}.zip`;
+      onStage?.({stage: 'archiving'});
 
       if (paths && paths.length > 0) {
         const resolved = await resolveSubsetPaths(targetPath, paths);
@@ -217,8 +230,10 @@ export async function siteArchiveImport(
   }
 
   if (needsUpload && archiveContent) {
+    onStage?.({stage: 'uploading', filename: zipFilename, bytes: (archiveContent as Buffer).length});
     await instance.webdav.put(uploadPath, archiveContent as Buffer, 'application/zip', {signal});
   }
+  onStage?.({stage: 'starting', filename: zipFilename});
 
   // Execute the import job (SCAPI when configured, OCAPI fallback in auto).
   const execution: JobExecution = await runSystemJob(instance, {
@@ -425,6 +440,8 @@ export interface SiteArchiveImportSplitOptions {
   onPlan?: (plan: SplitImportPlanInfo) => void;
   /** Called before each part begins uploading. */
   onPart?: (info: SplitImportPartInfo) => void;
+  /** Called as each part moves to uploading and starting its job; `part` says which. */
+  onStage?: (stage: SiteArchiveImportStage) => void;
 }
 
 /**
@@ -715,7 +732,15 @@ export async function siteArchiveImportSplit(
   dir: string,
   options: SiteArchiveImportSplitOptions = {},
 ): Promise<SiteArchiveImportResult[]> {
-  const {maxBytes = 190 * 1024 * 1024, keepArchive = false, waitOptions, archiveName, onPlan, onPart} = options;
+  const {
+    maxBytes = 190 * 1024 * 1024,
+    keepArchive = false,
+    waitOptions,
+    archiveName,
+    onPlan,
+    onPart,
+    onStage,
+  } = options;
 
   if (!fs.existsSync(dir)) {
     throw new Error(`Target not found: ${dir}`);
@@ -767,6 +792,7 @@ export async function siteArchiveImportSplit(
 
   for (let i = 0; i < planned.length; i++) {
     const part = planned[i];
+    onStage?.({stage: 'archiving', part: {index: i + 1, total: planned.length}});
     const buffer = await createArchiveFromPaths(
       rootAbs,
       part.entries.map((e) => e.abs),
@@ -797,6 +823,7 @@ export async function siteArchiveImportSplit(
       keepArchive,
       wait: true,
       waitOptions,
+      onStage: onStage && ((stage) => onStage({...stage, part: {index: i + 1, total: planned.length}})),
     });
     results.push(result);
   }

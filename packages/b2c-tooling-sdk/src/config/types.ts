@@ -125,6 +125,8 @@ export interface NormalizedConfig {
   // Cartridges
   /** Cartridge names to include in deploy/watch operations */
   cartridges?: string[];
+  /** Cartridge names to leave out of deploy/watch operations, after the include filter */
+  excludeCartridges?: string[];
   /** Project-relative directory paths to exclude recursively from import-set source discovery */
   importSetExclude?: string[];
   /**
