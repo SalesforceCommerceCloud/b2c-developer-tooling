@@ -172,15 +172,21 @@ unless started with `--disable-tasks` (`SFCC_DISABLE_TASKS`). With it, a long to
 call can finish in the background: the client gets a task, polls `tasks/get` for
 its status and result, and can stop it with `tasks/cancel`.
 
-- A tool opts in by calling `context.continueAsTask()` once the rest of the work
-  needs nothing from the client: after validation and anything that can prompt,
-  such as Account Manager browser sign-in (a task cannot show it). Until then the
-  call is ordinary, so errors and input requests reach the client as usual.
-  `site_archive_import` and `cartridge_deploy` call it when an archive over
-  10 MiB starts uploading and every API the rest of the call uses signs in
-  without a prompt (`silentSignIn` in `src/tools/background.ts`). Otherwise the
-  import waits for a job still running at the first poll, and a large deploy for
-  its unzip (WebDAV has signed in by then); small deploys stay in the foreground.
+- A tool opts in by calling `context.continueAsTask()` after validation and
+  after signing in: call `instance.authenticate(['webdav', 'api'])` (only the
+  request types the rest of the call uses) when `continueAsTask` is present, so
+  a sign-in the server can predict comes while the user waits on the call.
+  `site_archive_import` signs in through the SDK's `beforeUpload` hook and
+  `cartridge_deploy` before deploying; both continue as a task when an archive
+  over 10 MiB starts uploading (`BACKGROUND_UPLOAD_BYTES` in
+  `src/tools/background.ts`). The import also continues once its job is still
+  running at the first poll; small deploys stay in the foreground.
+- Input needed after the switch (a refresh Account Manager rejects, a second
+  client's sign-in, a confirmation) still reaches the client: an input-required
+  tool result moves the task to `input_required` with the requests in
+  `tasks/get`, and `tasks/update` continues the call with the answers, as a
+  client retry would. A call resumed after a foreground sign-in reports to the
+  retry's progress, task and cancellation (`CallChannel` in `src/server.ts`).
 - Report each step with `reportProgress`, and repeat it during long waits with no
   natural updates (an upload), so neither progress nor task status goes quiet.
 - `continueAsTask` exists only when the request declared the extension. Other
@@ -192,7 +198,7 @@ its status and result, and can stop it with `tasks/cancel`.
   become `isError` results. Tasks live in memory for an hour from creation and
   end with the server.
 - Interactive Claude Code declares the extension and shows tasks as background
-  MCP tasks (status, stop). Headless `claude -p` (and so the evals) and Codex do
+  MCP tasks (status, stop), including sign-in and form prompts from a task. Headless `claude -p` (and so the evals) and Codex do
   not, so they take the ordinary path.
 - Try it with `pnpm sandbox claude`; `--no-tasks` starts the server without it.
 

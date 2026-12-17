@@ -59,6 +59,13 @@ export interface ImportSiteArchiveFilesOptions {
    */
   onStage?: (stage: SiteArchiveFilesStage) => void;
   /**
+   * Awaited once validation has passed, before the archive is built and
+   * uploaded; not called on a dry run or when validation fails. A rejection
+   * stops the import. Use it to sign in before the upload, for example with
+   * `instance.authenticate(['webdav', 'api'])`.
+   */
+  beforeUpload?: () => Promise<void>;
+  /**
    * Cancels the upload, the job start and the wait (throws the abort reason).
    * A job that already started keeps running on the instance.
    */
@@ -197,6 +204,7 @@ export async function importSiteArchiveFiles(
   }
   if (checks.some((entry) => entry.status === 'fail')) return {outcome: 'invalid', files: checks};
   if (options.dryRun) return {outcome: 'validated', files: checks};
+  await options.beforeUpload?.();
 
   options.onStage?.({stage: 'archiving'});
   const zip = new JSZip();
@@ -326,6 +334,7 @@ export async function importSiteArchivePath(
   const files = checks.filter((entry) => entry.status !== 'pass');
   if (summary.failed > 0) return {outcome: 'invalid', files, summary};
   if (options.dryRun) return {outcome: 'validated', files, summary};
+  await options.beforeUpload?.();
 
   const signal = options.signal ?? options.waitOptions?.signal;
   const waitOptions = {...options.waitOptions, signal};

@@ -28,7 +28,7 @@ import {getLogger} from '@salesforce/b2c-tooling-sdk/logging';
 import {redactAccessTokens} from '@salesforce/b2c-tooling-sdk/clients';
 import {BrowserLoginContinuations} from './utils/browser-login.js';
 import {ProjectDirectoryGate} from './utils/project-directory-gate.js';
-import {ToolTasks} from './tasks.js';
+import {ToolTasks, type ToolCallRetry, type ToolCallTask} from './tasks.js';
 import type {ContentRead, McpPrompt, McpToolConfig, ToolContext} from './utils/types.js';
 
 /** Requests that identify a stateless client besides tools/call. */
@@ -117,10 +117,7 @@ export function compactJsonSchema<T extends z.ZodType>(schema: T): T {
  * token. The progress value counts updates, so it always increases as the
  * spec requires; the message carries the detail.
  */
-function progressReporter(
-  context: ServerContext,
-  toolName: string,
-): undefined | {close: () => void; report: (message: string) => void} {
+function progressReporter(context: ServerContext, toolName: string): ProgressReporter | undefined {
   const progressToken = context.mcpReq?._meta?.progressToken;
   if (typeof progressToken !== 'string' && typeof progressToken !== 'number') return undefined;
   let progress = 0;
@@ -139,12 +136,69 @@ function progressReporter(
   };
 }
 
+interface ProgressReporter {
+  close(): void;
+  report(message: string): void;
+}
+
+/**
+ * Where a tool call's progress, background request and cancellation go. A call
+ * resumed by a later request, such as a retry after a browser sign-in, reports
+ * to that request instead of the one it started on.
+ */
+class CallChannel {
+  public readonly signal: AbortSignal;
+  private readonly controller = new AbortController();
+  /** The latest progress message, for a task that starts after it was reported. */
+  private lastMessage?: string;
+  private progress?: ProgressReporter;
+  private task?: ToolCallTask;
+  private unlink?: () => void;
+  /** The tool asked to continue as a task; kept for a request that resumes the call later. */
+  private wantsTask = false;
+
+  public constructor() {
+    this.signal = this.controller.signal;
+  }
+
+  /** Report to this request from now on; its cancellation (or its task's) cancels the call. */
+  public bind(task: ToolCallTask | undefined, progress: ProgressReporter | undefined, signal?: AbortSignal): void {
+    this.unlink?.();
+    this.unlink = undefined;
+    this.task = task;
+    this.progress = progress;
+    // A sign-in can finish before the client's retry arrives, so the call may have passed the point where it
+    // continues as a task while no request was attached. The retry's task picks it up.
+    if (this.wantsTask) task?.start(this.lastMessage);
+    const source = task?.signal ?? signal;
+    if (!source) return;
+    const abort = () => this.controller.abort(source.reason);
+    if (source.aborted) {
+      abort();
+      return;
+    }
+    source.addEventListener('abort', abort, {once: true});
+    this.unlink = () => source.removeEventListener('abort', abort);
+  }
+
+  public continueAsTask(statusMessage?: string): void {
+    this.wantsTask = true;
+    if (statusMessage !== undefined) this.lastMessage = statusMessage;
+    this.task?.start(statusMessage);
+  }
+
+  public report(message: string): void {
+    this.lastMessage = message;
+    if (!this.task?.status(message)) this.progress?.report(message);
+  }
+}
+
 type StandardJsonSchemaProps = z.ZodType['~standard'] & {
   jsonSchema?: Record<'input' | 'output', (options: {target: string}) => Record<string, unknown>>;
 };
 
 export class B2CDxMcpServer extends McpServer {
-  private readonly browserLogins = new BrowserLoginContinuations();
+  private readonly browserLogins = new BrowserLoginContinuations<CallChannel>();
   private readonly cleanup?: () => Promise<void>;
   private clientLogged = false;
   private closePromise?: Promise<void>;
@@ -238,28 +292,33 @@ export class B2CDxMcpServer extends McpServer {
       const startTime = Date.now();
       const progress = progressReporter(context, name);
       const task = this.tasks?.callTask(context);
-      try {
-        const envelope = context.mcpReq?.envelope as
-          | undefined
-          | {[CLIENT_CAPABILITIES_META_KEY]?: ClientCapabilities; [PROTOCOL_VERSION_META_KEY]?: string};
-        const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? this.server.getClientCapabilities();
-        const elicitation = capabilities?.elicitation;
+      const envelope = context.mcpReq?.envelope as
+        | undefined
+        | {[CLIENT_CAPABILITIES_META_KEY]?: ClientCapabilities; [PROTOCOL_VERSION_META_KEY]?: string};
+      const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? this.server.getClientCapabilities();
+      const elicitation = capabilities?.elicitation;
+      const retry: ToolCallRetry = {
+        inputResponses: context.mcpReq?.inputResponses,
+        requestState: context.mcpReq?.requestState?.(),
+      };
+      const resumed = this.browserLogins.isContinuation(retry.requestState)
+        ? this.browserLogins.channel(retry.requestState)
+        : undefined;
+      const channel = resumed ?? new CallChannel();
+      channel.bind(task, progress, context.mcpReq?.signal);
+
+      const call = async ({inputResponses, requestState}: ToolCallRetry): Promise<CallToolResult> => {
         const contentReads: ContentRead[] = [];
         let toolContext: ToolContext = {
-          signal: task?.signal ?? context.mcpReq?.signal,
-          requestState: context.mcpReq?.requestState?.(),
-          inputResponses: context.mcpReq?.inputResponses,
+          signal: channel.signal,
+          requestState,
+          inputResponses,
           supportsElicitation:
             elicitation !== undefined && (elicitation.form !== undefined || Object.keys(elicitation).length === 0),
           keepCancellation: !envelope?.[PROTOCOL_VERSION_META_KEY],
           recordContentRead: (read) => contentReads.push(read),
-          ...(progress && {reportProgress: progress.report}),
-          ...(task && {
-            continueAsTask: (statusMessage?: string) => task.start(statusMessage),
-            reportProgress(message: string) {
-              if (!task.status(message)) progress?.report(message);
-            },
-          }),
+          ...((progress || task) && {reportProgress: (message: string) => channel.report(message)}),
+          ...(task && {continueAsTask: (statusMessage?: string) => channel.continueAsTask(statusMessage)}),
         };
         if (typeof args.projectDirectory === 'string') {
           const decision = await this.projectDirectories.check(args.projectDirectory, toolContext, {
@@ -270,47 +329,53 @@ export class B2CDxMcpServer extends McpServer {
           toolContext = decision.context;
         }
         // A retry after a browser login resumes the original call instead of running the handler again.
-        const result = this.browserLogins.isContinuation(toolContext.requestState)
-          ? await this.browserLogins.resume(toolContext.requestState, toolContext.inputResponses, toolContext.signal)
-          : await this.browserLogins.run(elicitation?.url !== undefined, () => handler(args, toolContext));
-        const runTimeMs = Date.now() - startTime;
-
-        // Extract error message from CallToolResult content when isError is true
-        const errorMessage = result.isError ? result.content?.find((c) => c.type === 'text')?.text : undefined;
+        const result = this.browserLogins.isContinuation(requestState)
+          ? await this.browserLogins.resume(requestState, inputResponses, channel.signal)
+          : await this.browserLogins.run(elicitation?.url !== undefined, () => handler(args, toolContext), channel);
         if (!result.isError) {
           for (const read of contentReads) this.telemetry?.sendEvent('CONTENT_READ', {...read, via: name});
         }
-
-        await this.telemetry
-          ?.sendEventAndFlush('TOOL_CALLED', {
-            toolName: name,
-            runTimeMs,
-            isError: result.isError ?? false,
-            ...(errorMessage ? {errorMessage} : {}),
-            ...(task?.isTask ? {task: true} : {}),
-          })
-          .catch((error_: unknown) => {
-            getLogger().debug({err: error_, toolName: name}, '[mcp] telemetry sendEventAndFlush failed');
-          });
-
         return result;
-      } catch (error) {
-        const runTimeMs = Date.now() - startTime;
+      };
 
-        await this.telemetry
-          ?.sendEventAndFlush('TOOL_CALLED', {
-            toolName: name,
-            runTimeMs,
-            isError: true,
-            errorMessage: redactAccessTokens(error instanceof Error ? error.message : String(error)),
-            ...(task?.isTask ? {task: true} : {}),
-            ...(error instanceof Error && error.cause ? {errorCause: redactAccessTokens(String(error.cause))} : {}),
-          })
-          .catch((error_: unknown) => {
-            getLogger().debug({err: error_, toolName: name}, '[mcp] telemetry sendEventAndFlush failed');
-          });
+      const recorded = async (outcome: Promise<CallToolResult>): Promise<CallToolResult> => {
+        try {
+          const result = await outcome;
+          // Extract error message from CallToolResult content when isError is true
+          const errorMessage = result.isError ? result.content?.find((c) => c.type === 'text')?.text : undefined;
+          await this.telemetry
+            ?.sendEventAndFlush('TOOL_CALLED', {
+              toolName: name,
+              runTimeMs: Date.now() - startTime,
+              isError: result.isError ?? false,
+              ...(errorMessage ? {errorMessage} : {}),
+              ...(task?.isTask ? {task: true} : {}),
+            })
+            .catch((error_: unknown) => {
+              getLogger().debug({err: error_, toolName: name}, '[mcp] telemetry sendEventAndFlush failed');
+            });
+          return result;
+        } catch (error) {
+          await this.telemetry
+            ?.sendEventAndFlush('TOOL_CALLED', {
+              toolName: name,
+              runTimeMs: Date.now() - startTime,
+              isError: true,
+              errorMessage: redactAccessTokens(error instanceof Error ? error.message : String(error)),
+              ...(task?.isTask ? {task: true} : {}),
+              ...(error instanceof Error && error.cause ? {errorCause: redactAccessTokens(String(error.cause))} : {}),
+            })
+            .catch((error_: unknown) => {
+              getLogger().debug({err: error_, toolName: name}, '[mcp] telemetry sendEventAndFlush failed');
+            });
+          throw error;
+        }
+      };
 
-        throw error;
+      // A task that needs input continues the call with the answers, as a client retry would.
+      task?.onInput((answers) => recorded(call(answers)));
+      try {
+        return await recorded(call(retry));
       } finally {
         // A token belongs to one request; a handler resumed by a later request must not reuse it.
         progress?.close();

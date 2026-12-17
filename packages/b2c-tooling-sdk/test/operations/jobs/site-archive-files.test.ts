@@ -188,6 +188,22 @@ describe('operations/jobs/site-archive-files', () => {
     expect(result.files.map((file) => file.status)).to.deep.equal(['pass', 'skip']);
   });
 
+  it('awaits beforeUpload for inline files only once they validate', async () => {
+    mockImport();
+    let calls = 0;
+    const beforeUpload = async () => {
+      calls++;
+    };
+    await importSiteArchiveFiles(instance, [{path: 'sites/RefArch/promotions.xml', content: INVALID}], {beforeUpload});
+    expect(calls).to.equal(0);
+    await importSiteArchiveFiles(instance, [{path: 'sites/RefArch/promotions.xml', content: PROMOTIONS}], {
+      archiveName: 'promo',
+      waitOptions: WAIT,
+      beforeUpload,
+    });
+    expect(calls).to.equal(1);
+  });
+
   it('reports a failed job with its log path instead of throwing', async () => {
     mockImport({code: 'ERROR', message: 'Import failed'});
     const result = await importSiteArchiveFiles(
@@ -284,6 +300,40 @@ describe('operations/jobs/site-archive-files', () => {
       expect(stages[0]).to.deep.equal({stage: 'validating', xmlFiles: 1});
       expect(stages[2]).to.include({stage: 'uploading', filename: 'dataset.zip'});
       expect((stages[2] as {bytes: number}).bytes).to.be.greaterThan(0);
+    });
+
+    it('awaits beforeUpload once validation passes, before building the archive', async () => {
+      await write('sites/RefArch/promotions.xml', PROMOTIONS);
+      mockImport();
+      const order: string[] = [];
+      await importSiteArchivePath(instance, dir, {
+        archiveName: 'dataset',
+        waitOptions: WAIT,
+        onStage: (stage) => order.push(stage.stage),
+        async beforeUpload() {
+          order.push('beforeUpload');
+        },
+      });
+      expect(order.slice(0, 3)).to.deep.equal(['validating', 'beforeUpload', 'archiving']);
+
+      let called = false;
+      const beforeUpload = async () => {
+        called = true;
+      };
+      await importSiteArchivePath(instance, dir, {dryRun: true, beforeUpload});
+      await write('sites/Other/promotions.xml', INVALID);
+      await importSiteArchivePath(instance, dir, {beforeUpload});
+      expect(called, 'dry run or invalid').to.equal(false);
+    });
+
+    it('stops before uploading when beforeUpload rejects', async () => {
+      await write('sites/RefArch/promotions.xml', PROMOTIONS);
+      const calls = mockImport();
+      const error = await importSiteArchivePath(instance, dir, {
+        beforeUpload: () => Promise.reject(new Error('Account Manager login declined.')),
+      }).catch((error_: unknown) => error_);
+      expect(error).to.have.property('message', 'Account Manager login declined.');
+      expect(calls.uploads).to.have.length(0);
     });
 
     it('uploads nothing when an XML file fails, and lists only the files that did not pass', async () => {

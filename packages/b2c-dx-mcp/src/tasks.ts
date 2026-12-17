@@ -12,6 +12,10 @@
  * keeps running, and the client polls `tasks/get` for its status and, at the end, the tool result. Work
  * before that point, such as validation, sign-in and input requests, stays on the original request.
  *
+ * A task that needs input later (a tool result with `resultType: "input_required"`, such as a browser
+ * sign-in) moves to `input_required` and lists the requests in `tasks/get`. The client answers them with
+ * `tasks/update`, and the tool call continues as it would on a retry with those answers.
+ *
  * Only requests whose envelope declares the extension get a task; everyone else waits for the result.
  */
 
@@ -38,19 +42,46 @@ export const TASK_TTL_MS = 60 * 60 * 1000;
 /** Suggested `tasks/get` interval. */
 export const TASK_POLL_INTERVAL_MS = 3000;
 
-type TaskStatus = 'cancelled' | 'completed' | 'failed' | 'working';
+type TaskStatus = 'cancelled' | 'completed' | 'failed' | 'input_required' | 'working';
+
+/** The answers a tool call continues with, as on a retry of an input-required result. */
+export interface ToolCallRetry {
+  inputResponses?: Record<string, unknown>;
+  requestState?: string;
+}
+
+/** Continues a tool call with answers to its input requests. */
+export type ToolCallContinuation = (retry: ToolCallRetry) => Promise<Result>;
+
+/** Input requests a task is waiting on, under task-unique keys. */
+interface PendingInput {
+  readonly answers: Map<string, unknown>;
+  /** Task key to the key the tool used. */
+  readonly keys: Map<string, string>;
+  readonly requests: Record<string, unknown>;
+  readonly requestState?: string;
+}
 
 interface TaskRecord {
   readonly abort: AbortController;
+  readonly continuation?: ToolCallContinuation;
   readonly createdAt: string;
   error?: {code: number; data?: unknown; message: string};
   expiry: NodeJS.Timeout;
+  /** Counts input requests, so each key is unique over the task's lifetime. */
+  inputCount: number;
   lastUpdatedAt: string;
+  pending?: PendingInput;
   result?: Record<string, unknown>;
   status: TaskStatus;
   statusMessage?: string;
   readonly taskId: string;
 }
+
+const INPUT_LOST_RESULT = {
+  content: [{type: 'text', text: 'The tool needed input after it moved to the background. Run it again.'}],
+  isError: true,
+};
 
 const TaskParamsSchema = z.looseObject({taskId: z.string()});
 
@@ -70,6 +101,7 @@ export class ToolCallTask {
   public readonly signal: AbortSignal;
   /** Resolves when the handler continues as a task. */
   public readonly started: Promise<TaskRecord>;
+  private continuation?: ToolCallContinuation;
   private readonly controller = new AbortController();
   private open = true;
   private record?: TaskRecord;
@@ -100,17 +132,24 @@ export class ToolCallTask {
     this.open = false;
   }
 
+  /** How to continue the call when the task gets answers to its input requests. */
+  public onInput(continuation: ToolCallContinuation): void {
+    this.continuation = continuation;
+  }
+
   /** Continue as a task, once. Ignored after the request was answered without one. */
   public start(statusMessage?: string): void {
     if (this.record || !this.open) return;
-    this.record = this.tasks.create(this.controller, statusMessage);
+    const continuation: ToolCallContinuation | undefined = this.continuation && ((retry) => this.continuation!(retry));
+    this.record = this.tasks.create(this.controller, statusMessage, continuation);
     this.resolveStarted(this.record);
   }
 
-  /** Set the task's status message. Returns false before the call is a task. */
+  /** Set the task's status message while it works. Returns false before the call is a task. */
   public status(message: string): boolean {
     if (!this.record) return false;
-    this.tasks.update(this.record, {statusMessage: message});
+    // Waiting on input keeps the request's message; a finished task keeps its last one.
+    if (this.record.status === 'working') this.tasks.update(this.record, {statusMessage: message});
     return true;
   }
 }
@@ -139,7 +178,7 @@ export class ToolTasks implements ServerExtension {
   }
 
   /** Create a working task for {@link ToolCallTask.start}. */
-  public create(abort: AbortController, statusMessage?: string): TaskRecord {
+  public create(abort: AbortController, statusMessage?: string, continuation?: ToolCallContinuation): TaskRecord {
     const now = new Date().toISOString();
     // The id is the only credential for the task, so it carries 256 bits of entropy.
     const taskId = randomBytes(32).toString('base64url');
@@ -147,8 +186,10 @@ export class ToolTasks implements ServerExtension {
     expiry.unref();
     const record: TaskRecord = {
       abort,
+      continuation,
       createdAt: now,
       expiry,
+      inputCount: 0,
       lastUpdatedAt: now,
       status: 'working',
       statusMessage,
@@ -185,21 +226,21 @@ export class ToolTasks implements ServerExtension {
       return {
         resultType: 'complete',
         ...this.snapshot(record),
+        ...(record.status === 'input_required' && record.pending ? {inputRequests: this.outstanding(record)} : {}),
         ...(record.status === 'completed' ? {result: record.result} : {}),
         ...(record.status === 'failed' ? {error: record.error} : {}),
       } as Result;
     });
     ctx.setRequestHandler('tasks/cancel', {params: TaskParamsSchema}, (params, context) => {
       const record = this.find(params.taskId, context, 'tasks/cancel');
-      if (record.status === 'working') {
-        this.update(record, {status: 'cancelled', statusMessage: 'Cancelled by the client.'});
-        record.abort.abort();
-      }
+      if (record.status === 'working' || record.status === 'input_required') this.cancel(record);
       return {resultType: 'complete'} as Result;
     });
-    // These tasks never ask for input, so there is never an outstanding key; the spec says to ignore them.
     ctx.setRequestHandler('tasks/update', {params: TaskParamsSchema}, (params, context) => {
-      this.find(params.taskId, context, 'tasks/update');
+      const record = this.find(params.taskId, context, 'tasks/update');
+      // The SDK lifts `inputResponses` off the params onto the request context.
+      const responses = context.mcpReq?.inputResponses ?? params.inputResponses;
+      if (record.status === 'input_required' && isPlainObject(responses)) this.answer(record, responses);
       return {resultType: 'complete'} as Result;
     });
   }
@@ -207,26 +248,53 @@ export class ToolTasks implements ServerExtension {
   /** Patch a task and bump `lastUpdatedAt`; used by {@link ToolCallTask.status}. */
   public update(
     record: TaskRecord,
-    patch: Partial<Pick<TaskRecord, 'error' | 'result' | 'status' | 'statusMessage'>>,
+    patch: Partial<Pick<TaskRecord, 'error' | 'pending' | 'result' | 'status' | 'statusMessage'>>,
   ): void {
     Object.assign(record, patch, {lastUpdatedAt: new Date().toISOString()});
+  }
+
+  /** Record answers to outstanding requests; continue the call once all are answered. Others are ignored. */
+  private answer(record: TaskRecord, responses: Record<string, unknown>): void {
+    const {pending} = record;
+    if (!pending) return;
+    for (const [key, response] of Object.entries(responses)) {
+      const toolKey = pending.keys.get(key);
+      if (toolKey !== undefined && !pending.answers.has(toolKey)) pending.answers.set(toolKey, response);
+    }
+    if (pending.answers.size < pending.keys.size) return;
+    this.update(record, {pending: undefined, status: 'working', statusMessage: 'Continuing.'});
+    this.continueWith(record, {
+      inputResponses: Object.fromEntries(pending.answers),
+      requestState: pending.requestState,
+    });
+  }
+
+  /** Cancel the task. A call waiting on input gets `cancel` answers, so it can stop a sign-in it started. */
+  private cancel(record: TaskRecord): void {
+    const {pending} = record;
+    this.update(record, {pending: undefined, status: 'cancelled', statusMessage: 'Cancelled by the client.'});
+    record.abort.abort();
+    if (pending && record.continuation) {
+      const inputResponses = Object.fromEntries([...pending.keys.values()].map((key) => [key, {action: 'cancel'}]));
+      record.continuation({inputResponses, requestState: pending.requestState}).catch(() => {});
+    }
   }
 
   private complete(record: TaskRecord, result: Result): void {
     if (record.status !== 'working') return;
     const {resultType, ...callResult} = result as Record<string, unknown>;
     if (resultType === 'input_required') {
-      // Input requests have no way to reach the client once the request has been answered.
-      this.update(record, {
-        status: 'completed',
-        result: {
-          content: [{type: 'text', text: 'The tool needed input after it moved to the background. Run it again.'}],
-          isError: true,
-        },
-      });
+      this.requestInput(record, callResult);
       return;
     }
     this.update(record, {status: 'completed', result: callResult});
+  }
+
+  private continueWith(record: TaskRecord, retry: ToolCallRetry): void {
+    record.continuation!(retry).then(
+      (result) => this.complete(record, result),
+      (error: unknown) => this.fail(record, error),
+    );
   }
 
   private expire(taskId: string): void {
@@ -257,6 +325,45 @@ export class ToolTasks implements ServerExtension {
     return record;
   }
 
+  /** Unanswered requests, under their task keys. */
+  private outstanding(record: TaskRecord): Record<string, unknown> {
+    const {pending} = record;
+    if (!pending) return {};
+    return Object.fromEntries(
+      Object.entries(pending.requests).filter(([key]) => !pending.answers.has(pending.keys.get(key)!)),
+    );
+  }
+
+  /** Move to `input_required` with the call's requests, or end it when it cannot continue. */
+  private requestInput(record: TaskRecord, result: Record<string, unknown>): void {
+    const requestState = typeof result.requestState === 'string' ? result.requestState : undefined;
+    const inputRequests = isPlainObject(result.inputRequests) ? result.inputRequests : {};
+    if (!record.continuation) {
+      this.update(record, {status: 'completed', result: INPUT_LOST_RESULT});
+      return;
+    }
+    const entries = Object.entries(inputRequests);
+    // Only state to carry: continue at once, as a client retry would.
+    if (entries.length === 0) {
+      this.continueWith(record, {inputResponses: {}, requestState});
+      return;
+    }
+    const keys = new Map<string, string>();
+    const requests: Record<string, unknown> = {};
+    for (const [toolKey, request] of entries) {
+      record.inputCount += 1;
+      const key = `${toolKey}-${record.inputCount}`;
+      keys.set(key, toolKey);
+      requests[key] = request;
+    }
+    const message = (entries[0][1] as {params?: {message?: unknown}}).params?.message;
+    this.update(record, {
+      pending: {answers: new Map(), keys, requests, requestState},
+      status: 'input_required',
+      statusMessage: typeof message === 'string' ? message : 'Waiting for input.',
+    });
+  }
+
   private snapshot(record: TaskRecord): Record<string, unknown> {
     return {
       taskId: record.taskId,
@@ -268,4 +375,8 @@ export class ToolTasks implements ServerExtension {
       pollIntervalMs: TASK_POLL_INTERVAL_MS,
     };
   }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

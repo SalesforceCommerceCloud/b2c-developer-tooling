@@ -11,7 +11,7 @@ import {expect} from 'chai';
 import sinon from 'sinon';
 import type {B2CInstance} from '@salesforce/b2c-tooling-sdk';
 import {Services} from '../../src/services.js';
-import {BACKGROUND_UPLOAD_BYTES, signsInSilently} from '../../src/tools/background.js';
+import {BACKGROUND_UPLOAD_BYTES} from '../../src/tools/background.js';
 import {
   createSiteArchiveImportTool,
   describeStage,
@@ -108,44 +108,7 @@ describe('site_archive_import', () => {
   });
 
   describe('upload progress and early background', () => {
-    const silent = {
-      ocapi: {method: 'client-credentials' as const, clientId: 'c'},
-      scapi: {method: 'client-credentials' as const, clientId: 'c'},
-      webdav: {method: 'basic' as const},
-      sessions: [],
-    };
-    const browser = {
-      ...silent,
-      ocapi: {method: 'user' as const, clientId: 'b'},
-      scapi: {method: 'user' as const, clientId: 'b'},
-    };
-    const session = (overrides: object) => ({
-      clientId: 'b',
-      builtInClient: false,
-      flow: 'pkce' as const,
-      accessTokenValid: true,
-      canRefresh: false,
-      usedFor: [],
-      ...overrides,
-    });
-
     afterEach(() => sinon.restore());
-
-    it('signs in silently only when no path can prompt for a browser sign-in', () => {
-      const now = Date.parse('2026-12-16T12:00:00Z');
-      expect(signsInSilently(silent, undefined, now)).to.equal(true);
-      expect(signsInSilently(browser, undefined, now)).to.equal(false);
-      expect(
-        signsInSilently({...browser, sessions: [session({canRefresh: true, accessTokenValid: false})]}, undefined, now),
-      ).to.equal(true);
-      const soon = session({accessTokenExpiresAt: '2026-12-16T12:05:00Z'});
-      const later = session({accessTokenExpiresAt: '2026-12-16T13:00:00Z'});
-      expect(signsInSilently({...browser, sessions: [soon]}, undefined, now)).to.equal(false);
-      expect(signsInSilently({...browser, sessions: [later]}, undefined, now)).to.equal(true);
-      expect(signsInSilently({...silent, webdav: {method: 'none'}}, undefined, now)).to.equal(false);
-      // Only the request types a step still needs are checked.
-      expect(signsInSilently(browser, ['webdav'], now)).to.equal(true);
-    });
 
     it('describes each step, naming the part of a split import', () => {
       expect(describeStage({stage: 'validating', xmlFiles: 37})).to.equal('Validating 37 XML files');
@@ -154,8 +117,25 @@ describe('site_archive_import', () => {
       ).to.equal('Part 1/2: Uploading a.zip (162.0 MiB)');
     });
 
-    it('moves a large upload to the background when sign-in cannot prompt, and repeats its progress', async () => {
-      sinon.stub(services, 'getInstanceAuth').returns(silent);
+    it('signs in before the upload when the call can move to the background', async () => {
+      const authenticate = sinon.stub().resolves();
+      const signingIn = {...instance, authenticate} as unknown as B2CInstance;
+      const signInServices = new Services({b2cInstance: signingIn, resolvedConfig: createMockResolvedConfig()});
+      const run = sinon.stub().callsFake(async (_instance, _files, options) => {
+        expect(authenticate.called, 'before validation passes').to.equal(false);
+        await options.beforeUpload();
+        return {outcome: 'imported', files: []};
+      });
+      const tool = createSiteArchiveImportTool(() => signInServices, {importSiteArchiveFiles: run});
+      await tool.handler({files, skillRead: true}, {continueAsTask: sinon.stub()});
+      expect(authenticate.calledOnceWith(['webdav', 'api'])).to.equal(true);
+
+      run.resetHistory();
+      await tool.handler({files, skillRead: true});
+      expect(run.firstCall.args[2].beforeUpload).to.equal(undefined);
+    });
+
+    it('moves a large upload to the background and repeats its progress', async () => {
       const clock = sinon.useFakeTimers({toFake: ['setInterval', 'clearInterval', 'Date']});
       const progress: string[] = [];
       const continueAsTask = sinon.stub();
@@ -183,23 +163,15 @@ describe('site_archive_import', () => {
       ]);
     });
 
-    it('keeps the call in the foreground for a small upload or when sign-in may prompt', async () => {
-      for (const [auth, bytes] of [
-        [silent, 1024],
-        [browser, BACKGROUND_UPLOAD_BYTES + 1],
-      ] as const) {
-        sinon.restore();
-        sinon.stub(services, 'getInstanceAuth').returns(auth);
-        const continueAsTask = sinon.stub();
-        const run = sinon.stub().callsFake(async (_instance, _files, options) => {
-          options.onStage({stage: 'uploading', filename: 'a.zip', bytes});
-          return {outcome: 'imported', files: []};
-        });
-        const tool = createSiteArchiveImportTool(() => services, {importSiteArchiveFiles: run});
-        // eslint-disable-next-line no-await-in-loop
-        await tool.handler({files, skillRead: true}, {continueAsTask});
-        expect(continueAsTask.called, auth.ocapi.method).to.equal(false);
-      }
+    it('keeps a small upload in the foreground', async () => {
+      const continueAsTask = sinon.stub();
+      const run = sinon.stub().callsFake(async (_instance, _files, options) => {
+        options.onStage({stage: 'uploading', filename: 'a.zip', bytes: 1024});
+        return {outcome: 'imported', files: []};
+      });
+      const tool = createSiteArchiveImportTool(() => services, {importSiteArchiveFiles: run});
+      await tool.handler({files, skillRead: true}, {continueAsTask});
+      expect(continueAsTask.called).to.equal(false);
     });
   });
 

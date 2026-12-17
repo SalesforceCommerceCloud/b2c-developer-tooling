@@ -164,7 +164,7 @@ describe('Tasks extension', () => {
     expect((await taskRequest(client, 'tasks/get', created.taskId)).status).to.equal('cancelled');
   });
 
-  it('acknowledges tasks/update, which these tasks never need', async () => {
+  it('acknowledges tasks/update for a task that is not waiting on input', async () => {
     const client = await connect({declare: true});
     const created = await call(client, 'import_tool');
     const ack = await client.request(

@@ -15,7 +15,7 @@ import {
 } from '@salesforce/b2c-tooling-sdk/operations/jobs';
 import type {McpTool} from '../../utils/index.js';
 import {createToolAdapter, jsonResult, type ServicesLoader} from '../adapter.js';
-import {BACKGROUND_UPLOAD_BYTES, silentSignIn} from '../background.js';
+import {BACKGROUND_UPLOAD_BYTES} from '../background.js';
 import {resolveLocalPath} from '../webdav/files.js';
 
 export const SITE_IMPORT_SKILL_URI = 'skill://mcp/b2c-mcp-site-import/SKILL.md';
@@ -128,18 +128,19 @@ export function createSiteArchiveImportTool(
         if ((args.files === undefined) === (args.sourcePath === undefined)) {
           throw new Error('Supply exactly one of files, sourcePath.');
         }
-        // Once validation passes and sign-in cannot prompt, a large upload and the job need nothing from the client.
-        const backgroundUpload = Boolean(continueAsTask) && silentSignIn(context.services);
+        const instance = context.b2cInstance!;
         let heartbeat: NodeJS.Timeout | undefined;
         const stopHeartbeat = () => clearInterval(heartbeat);
         const options = {
           dryRun: args.dryRun,
           archiveName: args.archiveName,
           signal,
+          // Sign in once validation passes, so a prompt comes while the user waits on the call, not in the background.
+          beforeUpload: continueAsTask ? () => instance.authenticate(['webdav', 'api']) : undefined,
           onStage(stage: SiteArchiveFilesStage) {
             stopHeartbeat();
             const message = describeStage(stage);
-            if (stage.stage === 'uploading' && backgroundUpload && stage.bytes > BACKGROUND_UPLOAD_BYTES) {
+            if (stage.stage === 'uploading' && stage.bytes > BACKGROUND_UPLOAD_BYTES) {
               continueAsTask?.(message);
             }
             reportProgress?.(message);
@@ -164,9 +165,9 @@ export function createSiteArchiveImportTool(
           },
         };
         try {
-          if (args.files) return await runFiles(context.b2cInstance!, args.files, options);
+          if (args.files) return await runFiles(instance, args.files, options);
           const source = await resolveLocalPath(context.services, args.sourcePath!, args.projectDirectory);
-          return await runPath(context.b2cInstance!, source, options);
+          return await runPath(instance, source, options);
         } catch (error) {
           // The instance keeps running the job; say so instead of implying the import failed.
           if (isWaitTimeout(error)) {

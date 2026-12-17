@@ -32,8 +32,9 @@ export interface ToolContext {
   reportProgress?: (message: string) => void;
   /**
    * Answer the request now with a task and keep running in the background (Tasks extension). Present only
-   * when the client declared the extension on this call. Call it once the rest of the work needs nothing
-   * from the client (no sign-in or input requests); later calls are ignored.
+   * when the client declared the extension on this call. Call it after validation and after signing in
+   * (`B2CInstance.authenticate`), so predictable prompts come while the user waits on the call; a later
+   * sign-in or input request reaches the client through the task. Later calls are ignored.
    */
   continueAsTask?: (statusMessage?: string) => void;
 }
