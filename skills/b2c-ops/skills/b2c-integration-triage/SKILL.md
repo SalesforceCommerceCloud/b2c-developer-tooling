@@ -22,6 +22,12 @@ live customer impact.
 
 ## Access and tools
 
+Any source below can be refused for this client or user, fallbacks included.
+Check each when you first use it. If one is refused, record the gap and use
+another. When no source for a check answers, report that the check could not be
+made and name the access it needs; don't assume the result
+([access checks](skill://b2c-ops/b2c-production-triage/references/signal-joins.md#check-what-is-available-first)).
+
 | Evidence               | Preferred path                                                                                                                                                                                                                                      | Limit / fallback                                                                                                           |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Outbound calls by host | `metrics_get` `category: "third-party"` with 15-60 minute windows                                                                                                                                                                                   | Closed beta. Service ID and HTTP status are not in the data; the host is the only identity. CLI `b2c metrics third-party`. |
@@ -36,6 +42,12 @@ Read the [metrics signals catalog](skill://b2c-ops/b2c-production-triage/referen
 sparse series, placeholders and the limits below.
 
 ## Checks and decisions
+
+Steps 1-3 need the Metrics API, the only source of per-host call volume,
+latency and exceptions. If `metrics_get` fails (not enrolled, 403, 404 for
+`third-party`), record the gap, go to steps 4 and 5 (logs and changes) as far
+as you have access, and ask
+the integration owner or provider for call and latency data for the window.
 
 1. **Inventory hosts.** Before the first `metrics_get`, read the
    [metrics signals catalog](skill://b2c-ops/b2c-production-triage/references/metrics-signals.md).
@@ -60,9 +72,14 @@ sparse series, placeholders and the limits below.
    `scapi` families and hooks that depend on the host, and to job executions.
    A slow host that is only used by a job explains job duration, not storefront
    latency.
-4. **Corroborate in logs.** Search the integration logs for the host or service
-   name in the same window; extract status codes, timeout settings and safe
-   correlation IDs, not payloads or customer data.
+4. **Corroborate in logs.** Log entries usually don't name the host, so a
+   search for it can return nothing while the integration is failing. Find
+   the integration's logger category (from one of its error entries or its
+   code) and the service ID, then search that `category` (Logs API) or that
+   logger's `custom-<name>` files (log files only), and the service ID as
+   words, in the same window ([signal joins](skill://b2c-ops/b2c-production-triage/references/signal-joins.md#integrations)).
+   Extract status codes, timeout settings and safe correlation IDs, not
+   payloads or customer data.
 5. **Check for a change.** Compare the start time with code activations
    (`builtin/code-version-inspect`), service configuration changes and
    credentials or certificate expiry, which the metrics cannot show.

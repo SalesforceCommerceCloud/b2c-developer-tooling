@@ -18,6 +18,12 @@ process. Counts describe indexed orders, not all checkout attempts or conversion
 
 ## Access and tools
 
+Any source below can be refused for this client or user, fallbacks included.
+Check each when you first use it. If one is refused, record the gap and use
+another. When no source for a check answers, report that the check could not be
+made and name the access it needs; don't assume the result
+([access checks](skill://b2c-ops/b2c-production-triage/references/signal-joins.md#check-what-is-available-first)).
+
 | Need                             | Toolkit path                                                                                                                                                                                            | Important limit                                                                                                                              |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Enumerate FAILED orders          | Check Admin Orders query support with `scapi_search`; external OCAPI Shop `POST /order_search` is the fallback                                                                                          | SCAPI `status=failed` has returned HTTP 400; a response enum does not prove query support. CIP/CCAC is not a substitute for this population. |

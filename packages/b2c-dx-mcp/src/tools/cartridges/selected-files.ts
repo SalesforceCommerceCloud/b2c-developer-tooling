@@ -49,6 +49,7 @@ export async function deploySelectedFiles(
   }
   const codeVersion = instance.config.codeVersion!;
   const warnings: string[] = [];
+  options.signal?.throwIfAborted();
   await uploadFiles(instance, codeVersion, uploads, [], {
     strict: true,
     maxBytes: 64 * 1024 * 1024,
@@ -56,6 +57,8 @@ export async function deploySelectedFiles(
   });
   let reloaded = false;
   if (options.reload) {
+    // A stopped call skips the reload; the files already uploaded stay.
+    options.signal?.throwIfAborted();
     try {
       await reloadCodeVersion(options.scriptsBackend!, codeVersion);
       reloaded = true;

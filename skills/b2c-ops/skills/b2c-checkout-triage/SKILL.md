@@ -23,6 +23,12 @@ update process for live customer impact; do not wait for exact counts to escalat
 
 ## Access and tools
 
+Any source below can be refused for this client or user, fallbacks included.
+Check each when you first use it. If one is refused, record the gap and use
+another. When no source for a check answers, report that the check could not be
+made and name the access it needs; don't assume the result
+([access checks](skill://b2c-ops/b2c-production-triage/references/signal-joins.md#check-what-is-available-first)).
+
 | Signal                       | Preferred path                                                   | Limit / fallback                                                                                                                                                               |
 | ---------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Payment/custom logs | `logs_search` with `category: ["custom"]` (or the integration's logger) and the window; then the failing entry's `requestId`. Without the Logs API: `logs_list_files`, then `logs_get_recent` on discovered prefixes | Start with 20 relevant entries; log file reads are not full-window counts. CLI: `b2c logs search` / `b2c logs get`. |

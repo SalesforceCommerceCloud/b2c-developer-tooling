@@ -20,14 +20,20 @@ Follow the team's incident process for live impact.
 
 ## Access and tools
 
-| Evidence              | Preferred path                                                                                                                                                            | Fallback / limit                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Metrics (closed beta) | `metrics_get` per category with fixed `from`/`to`, 15-60 minute windows, `summarize: true` first                                                                          | `b2c metrics <category>`. If not enrolled, 403 or 404, say so and continue below. A 24 h request can exceed output limits. |
-| Warehouse trends      | `cip_discover` / `cip_query` after [CIP guidance](skill://mcp/b2c-mcp-cip/SKILL.md)                                                                                       | Delayed, aggregate; `b2c cip`.                                                                                             |
-| Logs                  | `logs_search` for the suspect route (`thread`, words) or integration and the window. Without the Logs API: `logs_list_files` then `logs_get_recent` filtered the same way | Logs API results include a `total`; log file reads are samples, not counts.                                                |
-| Overlapping jobs      | [Job health](skill://b2c-ops/b2c-job-health/SKILL.md)                                                                                                                     | A long job can cause load-driven latency.                                                                                  |
-| Recent code change    | Code mode `builtin/code-version-inspect`                                                                                                                                  | Metadata, not a full activation history.                                                                                   |
-| MRT                   | `mrt_logs_watch` / `mrt_logs_watch_poll`                                                                                                                                  | Needs MRT credentials.                                                                                                     |
+Any source below can be refused for this client or user, fallbacks included.
+Check each when you first use it. If one is refused, record the gap and use
+another. When no source for a check answers, report that the check could not be
+made and name the access it needs; don't assume the result
+([access checks](skill://b2c-ops/b2c-production-triage/references/signal-joins.md#check-what-is-available-first)).
+
+| Evidence              | Preferred path                                                                                                                                                                                                                                                                                                                                                       | Fallback / limit                                                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Metrics (closed beta) | `metrics_get` per category with fixed `from`/`to`, 15-60 minute windows, `summarize: true` first                                                                                                                                                                                                                                                                     | `b2c metrics <category>`. If not enrolled, 403 or 404, say so and continue below. A 24 h request can exceed output limits. |
+| Warehouse trends      | `cip_discover` / `cip_query` after [CIP guidance](skill://mcp/b2c-mcp-cip/SKILL.md)                                                                                                                                                                                                                                                                                  | Delayed, aggregate; `b2c cip`.                                                                                             |
+| Logs                  | When the Logs API answers, `logs_search` for the suspect route or family by `thread` ([signal joins](skill://b2c-ops/b2c-production-triage/references/signal-joins.md): `thread:"Product-Show" AND thread:PipelineCallServlet*`, `thread:"_scapi/checkout"`) and the window. Without it: `logs_list_files` then `logs_get_recent` with the route or path as `search` | Logs API results include a `total`; log file reads are samples, not counts.                                                |
+| Overlapping jobs      | [Job health](skill://b2c-ops/b2c-job-health/SKILL.md)                                                                                                                                                                                                                                                                                                                | A long job can cause load-driven latency.                                                                                  |
+| Recent code change    | Code mode `builtin/code-version-inspect`                                                                                                                                                                                                                                                                                                                             | Metadata, not a full activation history.                                                                                   |
+| MRT                   | `mrt_logs_watch` / `mrt_logs_watch_poll`                                                                                                                                                                                                                                                                                                                             | Needs MRT credentials.                                                                                                     |
 
 Read the [metrics signals catalog](skill://b2c-ops/b2c-production-triage/references/metrics-signals.md)
 (native: `b2c-production-triage` `references/metrics-signals.md`) before
@@ -35,6 +41,13 @@ interpreting; it lists each category's metrics, dimensions, sparse-series and
 placeholder behavior, and gaps.
 
 ## Checks and decisions
+
+Steps 1-4 need the Metrics API. If `metrics_get` fails (not enrolled, 403, 404
+for a category), record the gap and localize from whichever of these you can
+read: log error counts by thread for the incident and comparison windows (with the Logs API, the
+`total` of `thread:PipelineCallServlet*` and `thread:ShopAPIServlet*` queries;
+with log files only, samples), overlapping job runs, code activations and CIP
+trends. Say that latency could not be measured; log entries don't give response-time distributions.
 
 1. **Confirm and date it.** Before the first `metrics_get`, read the
    [metrics signals catalog](skill://b2c-ops/b2c-production-triage/references/metrics-signals.md).
@@ -67,7 +80,10 @@ placeholder behavior, and gaps.
 4. **Drill down once.** Re-query the outlier with its filter (`apiFamily`,
    `ocapiApi`, `thirdPartyServiceId`), mindful that filters return finer series
    and `product` is `products` as a filter value. Then verify in logs for that
-   route, hook or host and in overlapping job executions or a code activation.
+   route or family through its thread (Logs API; otherwise a log file `search`
+   for the route or path), and in overlapping job executions (with the Logs
+   API, `thread:"<jobId>"` over the run) or a code activation. [Signal joins](skill://b2c-ops/b2c-production-triage/references/signal-joins.md)
+   lists the queries and why a log `total` won't match a metric count.
 5. **Denominators and gaps.** Pair every rate or average with volume. Latency
    series are sparse (no calls, no point); empty placeholder series mean no
    events. Do not add rollups to parts, and do not call a category healthy when

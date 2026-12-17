@@ -41,8 +41,10 @@ suite('code sync upload failures', () => {
   let calls: UploadCall[];
   let failures: Error[];
   let manager: CodeSyncManager;
+  let excludeCartridges: string[] | undefined;
 
   setup(() => {
+    excludeCartridges = undefined;
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b2c-code-sync-'));
     cartridge = path.join(dir, 'app_custom');
     fs.mkdirSync(path.join(cartridge, 'cartridge'), {recursive: true});
@@ -60,7 +62,8 @@ suite('code sync upload failures', () => {
       const failure = failures.shift();
       if (failure) throw failure;
     };
-    manager = new CodeSyncManager(memento, {} as B2CExtensionConfig, upload, {initialRetryMs: 400, maxRetryMs: 800});
+    const configProvider = {getConfig: () => ({values: {excludeCartridges}})} as unknown as B2CExtensionConfig;
+    manager = new CodeSyncManager(memento, configProvider, upload, {initialRetryMs: 400, maxRetryMs: 800});
   });
 
   async function waitForCalls(count: number): Promise<void> {
@@ -83,6 +86,20 @@ suite('code sync upload failures', () => {
     assert.strictEqual(isAuthUploadError(new Error('Unzip failed: 403')), true);
     assert.strictEqual(isAuthUploadError(new Error('PUT failed: 503 Service Unavailable')), false);
     assert.strictEqual(isAuthUploadError(new Error('socket hang up')), false);
+  });
+
+  test('does not watch cartridges listed in exclude-cartridges', async () => {
+    const excluded = path.join(dir, 'test_cartridge');
+    fs.mkdirSync(path.join(excluded, 'cartridge'), {recursive: true});
+    fs.writeFileSync(path.join(excluded, '.project'), '<projectDescription/>');
+    excludeCartridges = ['test_cartridge'];
+
+    await manager.startWatch(instance, dir);
+
+    assert.deepStrictEqual(
+      manager.discoveredCartridges.map((c) => c.name),
+      ['app_custom'],
+    );
   });
 
   test('pauses on an auth failure and retries only on the next save', async () => {

@@ -96,6 +96,20 @@ describe('selected cartridge uploads', () => {
     expect(put.callCount).to.equal(1);
   });
 
+  it('stops before uploading or reloading once the call is stopped', async () => {
+    const abort = new AbortController();
+    abort.abort(new Error('Stopped by the client'));
+    const stopped = await tool.handler({files: ['app/cartridge/a.js'], reload: true}, {signal: abort.signal});
+    expect(stopped.isError).to.equal(true);
+    expect(put.called).to.equal(false);
+
+    const during = new AbortController();
+    put.callsFake(async () => during.abort(new Error('Stopped by the client')));
+    const result = await tool.handler({files: ['app/cartridge/a.js'], reload: true}, {signal: during.signal});
+    expect(result.isError).to.equal(true);
+    expect(JSON.stringify(result.content)).to.include('Stopped by the client');
+  });
+
   it('retains upload success when reload fails, without replaying deployment', async () => {
     const result = await tool.handler({files: ['app/cartridge/a.js'], reload: true});
     expect(result.isError).not.to.equal(true);

@@ -57,7 +57,7 @@ export function createConfigInspectTool(
       idempotent: true,
       openWorld: false,
       description:
-        'Show resolved B2C configuration, its sources, warnings, paths, how the instance authenticates and whether this server is up to date; usually replaces reading dw.json. Secrets are masked by default.',
+        'Show resolved B2C configuration, its sources, warnings, paths, how the instance authenticates and whether this server is up to date. Use instead of reading dw.json: it masks secrets and resolves multi-instance configurations.',
       toolsets: ['DIAGNOSTICS', 'CIP'],
       alwaysLoad: true,
       requiresInstance: false,

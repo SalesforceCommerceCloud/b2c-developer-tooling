@@ -148,6 +148,11 @@ export const DW_JSON_FIELDS: Record<string, JsonSchema> = {
     description:
       'Cartridge names for deploy/watch filtering and IDE discovery. Array, or a colon/comma-separated string. Env: `SFCC_CARTRIDGES`.',
   },
+  'exclude-cartridges': {
+    oneOf: [stringArray, {type: 'string'}],
+    description:
+      'Cartridge names left out of deploy and watch, applied after `cartridges`. Array, or a colon/comma-separated string. Env: `SFCC_EXCLUDE_CARTRIDGES`.',
+  },
   security: {
     type: 'object',
     description:

@@ -3,12 +3,14 @@
  * SPDX-License-Identifier: Apache-2
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
-import {ResourceTemplate, ProtocolError, ProtocolErrorCode} from '@modelcontextprotocol/server';
+import {ProtocolError, ProtocolErrorCode, ResourceNotFoundError} from '@modelcontextprotocol/server';
+import type {Skill, SkillSource} from '@modelcontextprotocol/server/ext/skills';
 import {
   GuidanceError,
   GUIDANCE_INDEX_URI,
   loadBundledGuidanceCatalog,
   type GuidanceCatalog,
+  type GuidanceSkill,
 } from '@salesforce/b2c-tooling-sdk/guidance';
 import {z} from 'zod';
 import type {B2CDxMcpServer} from './server.js';
@@ -147,7 +149,8 @@ export function createGuidanceTool(): McpTool {
 }
 
 /** `skill://<collection>/<entry>/<path>` identifies entry `<collection>/<entry>`; `skill://index` is `index`. */
-function skillRead(uri: string): ContentRead {
+/** Telemetry record for a skill file returned to the client. */
+export function skillRead(uri: string): ContentRead {
   const [collection, entry] = uri.slice('skill://'.length).split('/');
   return {contentType: 'skill', contentId: entry ? `${collection}/${entry}` : collection, contentUri: uri};
 }
@@ -160,63 +163,74 @@ function protocolError(error: unknown): ProtocolError {
   return new ProtocolError(ProtocolErrorCode.InvalidParams, detail.message, {code: detail.code});
 }
 
-/**
- * Advertise an index and featured skills; the template reads the entire available catalog.
- * Also serves the MCP skills extension (skills/list, skills/get) over the same catalog.
- */
-export function registerGuidanceResources(server: B2CDxMcpServer, includeSharedSkills = true): void {
-  const catalog = catalogLoader(includeSharedSkills ? undefined : ['mcp'])();
-  const read = async (uri: string): Promise<{contents: {uri: string; mimeType: string; text: string}[]}> => {
-    try {
-      const text = catalog.readResource(uri);
-      server.recordContentRead('resources/read', skillRead(uri));
-      return {contents: [{uri, mimeType: 'text/markdown', text}]};
-    } catch (error) {
-      throw protocolError(error);
-    }
-  };
-  server.registerResource(
-    'skill-index',
-    GUIDANCE_INDEX_URI,
-    {
-      title: 'B2C Skill Index',
-      description: 'Available skills by collection, with summaries and file URIs.',
-      mimeType: 'text/markdown',
-    },
-    async (uri) => read(uri.toString()),
-  );
-  for (const resource of catalog.resources()) {
-    server.registerResource(
-      resource.name,
-      resource.uri,
-      {title: resource.title, description: resource.description, mimeType: resource.mimeType},
-      async (uri) => read(uri.toString()),
-    );
+function invalidCursor(): ProtocolError {
+  return new ProtocolError(ProtocolErrorCode.InvalidParams, 'Invalid cursor.');
+}
+
+/** `undefined` for URIs the catalog does not serve; other catalog failures keep their code. */
+function servedOrUndefined<T>(load: () => T): T | undefined {
+  try {
+    return load();
+  } catch (error) {
+    if (error instanceof GuidanceError && ['INVALID_PATH', 'INVALID_URI', 'NOT_FOUND'].includes(error.code))
+      return undefined;
+    throw protocolError(error);
   }
-  server.registerResource(
-    'skill-file',
-    new ResourceTemplate('skill://{collection}/{entry}/{+path}', {list: undefined}),
-    {
-      title: 'B2C Skill Files',
-      description: includeSharedSkills
-        ? 'Available skills and references. Discover file URIs in skill://index or skills_read results.'
-        : 'MCP skills and references. Discover file URIs in skill://index.',
-      mimeType: 'text/markdown',
+}
+
+/** Same shape as the SDK's `Skill`; SDK interfaces only lack its loose index signature. */
+const asSkill = (skill: GuidanceSkill): Skill => skill as Skill;
+
+/** The bundled catalog as an SDK skill source. Every listing fits one page, so any cursor is invalid. */
+function catalogSkillSource(catalog: GuidanceCatalog, server: B2CDxMcpServer): SkillSource {
+  return {
+    async list({cursor}) {
+      if (cursor !== undefined) throw invalidCursor();
+      // Featured skills only; skills/get answers for every served skill.
+      return {skills: catalog.skills().map((skill) => asSkill(skill))};
     },
-    async (uri) => read(uri.toString()),
-  );
-  server.addResourceReader('skill://', read);
-  // Lists the featured MCP skills; skills/get answers for every served skill.
-  server.addSkillsExtension({
-    list: () => catalog.skills(),
-    get(uri) {
-      try {
-        const skill = catalog.skill(uri);
-        server.recordContentRead('skills/get', skillRead(skill.uri));
-        return skill;
-      } catch (error) {
-        throw protocolError(error);
+    async get(uri) {
+      const skill = servedOrUndefined(() => catalog.skill(uri));
+      if (!skill) return;
+      server.recordContentRead('skills/get', skillRead(skill.uri));
+      return asSkill(skill);
+    },
+    async read(uri) {
+      if (catalog.directory(uri)) {
+        throw new ResourceNotFoundError(uri, `${uri} is a directory; use resources/directory/read.`);
       }
+      const text = servedOrUndefined(() => catalog.readResource(uri));
+      if (text !== undefined) server.recordContentRead('resources/read', skillRead(uri));
+      return text === undefined ? undefined : {text, mimeType: 'text/markdown'};
     },
-  });
+    async readDirectory(uri, {cursor}) {
+      const children = catalog.directory(uri);
+      if (children && cursor !== undefined) throw invalidCursor();
+      return children && {resources: children};
+    },
+    async listResources() {
+      return [
+        {
+          name: 'skill-index',
+          uri: GUIDANCE_INDEX_URI,
+          title: 'B2C Skill Index',
+          description: 'Available skills by collection, with summaries and file URIs.',
+          mimeType: 'text/markdown',
+        },
+        ...catalog.resources(),
+      ];
+    },
+  };
+}
+
+/**
+ * Serve the catalog through the MCP skills extension (SEP-2640): skills/list and skills/get, the `skill://` resource
+ * template, resources/directory/read, and an index plus featured skills in resources/list. Returns a reader over the
+ * same catalog.
+ */
+export function registerGuidanceResources(server: B2CDxMcpServer, includeSharedSkills = true): (uri: string) => string {
+  const catalog = catalogLoader(includeSharedSkills ? undefined : ['mcp'])();
+  server.serveSkills(catalogSkillSource(catalog, server));
+  // The same catalog, for prompts that embed a skill.
+  return (uri) => catalog.readResource(uri);
 }

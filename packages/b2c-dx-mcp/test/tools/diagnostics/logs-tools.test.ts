@@ -288,6 +288,21 @@ describe('tools/diagnostics/logs', () => {
       expect(json.entries.map((e) => e.message)).to.deep.equal(['late']);
     });
 
+    it('poll shortens waits over 60 seconds', async () => {
+      const startTool = createLogsWatchTool(loadServices, serverContext, {
+        tailLogs: sinon.stub().resolves(runningTail()),
+      });
+      const {watch_id} = getResultJson<{watch_id: string}>(await startTool.handler({action: 'start'}));
+      const {watch} = serverContext.logWatches.getWatchOrThrow(watch_id);
+      const original = watch.poll.bind(watch);
+      // Record the requested wait, then return at once.
+      const poll = sinon.stub(watch, 'poll').callsFake((options) => original({...options, timeoutMs: 0}));
+
+      await createLogsWatchPollTool(loadServices, serverContext).handler({watch_id, timeout_ms: 600_000});
+
+      expect(poll.firstCall.args[0]?.timeoutMs).to.equal(60_000);
+    });
+
     it('poll respects max_entries and reports truncated', async () => {
       let onEntry: ((e: LogEntry) => void) | undefined;
       const tailLogsStub = sinon.stub().callsFake((_inst: B2CInstance, opts: TailLogsOptions) => {

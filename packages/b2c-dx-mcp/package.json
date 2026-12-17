@@ -1,7 +1,7 @@
 {
   "name": "@salesforce/b2c-dx-mcp",
   "description": "MCP server for B2C Commerce developer experience tools",
-  "version": "3.18.0",
+  "version": "3.19.0",
   "author": "Salesforce",
   "license": "Apache-2.0",
   "homepage": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/mcp/",
@@ -100,7 +100,7 @@
     "prepare:guidance-test": "node scripts/prepare-guidance-test.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.3.1",
+    "@modelcontextprotocol/server": "2.5.0",
     "@oclif/core": "catalog:",
     "@salesforce/b2c-tooling-sdk": "workspace:*",
     "glob": "catalog:",
@@ -114,8 +114,8 @@
   "devDependencies": {
     "@eslint/compat": "catalog:",
     "@eslint/js": "^9",
-    "@modelcontextprotocol/client": "2.3.1",
-    "@modelcontextprotocol/inspector": "2.11.0",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/inspector": "2.19.0",
     "@oclif/prettier-config": "catalog:",
     "@salesforce/dev-config": "catalog:",
     "@types/chai": "catalog:",
