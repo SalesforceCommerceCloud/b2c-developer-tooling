@@ -14,5 +14,15 @@
  * @module tools/background
  */
 
-/** Archives larger than this go to the background as their upload starts; smaller ones upload in seconds. */
-export const BACKGROUND_UPLOAD_BYTES = 10 * 1024 * 1024;
+/**
+ * A site import still running this long after validation and sign-in goes to the background. Time, not
+ * archive size: XML compresses well, and the import job's time depends on what the archive holds.
+ */
+export const IMPORT_BACKGROUND_AFTER_MS = 10_000;
+
+/**
+ * Cartridge archives larger than this go to the background as their upload starts. The unzip after it
+ * is quick, so the upload is most of a deploy; smaller ones finish in seconds, and the agent usually
+ * needs the result before its next step.
+ */
+export const DEPLOY_BACKGROUND_BYTES = 25 * 1024 * 1024;

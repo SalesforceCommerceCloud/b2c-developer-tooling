@@ -11,7 +11,7 @@ import {expect} from 'chai';
 import sinon from 'sinon';
 import type {B2CInstance} from '@salesforce/b2c-tooling-sdk';
 import {Services} from '../../src/services.js';
-import {BACKGROUND_UPLOAD_BYTES} from '../../src/tools/background.js';
+import {IMPORT_BACKGROUND_AFTER_MS} from '../../src/tools/background.js';
 import {
   createSiteArchiveImportTool,
   describeStage,
@@ -25,7 +25,10 @@ const text = (result: ToolResult) => (result.content[0] as {text: string}).text;
 const files = [{path: 'sites/RefArch/promotions.xml', content: '<promotions/>'}];
 
 describe('site_archive_import', () => {
-  const instance = {config: {hostname: 'my-sandbox.example.com'}} as unknown as B2CInstance;
+  const instance = {
+    config: {hostname: 'my-sandbox.example.com'},
+    async authenticate() {},
+  } as unknown as B2CInstance;
   const services = new Services({b2cInstance: instance, resolvedConfig: createMockResolvedConfig()});
 
   it('requires the site import skill before running', async () => {
@@ -76,21 +79,6 @@ describe('site_archive_import', () => {
     expect(progress).to.deep.equal(['Import job RUNNING (6s)']);
   });
 
-  it('continues as a task once the job is running, not when it already finished', async () => {
-    const statuses = ['pending', 'finished'];
-    for (const status of statuses) {
-      const continueAsTask = sinon.stub();
-      const run = sinon.stub().callsFake(async (_instance, _files, options) => {
-        options.waitOptions.onPoll({jobId: 'sfcc-site-archive-import', executionId: 'e1', elapsedSeconds: 3, status});
-        return {outcome: 'imported', files: []};
-      });
-      const tool = createSiteArchiveImportTool(() => services, {importSiteArchiveFiles: run});
-      // eslint-disable-next-line no-await-in-loop
-      await tool.handler({files, skillRead: true}, {continueAsTask});
-      expect(continueAsTask.called, status).to.equal(status === 'pending');
-    }
-  });
-
   it('says the job keeps running when the wait times out', async () => {
     const run = sinon.stub().rejects(new Error('Timeout waiting for job sfcc-site-archive-import execution e1'));
     const tool = createSiteArchiveImportTool(() => services, {importSiteArchiveFiles: run});
@@ -135,13 +123,18 @@ describe('site_archive_import', () => {
       expect(run.firstCall.args[2].beforeUpload).to.equal(undefined);
     });
 
-    it('moves a large upload to the background and repeats its progress', async () => {
-      const clock = sinon.useFakeTimers({toFake: ['setInterval', 'clearInterval', 'Date']});
+    it('continues as a task when the import still runs 10 seconds after sign-in, and repeats upload progress', async () => {
+      const clock = sinon.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+      });
       const progress: string[] = [];
       const continueAsTask = sinon.stub();
       const run = sinon.stub().callsFake(async (_instance, _files, options) => {
-        options.onStage({stage: 'uploading', filename: 'a.zip', bytes: BACKGROUND_UPLOAD_BYTES + 1});
-        clock.tick(10_000);
+        await options.beforeUpload();
+        options.onStage({stage: 'uploading', filename: 'a.zip', bytes: 2 * 1024 * 1024});
+        clock.tick(IMPORT_BACKGROUND_AFTER_MS - 1);
+        expect(continueAsTask.called, 'before 10 seconds').to.equal(false);
+        clock.tick(1);
         options.onStage({stage: 'starting', filename: 'a.zip'});
         clock.tick(10_000);
         return {outcome: 'imported', files: []};
@@ -155,22 +148,34 @@ describe('site_archive_import', () => {
       } finally {
         clock.restore();
       }
-      expect(continueAsTask.calledOnceWith('Uploading a.zip (10.0 MiB)')).to.equal(true);
+      expect(continueAsTask.calledOnceWith('Uploading a.zip (2.0 MiB)')).to.equal(true);
       expect(progress).to.deep.equal([
-        'Uploading a.zip (10.0 MiB)',
-        'Uploading a.zip (10.0 MiB), 10s',
+        'Uploading a.zip (2.0 MiB)',
+        'Uploading a.zip (2.0 MiB), 10s',
         'Starting the import job',
       ]);
     });
 
-    it('keeps a small upload in the foreground', async () => {
+    it('keeps an import that finishes within 10 seconds in the foreground', async () => {
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
       const continueAsTask = sinon.stub();
       const run = sinon.stub().callsFake(async (_instance, _files, options) => {
-        options.onStage({stage: 'uploading', filename: 'a.zip', bytes: 1024});
+        await options.beforeUpload();
+        options.waitOptions.onPoll({
+          jobId: 'sfcc-site-archive-import',
+          executionId: 'e1',
+          elapsedSeconds: 3,
+          status: 'running',
+        });
         return {outcome: 'imported', files: []};
       });
-      const tool = createSiteArchiveImportTool(() => services, {importSiteArchiveFiles: run});
-      await tool.handler({files, skillRead: true}, {continueAsTask});
+      try {
+        const tool = createSiteArchiveImportTool(() => services, {importSiteArchiveFiles: run});
+        await tool.handler({files, skillRead: true}, {continueAsTask});
+        clock.tick(IMPORT_BACKGROUND_AFTER_MS * 2);
+      } finally {
+        clock.restore();
+      }
       expect(continueAsTask.called).to.equal(false);
     });
   });
@@ -196,15 +201,10 @@ describe('site_archive_import', () => {
       await rm(outside, {recursive: true, force: true});
     });
 
-    it('imports a directory inside the project with the same wait and task handling', async () => {
+    it('imports a directory inside the project with the same wait and sign-in handling', async () => {
       const continueAsTask = sinon.stub();
       const runPath = sinon.stub().callsFake(async (_instance, _source, options) => {
-        options.waitOptions.onPoll({
-          jobId: 'sfcc-site-archive-import',
-          executionId: 'e1',
-          elapsedSeconds: 3,
-          status: 'running',
-        });
+        expect(options.beforeUpload).to.be.a('function');
         return {outcome: 'imported', files: [], summary: {files: 1, xmlFiles: 0, passed: 0, failed: 0, skipped: 0}};
       });
       const runFiles = sinon.stub();
@@ -218,7 +218,6 @@ describe('site_archive_import', () => {
       expect(runPath.firstCall.args[1]).to.equal(join(root, 'marketstreet'));
       expect(runPath.firstCall.args[2]).to.include({dryRun: true});
       expect(runPath.firstCall.args[2].waitOptions).to.include({timeoutSeconds: SITE_IMPORT_WAIT_SECONDS});
-      expect(continueAsTask.calledOnce).to.equal(true);
     });
 
     it('refuses paths outside the project, including through a symlink', async () => {

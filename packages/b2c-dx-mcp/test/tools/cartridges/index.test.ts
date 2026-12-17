@@ -7,7 +7,7 @@
 import {expect} from 'chai';
 import sinon from 'sinon';
 import path from 'node:path';
-import {BACKGROUND_UPLOAD_BYTES} from '../../../src/tools/background.js';
+import {DEPLOY_BACKGROUND_BYTES} from '../../../src/tools/background.js';
 import {createCartridgesTools, formatDeployProgress} from '../../../src/tools/cartridges/index.js';
 import {Services} from '../../../src/services.js';
 import {createMockResolvedConfig} from '../../test-helpers.js';
@@ -328,7 +328,7 @@ describe('tools/cartridges', () => {
     });
 
     describe('background tasks', () => {
-      const large = BACKGROUND_UPLOAD_BYTES + 1;
+      const large = DEPLOY_BACKGROUND_BYTES + 1;
 
       /** Run a deploy that reports the given phases; return the continueAsTask messages and sign-in targets. */
       async function deploy(phases: UploadProgressInfo[], args = {}) {
@@ -353,7 +353,7 @@ describe('tools/cartridges', () => {
 
       it('signs in first, then continues as a task when a large archive starts uploading', async () => {
         const {messages, targets} = await deploy([{phase: 'uploading', elapsedSeconds: 0, bytes: large}]);
-        expect(messages).to.deep.equal(['Uploading (10.0 MiB)']);
+        expect(messages).to.deep.equal(['Uploading (25.0 MiB)']);
         expect(targets).to.deep.equal(['webdav']);
       });
 
@@ -364,7 +364,7 @@ describe('tools/cartridges', () => {
 
       it('keeps a small deploy in the foreground however long its unzip takes', async () => {
         const phases: UploadProgressInfo[] = [
-          {phase: 'uploading', elapsedSeconds: 0, bytes: 1024},
+          {phase: 'uploading', elapsedSeconds: 0, bytes: DEPLOY_BACKGROUND_BYTES},
           {phase: 'unzipping', elapsedSeconds: 0},
           {phase: 'unzipping', elapsedSeconds: 30},
         ];

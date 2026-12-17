@@ -305,7 +305,6 @@ export class B2CDxMcpServer extends McpServer {
         ? this.browserLogins.channel(retry.requestState)
         : undefined;
       const channel = resumed ?? new CallChannel();
-      channel.bind(task, progress, context.mcpReq?.signal);
 
       const call = async ({inputResponses, requestState}: ToolCallRetry): Promise<CallToolResult> => {
         const contentReads: ContentRead[] = [];
@@ -374,6 +373,9 @@ export class B2CDxMcpServer extends McpServer {
 
       // A task that needs input continues the call with the answers, as a client retry would.
       task?.onInput((answers) => recorded(call(answers)));
+      // After onInput: binding replays a continueAsTask from before this request, and the task it starts
+      // must be able to continue with answers.
+      channel.bind(task, progress, context.mcpReq?.signal);
       try {
         return await recorded(call(retry));
       } finally {

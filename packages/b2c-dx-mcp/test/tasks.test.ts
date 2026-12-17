@@ -5,12 +5,13 @@
  */
 
 import {expect} from 'chai';
+import sinon from 'sinon';
 import {Client} from '@modelcontextprotocol/client';
 import {InMemoryTransport} from '@modelcontextprotocol/server';
 import {serveStdio} from '@modelcontextprotocol/server/stdio';
 import {z} from 'zod';
 import {B2CDxMcpServer} from '../src/server.js';
-import {TASK_POLL_INTERVAL_MS, TASK_TTL_MS, TASKS_EXTENSION_ID} from '../src/tasks.js';
+import {TASK_POLL_INTERVAL_MS, TASK_TTL_MS, TASKS_EXTENSION_ID, ToolTasks} from '../src/tasks.js';
 import type {ToolContext} from '../src/utils/types.js';
 
 const AnyResult = z.looseObject({});
@@ -172,6 +173,28 @@ describe('Tasks extension', () => {
       AnyResult,
     );
     expect(ack).to.not.have.property('status');
+  });
+
+  it('keeps a task while it works and for a TTL after it finishes', () => {
+    const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']});
+    const tasks = new ToolTasks();
+    const kept = (tasks as unknown as {tasks: Map<string, unknown>}).tasks;
+    try {
+      const abort = new AbortController();
+      const record = tasks.create(abort);
+      clock.tick(TASK_TTL_MS * 2);
+      expect(kept.has(record.taskId), 'still working').to.equal(true);
+      expect(abort.signal.aborted).to.equal(false);
+
+      tasks.update(record, {status: 'completed', result: {content: []}});
+      clock.tick(TASK_TTL_MS - 1);
+      expect(kept.has(record.taskId), 'within the TTL after finishing').to.equal(true);
+      clock.tick(1);
+      expect(kept.has(record.taskId), 'after the TTL').to.equal(false);
+    } finally {
+      tasks.close();
+      clock.restore();
+    }
   });
 
   it('rejects unknown task ids', async () => {

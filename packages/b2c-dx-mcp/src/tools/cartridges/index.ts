@@ -17,7 +17,7 @@ import {deploySelectedFiles} from './selected-files.js';
 import type {McpTool} from '../../utils/index.js';
 import type {Services} from '../../services.js';
 import {createToolAdapter, jsonResult} from '../adapter.js';
-import {BACKGROUND_UPLOAD_BYTES} from '../background.js';
+import {DEPLOY_BACKGROUND_BYTES} from '../background.js';
 import type {ProjectContextInput, ProjectDirectoryInfo} from '../project-context.js';
 import {
   ACTIVATION_NEEDS_API_CLIENT,
@@ -56,7 +56,7 @@ export function formatDeployProgress(info: UploadProgressInfo): string {
  * start of a large archive's upload. Small deploys finish in seconds.
  */
 function isBackgroundPoint(info: UploadProgressInfo): boolean {
-  return info.phase === 'uploading' && info.elapsedSeconds === 0 && (info.bytes ?? 0) > BACKGROUND_UPLOAD_BYTES;
+  return info.phase === 'uploading' && info.elapsedSeconds === 0 && (info.bytes ?? 0) > DEPLOY_BACKGROUND_BYTES;
 }
 
 /** Reminder shown after deploy so users add cartridges to the site cartridge path. */

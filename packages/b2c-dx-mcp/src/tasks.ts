@@ -37,7 +37,7 @@ import {z} from 'zod';
 
 export const TASKS_EXTENSION_ID = 'io.modelcontextprotocol/tasks';
 
-/** How long a task is kept after it is created. */
+/** How long a task is kept after it finishes. A task still working or waiting on input is kept. */
 export const TASK_TTL_MS = 60 * 60 * 1000;
 /** Suggested `tasks/get` interval. */
 export const TASK_POLL_INTERVAL_MS = 3000;
@@ -68,6 +68,8 @@ interface TaskRecord {
   readonly createdAt: string;
   error?: {code: number; data?: unknown; message: string};
   expiry: NodeJS.Timeout;
+  /** When the task may be discarded, in epoch milliseconds. */
+  expiresAt: number;
   /** Counts input requests, so each key is unique over the task's lifetime. */
   inputCount: number;
   lastUpdatedAt: string;
@@ -182,19 +184,19 @@ export class ToolTasks implements ServerExtension {
     const now = new Date().toISOString();
     // The id is the only credential for the task, so it carries 256 bits of entropy.
     const taskId = randomBytes(32).toString('base64url');
-    const expiry = setTimeout(() => this.expire(taskId), TASK_TTL_MS);
-    expiry.unref();
     const record: TaskRecord = {
       abort,
       continuation,
       createdAt: now,
-      expiry,
+      expiresAt: 0,
+      expiry: this.retain(taskId),
       inputCount: 0,
       lastUpdatedAt: now,
       status: 'working',
       statusMessage,
       taskId,
     };
+    record.expiresAt = Date.parse(now) + TASK_TTL_MS;
     this.tasks.set(taskId, record);
     return record;
   }
@@ -233,7 +235,7 @@ export class ToolTasks implements ServerExtension {
     });
     ctx.setRequestHandler('tasks/cancel', {params: TaskParamsSchema}, (params, context) => {
       const record = this.find(params.taskId, context, 'tasks/cancel');
-      if (record.status === 'working' || record.status === 'input_required') this.cancel(record);
+      if (isActive(record.status)) this.cancel(record);
       return {resultType: 'complete'} as Result;
     });
     ctx.setRequestHandler('tasks/update', {params: TaskParamsSchema}, (params, context) => {
@@ -250,7 +252,9 @@ export class ToolTasks implements ServerExtension {
     record: TaskRecord,
     patch: Partial<Pick<TaskRecord, 'error' | 'pending' | 'result' | 'status' | 'statusMessage'>>,
   ): void {
+    const finished = patch.status !== undefined && !isActive(patch.status) && isActive(record.status);
     Object.assign(record, patch, {lastUpdatedAt: new Date().toISOString()});
+    if (finished) this.extend(record);
   }
 
   /** Record answers to outstanding requests; continue the call once all are answered. Others are ignored. */
@@ -293,15 +297,30 @@ export class ToolTasks implements ServerExtension {
   private continueWith(record: TaskRecord, retry: ToolCallRetry): void {
     record.continuation!(retry).then(
       (result) => this.complete(record, result),
-      (error: unknown) => this.fail(record, error),
+      (error: unknown) => {
+        // A tool that throws reports an error result, as on the original call; only protocol errors fail the task.
+        if (error instanceof ProtocolError) this.fail(record, error);
+        else this.complete(record, toolError(error));
+      },
     );
   }
 
+  /** Discard a finished task; keep one still working or waiting on input for another TTL. */
   private expire(taskId: string): void {
     const record = this.tasks.get(taskId);
     if (!record) return;
-    record.abort.abort();
+    if (isActive(record.status)) {
+      this.extend(record);
+      return;
+    }
     this.tasks.delete(taskId);
+  }
+
+  /** Keep the task for a TTL from now. */
+  private extend(record: TaskRecord): void {
+    clearTimeout(record.expiry);
+    record.expiry = this.retain(record.taskId);
+    record.expiresAt = Date.now() + TASK_TTL_MS;
   }
 
   private fail(record: TaskRecord, error: unknown): void {
@@ -364,6 +383,12 @@ export class ToolTasks implements ServerExtension {
     });
   }
 
+  private retain(taskId: string): NodeJS.Timeout {
+    const expiry = setTimeout(() => this.expire(taskId), TASK_TTL_MS);
+    expiry.unref();
+    return expiry;
+  }
+
   private snapshot(record: TaskRecord): Record<string, unknown> {
     return {
       taskId: record.taskId,
@@ -371,10 +396,19 @@ export class ToolTasks implements ServerExtension {
       ...(record.statusMessage ? {statusMessage: record.statusMessage} : {}),
       createdAt: record.createdAt,
       lastUpdatedAt: record.lastUpdatedAt,
-      ttlMs: TASK_TTL_MS,
+      ttlMs: record.expiresAt - Date.parse(record.createdAt),
       pollIntervalMs: TASK_POLL_INTERVAL_MS,
     };
   }
+}
+
+/** Whether the task is still working or waiting on input. */
+function isActive(status: TaskStatus): boolean {
+  return status === 'working' || status === 'input_required';
+}
+
+function toolError(error: unknown): Result {
+  return {content: [{type: 'text', text: error instanceof Error ? error.message : String(error)}], isError: true};
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

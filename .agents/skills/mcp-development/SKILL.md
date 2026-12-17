@@ -177,10 +177,12 @@ its status and result, and can stop it with `tasks/cancel`.
   request types the rest of the call uses) when `continueAsTask` is present, so
   a sign-in the server can predict comes while the user waits on the call.
   `site_archive_import` signs in through the SDK's `beforeUpload` hook and
-  `cartridge_deploy` before deploying; both continue as a task when an archive
-  over 10 MiB starts uploading (`BACKGROUND_UPLOAD_BYTES` in
-  `src/tools/background.ts`). The import also continues once its job is still
-  running at the first poll; small deploys stay in the foreground.
+  `cartridge_deploy` before deploying. An import continues as a task when it is
+  still running 10 seconds after sign-in (`IMPORT_BACKGROUND_AFTER_MS`): archive
+  size says little about an import, because XML compresses well and the job's
+  time depends on the data. A deploy continues as its upload starts when the
+  archive is over 25 MiB (`DEPLOY_BACKGROUND_BYTES`), since its unzip is quick.
+  Both live in `src/tools/background.ts`; shorter calls stay in the foreground.
 - Input needed after the switch (a refresh Account Manager rejects, a second
   client's sign-in, a confirmation) still reaches the client: an input-required
   tool result moves the task to `input_required` with the requests in
@@ -195,8 +197,9 @@ its status and result, and can stop it with `tasks/cancel`.
   no progress notifications) and `signal` aborts on `tasks/cancel`, so pass
   `signal` to the SDK operation; otherwise stopping the task stops nothing.
 - The task result is the tool result the call would have returned; thrown errors
-  become `isError` results. Tasks live in memory for an hour from creation and
-  end with the server.
+  become `isError` results, also after input continues the call. Tasks live in
+  memory while they run and for an hour after they finish, and end with the
+  server.
 - Interactive Claude Code declares the extension and shows tasks as background
   MCP tasks (status, stop), including sign-in and form prompts from a task. Headless `claude -p` (and so the evals) and Codex do
   not, so they take the ordinary path.

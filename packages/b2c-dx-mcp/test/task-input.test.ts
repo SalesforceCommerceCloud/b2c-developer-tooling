@@ -40,6 +40,8 @@ describe('Tasks extension input requests', () => {
   let aborted: boolean;
   /** Keep the tool running after it continues as a task, until `hold` opens. */
   let holdAfterTask: boolean;
+  /** Throw after the sign-ins, as a failing unzip would. */
+  let failAfterLogin: boolean;
   let hold: Gate;
   let reachedTask: Gate;
 
@@ -79,6 +81,7 @@ describe('Tasks extension input requests', () => {
             // eslint-disable-next-line no-await-in-loop
             tokens.push(await signIn());
           }
+          if (failAfterLogin) throw new Error('Unzip failed');
           context?.reportProgress?.('Unzipping');
           if (holdAfterTask) {
             reachedTask.open();
@@ -126,6 +129,7 @@ describe('Tasks extension input requests', () => {
     loginsPerCall = 1;
     aborted = false;
     holdAfterTask = false;
+    failAfterLogin = false;
     hold = gate();
     reachedTask = gate();
     await connect();
@@ -156,6 +160,17 @@ describe('Tasks extension input requests', () => {
         {type: 'text', text: SIGNED_IN_NOTE},
       ],
     });
+  });
+
+  it('reports a tool that throws after a sign-in in the task as an error result', async () => {
+    failAfterLogin = true;
+    const created = await call();
+    await until(created.taskId, 'input_required');
+    await update(created.taskId, {'account_manager_login-1': {action: 'accept'}});
+    logins[0].finish('user-token');
+    const done = await until(created.taskId, 'completed');
+    expect(done.result).to.deep.include({isError: true});
+    expect(JSON.stringify(done.result)).to.include('Unzip failed');
   });
 
   it('ignores answers to keys it is not waiting on', async () => {
@@ -214,6 +229,32 @@ describe('Tasks extension input requests', () => {
     expect((done.result as {content: unknown[]}).content[0]).to.deep.equal({
       type: 'text',
       text: 'deployed with user-token',
+    });
+  });
+
+  it('asks for a later sign-in from a task started on the retry', async () => {
+    foregroundLogin = true;
+    client.setRequestHandler('elicitation/create', async () => {
+      // The first sign-in lands, and the tool continues as a task and starts the next one, before the retry.
+      logins[0].finish('webdav-token');
+      while (logins.length < 2) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => {
+          setTimeout(resolve, 2);
+        });
+      }
+      return {action: 'accept'};
+    });
+    const created = await call();
+    expect(created).to.include({resultType: 'task'});
+    const waiting = await until(created.taskId, 'input_required');
+    expect(Object.keys(waiting.inputRequests as Wire)).to.deep.equal(['account_manager_login-1']);
+    await update(created.taskId, {'account_manager_login-1': {action: 'accept'}});
+    logins[1].finish('api-token');
+    const done = await until(created.taskId, 'completed');
+    expect((done.result as {content: unknown[]}).content[0]).to.deep.equal({
+      type: 'text',
+      text: 'deployed with webdav-token, api-token',
     });
   });
 

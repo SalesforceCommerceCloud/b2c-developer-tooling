@@ -15,7 +15,7 @@ import {
 } from '@salesforce/b2c-tooling-sdk/operations/jobs';
 import type {McpTool} from '../../utils/index.js';
 import {createToolAdapter, jsonResult, type ServicesLoader} from '../adapter.js';
-import {BACKGROUND_UPLOAD_BYTES} from '../background.js';
+import {IMPORT_BACKGROUND_AFTER_MS} from '../background.js';
 import {resolveLocalPath} from '../webdav/files.js';
 
 export const SITE_IMPORT_SKILL_URI = 'skill://mcp/b2c-mcp-site-import/SKILL.md';
@@ -120,7 +120,7 @@ export function createSiteArchiveImportTool(
           .string()
           .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/)
           .optional()
-          .describe('Archive name on the instance. Default import-<timestamp>.'),
+          .describe('Archive name on the instance. Default import-<timestamp>. A .zip sourcePath keeps its own name.'),
       },
       async execute(args, context) {
         if (args.skillRead !== true) throw new Error(SITE_IMPORT_SKILL_REQUIRED);
@@ -130,24 +130,34 @@ export function createSiteArchiveImportTool(
         }
         const instance = context.b2cInstance!;
         let heartbeat: NodeJS.Timeout | undefined;
+        let toBackground: NodeJS.Timeout | undefined;
+        let latest: string | undefined;
         const stopHeartbeat = () => clearInterval(heartbeat);
+        const report = (message: string) => {
+          latest = message;
+          reportProgress?.(message);
+        };
         const options = {
           dryRun: args.dryRun,
           archiveName: args.archiveName,
           signal,
-          // Sign in once validation passes, so a prompt comes while the user waits on the call, not in the background.
-          beforeUpload: continueAsTask ? () => instance.authenticate(['webdav', 'api']) : undefined,
+          // Once validation passes, sign in while the user waits on the call; then an import that takes
+          // longer than IMPORT_BACKGROUND_AFTER_MS (upload or job) continues in the background.
+          beforeUpload: continueAsTask
+            ? async () => {
+                await instance.authenticate(['webdav', 'api']);
+                toBackground = setTimeout(() => continueAsTask(latest), IMPORT_BACKGROUND_AFTER_MS);
+                toBackground.unref();
+              }
+            : undefined,
           onStage(stage: SiteArchiveFilesStage) {
             stopHeartbeat();
             const message = describeStage(stage);
-            if (stage.stage === 'uploading' && stage.bytes > BACKGROUND_UPLOAD_BYTES) {
-              continueAsTask?.(message);
-            }
-            reportProgress?.(message);
+            report(message);
             if (stage.stage === 'uploading') {
               const started = Date.now();
               heartbeat = setInterval(
-                () => reportProgress?.(`${message}, ${Math.round((Date.now() - started) / 1000)}s`),
+                () => report(`${message}, ${Math.round((Date.now() - started) / 1000)}s`),
                 UPLOAD_HEARTBEAT_MS,
               );
               heartbeat.unref();
@@ -158,9 +168,7 @@ export function createSiteArchiveImportTool(
             signal,
             onPoll({status, elapsedSeconds}: {status: string; elapsedSeconds: number}) {
               stopHeartbeat();
-              // Validation and upload are done; a client that takes tasks need not wait for a running job.
-              if (status !== 'finished' && status !== 'aborted') continueAsTask?.();
-              reportProgress?.(`Import job ${status} (${elapsedSeconds}s)`);
+              report(`Import job ${status} (${elapsedSeconds}s)`);
             },
           },
         };
@@ -176,6 +184,7 @@ export function createSiteArchiveImportTool(
           throw error;
         } finally {
           stopHeartbeat();
+          clearTimeout(toBackground);
         }
       },
       formatOutput: jsonResult,
