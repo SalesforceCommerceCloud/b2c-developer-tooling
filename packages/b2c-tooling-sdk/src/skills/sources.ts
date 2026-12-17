@@ -45,7 +45,7 @@ export const SKILL_SOURCES: Record<SkillSet, SkillSourceConfig> = {
   },
   'b2c-agentic': {
     id: 'b2c-agentic',
-    displayName: 'Agentic commerce workflows (Agentic Commerce Search, Shopper Agent) for customers and partners',
+    displayName: 'Agentic Commerce Search (ACS) workflows for customers and partners',
     type: 'release-artifact',
     repo: 'SalesforceCommerceCloud/b2c-developer-tooling',
     assetName: 'b2c-agentic-skills.zip',

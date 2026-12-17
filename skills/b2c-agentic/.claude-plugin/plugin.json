@@ -1,7 +1,7 @@
 {
   "name": "b2c-agentic",
   "version": "1.16.3",
-  "description": "Agentic commerce workflow skills for B2C Commerce customers and partners, starting with Agentic Commerce Search (ACS) and Shopper Agent: prepare, check, and validate your site.",
+  "description": "Agentic Commerce Search (ACS) workflow skills for B2C Commerce customers and partners: prepare, check, and validate your site.",
   "author": {
     "name": "Salesforce"
   },
@@ -16,7 +16,6 @@
     "agentic-search",
     "agentic-commerce-search",
     "acs",
-    "shopper-agent",
     "onboarding",
     "questionnaire"
   ],

@@ -117,7 +117,7 @@ export function createGuidanceTool(): McpTool {
     title: 'Read B2C Skills',
     alwaysLoad: true,
     description:
-      'Read B2C skills: b2c (development), b2c-cli, b2c-ops (operations), b2c-agentic (Agentic Commerce Search, Shopper Agent), storefront-next, mcp (setup/workflows); fallback for skill:// resources, full catalog. No args lists; query searches; collection filters; id or uri reads.',
+      'Read B2C skills: b2c (development), b2c-cli, b2c-ops (operations), b2c-agentic (Agentic Commerce Search), storefront-next, mcp (setup/workflows); fallback for skill:// resources, full catalog. No args lists; query searches; collection filters; id or uri reads.',
     inputSchema,
     outputSchema,
     toolsets: [...TOOLSETS],

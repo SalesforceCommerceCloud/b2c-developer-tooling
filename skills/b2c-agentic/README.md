@@ -1,7 +1,7 @@
 # B2C Agentic
 
-Agentic commerce skills for customers and partners preparing a B2C Commerce
-site, starting with Agentic Commerce Search (ACS) and Shopper Agent. Available
+Agentic Commerce Search (ACS) skills for customers and partners preparing a
+B2C Commerce site. Available
 as the `b2c-agentic` plugin and bundled in the B2C MCP.
 
 | Skill                          | Outcome                                                                                                                                                        |
@@ -33,7 +33,7 @@ For file-copy install to any supported IDE, use `b2c setup skills b2c-agentic`. 
 ## Adding a skill
 
 Name each skill after its use case and task, such as `agentic-search-<task>`
-for Agentic Commerce Search or `shopper-agent-<task>` for Shopper Agent. Write
+for Agentic Commerce Search. Write
 its description from the user's side, with the product name spelled out (add
 "(ACS)" after Agentic Commerce Search). Each skill:
 

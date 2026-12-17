@@ -52,7 +52,7 @@
         "authentication": "ON_INSTALL"
       },
       "category": "Productivity",
-      "description": "Agentic commerce workflow skills for B2C Commerce customers and partners, starting with Agentic Commerce Search (ACS) and Shopper Agent: prepare, check, and validate your site."
+      "description": "Agentic Commerce Search (ACS) workflow skills for B2C Commerce customers and partners: prepare, check, and validate your site."
     },
     {
       "name": "storefront-next",
