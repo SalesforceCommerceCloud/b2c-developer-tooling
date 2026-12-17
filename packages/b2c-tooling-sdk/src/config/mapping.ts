@@ -189,6 +189,7 @@ export function mapDwJsonToNormalizedConfig(json: DwJsonConfig): NormalizedConfi
     realm: json.realm,
     autoUpload: json.autoUpload,
     cartridges: parseCartridges(json.cartridges),
+    excludeCartridges: parseCartridges(json.excludeCartridges),
     importSetExclude: json.importSetExclude,
     security: json.security,
     cartridgeIgnoreDirs: json.cartridgeIgnoreDirs,
@@ -360,6 +361,9 @@ export function mapNormalizedConfigToDwJson(config: Partial<NormalizedConfig>, n
   }
   if (config.cartridges !== undefined) {
     result.cartridges = config.cartridges;
+  }
+  if (config.excludeCartridges !== undefined) {
+    result.excludeCartridges = config.excludeCartridges;
   }
   if (config.importSetExclude !== undefined) {
     result.importSetExclude = config.importSetExclude;
@@ -652,6 +656,7 @@ export function mergeConfigsWithProtection(
       scapiBaseUrl: overrides.scapiBaseUrl ?? base.scapiBaseUrl,
       autoUpload: overrides.autoUpload ?? base.autoUpload,
       cartridges: overrides.cartridges ?? base.cartridges,
+      excludeCartridges: overrides.excludeCartridges ?? base.excludeCartridges,
       importSetExclude: overrides.importSetExclude ?? base.importSetExclude,
       security: overrides.security ?? base.security,
       cartridgeIgnoreDirs: overrides.cartridgeIgnoreDirs ?? base.cartridgeIgnoreDirs,

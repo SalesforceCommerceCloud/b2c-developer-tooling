@@ -164,7 +164,7 @@ sequenceDiagram
     </div>
   </div>
   <aside class="notes"><h4>Notes</h4><ul>
-    <li>Implemented in <code>guidance.ts</code> + <code>server.ts</code> (<code>addSkillsExtension</code>). We list the <i>featured</i> MCP skills; <code>skills/get</code> answers for any skill we serve. Single page, no cursors; on 2026-07-28 the list carries a 5 minute private cache hint.</li>
+    <li>Implemented on the SDK's <code>SkillsExtension</code> with a <code>SkillSource</code> over our bundled catalog (<code>guidance.ts</code>, <code>serveSkills</code> in <code>server.ts</code>). We list the <i>featured</i> MCP skills; <code>skills/get</code> answers for any skill we serve, and <code>resources/directory/read</code> browses the catalog from <code>skill://</code>. Single page, no cursors; on 2026-07-28 results carry a 5 minute private cache hint.</li>
     <li>Digests are SHA-256 of the exact bytes we serve, computed at bundle time.</li>
     <li><code>skills_read</code> exists because many clients don't surface resources to the model. It can list, search, and read by id/uri/section, so it doubles as skill discovery.</li>
     <li>Same content ships as an installable plugin for Claude Code, Codex, Cursor, Copilot. MCP users need no separate install.</li></ul></aside>

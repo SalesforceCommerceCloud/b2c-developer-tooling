@@ -31,8 +31,14 @@ export interface InteractionResponse {
   content?: Record<string, unknown>;
 }
 
-/** A question for the user: a form (approve or decline) or a URL to open. */
-export type InteractionRequest = {kind: 'form'; message: string} | {kind: 'url'; message: string; url: string};
+/**
+ * A question for the user: a form (approve or decline) or a URL to open.
+ * `name` keys the request on the wire (`inputRequests`); the tasks extension
+ * adds its own counter, so the same name can be asked again.
+ */
+export type InteractionRequest =
+  | {kind: 'form'; message: string; name: string}
+  | {kind: 'url'; message: string; name: string; url: string};
 
 /** Which kinds of question the calling client can show. */
 export interface InteractionCapabilities {
@@ -47,7 +53,7 @@ export interface ToolInteractionScope {
   ask(request: InteractionRequest): Promise<InteractionResponse>;
   /** Run `handler` if the client abandons a resumed call. */
   onAbort(handler: () => void): void;
-  /** Text appended to the call's result when it succeeds. */
+  /** Text appended to the call's result when it succeeds; repeated text is added once. */
   note(text: string): void;
 }
 
@@ -59,12 +65,13 @@ interface Question {
   answer(response: InteractionResponse): void;
 }
 
-interface Call {
+interface Call<T> {
   abortHandlers: Array<() => void>;
   asked: Question[];
+  /** Whatever the caller attached to the run, such as where a resumed call reports progress. */
+  channel?: T;
   notes: string[];
   outcome: Promise<Outcome>;
-  rounds: number;
   wake?: () => void;
 }
 
@@ -86,9 +93,17 @@ function normalizeResponse(value: unknown): InteractionResponse {
   return {action, content};
 }
 
-/** Tool calls waiting on the user, keyed by the `requestState` handed to the client. */
-export class ToolInteractions {
-  private readonly pending = new Map<string, {call: Call; question: Question}>();
+/**
+ * Tool calls waiting on the user, keyed by the `requestState` handed to the client.
+ * `T` is whatever the caller attaches to a run, such as where a resumed call reports progress.
+ */
+export class ToolInteractions<T = unknown> {
+  private readonly pending = new Map<string, {call: Call<T>; question: Question}>();
+
+  /** What was attached to the run that `requestState` resumes, if it is still pending. */
+  channel(requestState: string): T | undefined {
+    return this.pending.get(requestState)?.call.channel;
+  }
 
   /** Whether `requestState` resumes a call waiting on the user. */
   isContinuation(requestState: unknown): requestState is string {
@@ -127,8 +142,12 @@ export class ToolInteractions {
    * Runs a tool handler. When the handler asks the user something, returns an
    * input-required result while the handler keeps waiting in the background.
    */
-  async run(capabilities: InteractionCapabilities, handler: () => Promise<ToolResult>): Promise<ToolResult> {
-    const call: Call = {abortHandlers: [], asked: [], notes: [], outcome: undefined!, rounds: 0};
+  async run(
+    capabilities: InteractionCapabilities,
+    handler: () => Promise<ToolResult>,
+    channel?: T,
+  ): Promise<ToolResult> {
+    const call: Call<T> = {abortHandlers: [], asked: [], channel, notes: [], outcome: undefined!};
     const scope: ToolInteractionScope = {
       capabilities,
       ask(request) {
@@ -136,11 +155,10 @@ export class ToolInteractions {
           return Promise.reject(new Error(`This client cannot show a ${request.kind} request.`));
         }
         return new Promise((resolve) => {
-          call.rounds += 1;
           const timer = setTimeout(() => resolve({action: 'cancel'}), INTERACTION_RETENTION_MS);
           timer.unref();
           call.asked.push({
-            key: `${request.kind}_${call.rounds}`,
+            key: request.name,
             request,
             answer(response) {
               clearTimeout(timer);
@@ -154,7 +172,7 @@ export class ToolInteractions {
         call.abortHandlers.push(handler);
       },
       note(text) {
-        call.notes.push(text);
+        if (!call.notes.includes(text)) call.notes.push(text);
       },
     };
     call.outcome = interactionScope.run(scope, handler).then(
@@ -165,7 +183,7 @@ export class ToolInteractions {
   }
 
   /** Wait for the call to finish or ask its next question. */
-  private async next(call: Call): Promise<ToolResult> {
+  private async next(call: Call<T>): Promise<ToolResult> {
     const asked = new Promise<void>((resolve) => {
       call.wake = resolve;
       if (call.asked.length > 0) resolve();

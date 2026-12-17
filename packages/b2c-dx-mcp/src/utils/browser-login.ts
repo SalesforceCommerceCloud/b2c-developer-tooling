@@ -47,7 +47,7 @@ export async function openBrowserForTool(url: string, login?: BrowserLogin): Pro
   }
   scope.onAbort(() => login?.cancel('Account Manager login cancelled.'));
   // The login itself waits for the redirect; the answer only says whether the user went ahead.
-  scope.ask({kind: 'url', message: LOGIN_MESSAGE, url}).then((response) => {
+  scope.ask({kind: 'url', message: LOGIN_MESSAGE, name: 'account_manager_login', url}).then((response) => {
     if (response.action === 'accept') scope.note(SIGNED_IN_NOTE);
     else login?.cancel(`Account Manager login ${response.action === 'decline' ? 'declined' : 'cancelled'}.`);
   });

@@ -14,6 +14,7 @@ import {askToApproveRequest} from '../src/utils/safety-approval.js';
 import {ToolInteractions} from '../src/utils/tool-interactions.js';
 
 const LOGIN_URL = 'https://account.example.com/dwsso/oauth2/authorize?client_id=test';
+const API_LOGIN_URL = 'https://account.example.com/dwsso/oauth2/authorize?client_id=api';
 
 /**
  * Registers a tool that, like a WebDAV call without a session, starts a browser
@@ -21,18 +22,26 @@ const LOGIN_URL = 'https://account.example.com/dwsso/oauth2/authorize?client_id=
  */
 function addLoginTool(server: B2CDxMcpServer) {
   const tool = {calls: 0, cancelled: undefined as string | undefined, redirect(_token: string) {}};
-  server.addTool('webdav_list', 'Test', {}, async () => {
-    tool.calls++;
-    const token = await new Promise<string>((resolve, reject) => {
+  const signIn = (url: string) =>
+    new Promise<string>((resolve, reject) => {
       tool.redirect = resolve;
-      void openBrowserForTool(LOGIN_URL, {
+      void openBrowserForTool(url, {
         cancel(reason) {
           tool.cancelled = reason;
           reject(new Error(reason));
         },
       });
     });
+  server.addTool('webdav_list', 'Test', {}, async () => {
+    tool.calls++;
+    const token = await signIn(LOGIN_URL);
     return {content: [{type: 'text', text: `listed with ${token}`}]};
+  });
+  // Like a deploy that reloads: WebDAV signs in, then the API client signs in separately.
+  server.addTool('deploy_reload', 'Test', {}, async () => {
+    tool.calls++;
+    const tokens = [await signIn(LOGIN_URL), await signIn(API_LOGIN_URL)];
+    return {content: [{type: 'text', text: `deployed with ${tokens.join(', ')}`}]};
   });
   return tool;
 }
@@ -151,6 +160,26 @@ for (const mode of ['legacy', '2026-07-28'] as const) {
       expect(prompts.map((prompt) => prompt.mode ?? 'form')).to.deep.equal(['form', 'form', 'url']);
       expect(prompts[0].message).to.include('PUT /a');
       expect(prompts[0].message).to.include('staging.example.com');
+    });
+
+    it('asks for each login a call starts, one after another', async () => {
+      const tool = await connect({elicitation: {url: {}}});
+      const urls: string[] = [];
+      client.setRequestHandler('elicitation/create', async (request): Promise<ElicitResult> => {
+        const {url} = request.params as {url: string};
+        urls.push(url);
+        setTimeout(() => tool.redirect(url === LOGIN_URL ? 'webdav-token' : 'api-token'), 10);
+        return {action: 'accept'};
+      });
+
+      const result = await client.callTool({name: 'deploy_reload', arguments: {}});
+
+      expect(urls).to.deep.equal([LOGIN_URL, API_LOGIN_URL]);
+      expect(result.content).to.deep.equal([
+        {type: 'text', text: 'deployed with webdav-token, api-token'},
+        {type: 'text', text: SIGNED_IN_NOTE},
+      ]);
+      expect(tool.calls).to.equal(1);
     });
 
     it('cancels the login when the user declines', async () => {

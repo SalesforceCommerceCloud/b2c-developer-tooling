@@ -23,6 +23,7 @@ import {createWebDavTools} from './tools/webdav/index.js';
 import {createSiteArchiveImportTool} from './tools/impex/index.js';
 import {createCipTools} from './tools/cip/index.js';
 import {createGuidanceTool, registerGuidanceResources} from './guidance.js';
+import {registerPrompts} from './prompts/index.js';
 
 /**
  * Registry of tools organized by toolset.
@@ -186,7 +187,8 @@ export async function registerToolsets(
 
   // Register all selected tools
   await registerTools(toolsToRegister, server);
-  registerGuidanceResources(server, registeredToolNames.has('skills_read'));
+  const readSkill = registerGuidanceResources(server, registeredToolNames.has('skills_read'));
+  registerPrompts(server, {enabled: flags.prompts, toolNames: registeredToolNames, readSkill});
 }
 
 /**

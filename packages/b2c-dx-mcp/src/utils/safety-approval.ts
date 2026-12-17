@@ -30,6 +30,6 @@ export async function askToApproveRequest(evaluation: SafetyEvaluation): Promise
     'Accepting sends this request and approves similar requests for the rest of this tool call. ' +
       'Declining stops the request.',
   ].join('\n');
-  const response = await scope.ask({kind: 'form', message});
+  const response = await scope.ask({kind: 'form', message, name: 'safety_approval'});
   return response.action === 'accept';
 }

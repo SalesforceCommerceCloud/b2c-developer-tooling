@@ -374,6 +374,7 @@ Shopper authentication also uses `short-code`, `tenant-id`, and `site-id` from [
 | Field / environment variable                            | Purpose                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cartridges`<br>`SFCC_CARTRIDGES`                       | Your cartridge path, as an array or a colon- or comma-separated string. Sets cartridge order in the IDE, `b2c project`, and `b2c security`, and limits `code deploy`, `watch`, and `download` to these cartridges (`-c` picks others; `--all` uploads every cartridge). |
+| `exclude-cartridges`<br>`SFCC_EXCLUDE_CARTRIDGES`       | Cartridges that `code deploy`, `watch`, and `download`, the MCP `cartridge_deploy` tool, and the VS Code extension leave out, as an array or a colon- or comma-separated string. Applied after `cartridges`; `-x` replaces it and `--all` ignores it.                   |
 | `security`                                              | `b2c security scan` settings: `ignore` globs and per-rule `rules` (`"off"`, a severity, or `{severity, ignore}`). Takes precedence over `.b2c-security.json`; see [Project settings](../cli/security.md#project-settings).                                              |
 | `auto-upload`                                           | Boolean controlling automatic code upload in the IDE Extension.                                                                                                                                                                                                         |
 | `content-library`                                       | Default library for content list/export.                                                                                                                                                                                                                                |
@@ -458,7 +459,7 @@ Only these fields are read from `package.json` (camelCase and kebab-case are acc
 | --------------------- | --------------------------------------------------------------- |
 | API and site defaults | `shortCode`, `clientId`, `siteId`                               |
 | Content and imports   | `contentLibrary`, `libraries`, `assetQuery`, `importSetExclude` |
-| Code                  | `cartridgeIgnoreDirs`, `maxArchiveSize`                         |
+| Code                  | `excludeCartridges`, `cartridgeIgnoreDirs`, `maxArchiveSize`    |
 | Managed Runtime       | `mrtProject`, `mrtOrigin`                                       |
 | Platform defaults     | `accountManagerHost`, `sandboxApiHost`, `realm`                 |
 
