@@ -1,7 +1,7 @@
 {
   "name": "b2c-agentic-search",
   "version": "1.16.3",
-  "description": "Agentic Commerce Search (ACS) workflow skills for customers and partners preparing a B2C Commerce site, starting with checking your discovery questionnaire before you submit it.",
+  "description": "Agentic Commerce Search (ACS) and Shopper Agent workflow skills for customers and partners preparing, checking, and validating a B2C Commerce site.",
   "author": {
     "name": "Salesforce"
   },
@@ -22,7 +22,7 @@
   "interface": {
     "displayName": "B2C Agentic Search",
     "shortDescription": "Prepare your site for Agentic Commerce Search.",
-    "longDescription": "Check your Agentic Commerce Search discovery questionnaire before you submit it: find missing and invalid answers, see why each one matters and whom to ask, and write a completed copy.",
+    "longDescription": "Workflow skills for preparing a B2C Commerce site for Agentic Commerce Search and Shopper Agent, from the discovery questionnaire to checking and validating your setup.",
     "developerName": "Salesforce",
     "category": "Productivity",
     "capabilities": ["Read"],

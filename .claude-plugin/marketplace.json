@@ -49,7 +49,7 @@
     {
       "name": "b2c-agentic-search",
       "displayName": "B2C Agentic Search",
-      "description": "Agentic Commerce Search (ACS) workflow skills for customers and partners, starting with checking your discovery questionnaire before you submit it.",
+      "description": "Agentic Commerce Search (ACS) and Shopper Agent workflow skills for customers and partners preparing, checking, and validating a B2C Commerce site.",
       "author": {
         "name": "Salesforce"
       },
