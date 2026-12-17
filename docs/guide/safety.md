@@ -71,8 +71,8 @@ as changes, just as with an explicit `READ_ONLY` level.
 
 The defaults apply only until you configure Safety Mode yourself. Any safety
 setting replaces them: a `safety` object on the instance (a level, `confirm`, or
-rules), a [global safety file](#global-safety-config), or `SFCC_SAFETY_LEVEL` or
-`SFCC_SAFETY_CONFIRM`. Your settings then decide on their own, so include the
+rules), a [global safety file](#global-safety-config), `SFCC_SAFETY_LEVEL`, or
+`SFCC_SAFETY_CONFIRM=true`. Your settings then decide on their own, so include the
 protection you want for production and staging. To turn the defaults off for an
 instance without other restrictions, set its level to `NONE`:
 
@@ -85,13 +85,19 @@ instance without other restrictions, set its level to `NONE`:
 
 A global safety file replaces the defaults for every instance, even if its rules
 are about something else, such as blocking sandbox deletion. `b2c setup inspect`
-shows whether a default applies to the selected instance. An unrecognized level
-or an invalid rule in `dw.json` is ignored with a configuration warning, so it
-does not replace the defaults.
+shows whether a default applies to the selected instance. An unrecognized level,
+`confirm` value, or rule in `dw.json` is ignored with a configuration warning;
+on its own, it does not replace the defaults.
 
 When an agent runs the CLI against staging, it cannot answer an approval prompt,
 so a change that needs approval fails with a message asking the user to run the
 command themselves or to use the MCP server, which can ask for approval.
+
+The CLI detects agents from environment variables that agent tools set. A
+terminal opened from an agent tool (for example a shell command run inside the
+agent's session) can inherit them, so commands you run there count as agent
+runs. Run them from a regular terminal, set `SFCC_AGENT=0` for that command, or
+configure Safety Mode for the instance.
 
 ## Choose a safety level {#safety-levels}
 
@@ -157,8 +163,9 @@ CI, it is blocked because nobody can answer the prompt. Approving the command
 does not override other safety rules that apply to its actions.
 
 API requests that need approval, from a `confirm` rule or `confirm: true`, also
-ask in an interactive terminal. Approving one covers similar requests for the
-rest of the command.
+ask in an interactive terminal. Approving one also covers other requests that need
+approval for the same reason for the rest of the command; DELETE requests are
+approved separately from other changes.
 
 ### MCP and AI assistants {#mcp}
 
@@ -185,8 +192,9 @@ approve to continue or decline to stop. See the
 
 Other B2C MCP tools, such as code deployment, WebDAV uploads, and site archive imports, ask
 in the same way. The prompt shows the request, the instance, and why it needs
-approval. Approving covers similar requests for the rest of that tool call, so a
-deployment asks once rather than for each upload and activation step.
+approval. Approving covers other changes held for the same reason for the rest of
+that tool call, so a deployment asks once for its uploads and activation rather
+than for each request. DELETE requests are approved separately.
 
 Your assistant app must support approval prompts from connected tools. If it
 cannot show the prompt, the change is blocked. Your app may also ask permission
@@ -519,10 +527,10 @@ the safety level do not need approval.
 
 | Where you work                                                                          | What happens                                                                                                                              |
 | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| CLI in a terminal                            | Command rules and API requests ask in the terminal. Approving a request covers similar requests for the rest of the command. |
+| CLI in a terminal                            | Command rules and API requests ask in the terminal. Approving a request covers others held for the same reason for the rest of the command; deletes are approved separately. |
 | IDE Extension                                | Supported commands and sandbox actions show a **Proceed** dialog. Actions that need approval but have no dialog are blocked. |
 | Assistant data tasks through SCAPI Code Mode  | Asks before each action that needs approval. Your assistant app must support these prompts; otherwise the action is blocked. |
-| Other B2C MCP tools                          | Asks before a request that needs approval; approving covers similar requests for the rest of the tool call. Your assistant app must support these prompts; otherwise the action is blocked. |
+| Other B2C MCP tools                          | Asks before a request that needs approval; approving covers others held for the same reason for the rest of the tool call, with deletes approved separately. Your assistant app must support these prompts; otherwise the action is blocked. |
 | Automated scripts, CI, and AI agents running the CLI | Actions that require approval are blocked because nobody can answer the prompt. |
 
 In SCAPI Code Mode, approving one change does not approve later changes.

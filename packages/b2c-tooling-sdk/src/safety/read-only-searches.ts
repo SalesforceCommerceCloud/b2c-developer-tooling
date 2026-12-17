@@ -38,6 +38,10 @@ export const READ_ONLY_SEARCH_PATHS: readonly string[] = [
   '/product/products/v1/organizations/*/unassigned-product-search',
   '/site/sites/v1/organizations/*/site-search',
   '/store/stores/v1/organizations/*/store-search',
+  // SLAS shopper sign-in: getting a token changes no commerce data. These are the
+  // routes the toolkit's shopper client calls (see specs/slas-shopper-v1.yaml).
+  '/shopper/auth/v1/organizations/*/oauth2/login',
+  '/shopper/auth/v1/organizations/*/oauth2/token',
   // OCAPI Data API
   '/s/*/dw/data/*/catalog_search',
   '/s/*/dw/data/*/catalogs/*/categories/*/category_product_assignment_search',

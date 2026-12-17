@@ -16,7 +16,7 @@
 
 import {Minimatch} from 'minimatch';
 import {getLogger, type Logger} from '../logging/index.js';
-import type {SafetyConfig} from './safety-middleware.js';
+import type {SafetyConfig, SafetyLevel} from './safety-middleware.js';
 import {
   SafetyBlockedError,
   SafetyConfirmationRequired,
@@ -241,10 +241,25 @@ export class SafetyGuard {
       case 'allow':
         return;
       case 'block':
-        throw new SafetyBlockedError(evaluation.reason, operation.method ?? '', operation.url ?? '', this.config.level);
+        throw new SafetyBlockedError(
+          evaluation.reason,
+          operation.method ?? '',
+          operation.url ?? '',
+          this.levelFor(evaluation),
+        );
       case 'confirm':
         throw new SafetyConfirmationRequired(evaluation);
     }
+  }
+
+  /**
+   * The safety level behind an evaluation: the instance default's level when the
+   * default decided it, otherwise the configured level.
+   */
+  levelFor(evaluation: SafetyEvaluation): SafetyLevel {
+    return evaluation.source === 'instance-default' && this.config.instanceDefault
+      ? this.config.instanceDefault.level
+      : this.config.level;
   }
 
   /**

@@ -4,7 +4,7 @@
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
 
-import {SafetyConfirmationRequired, type SafetyEvaluation} from '@salesforce/b2c-tooling-sdk/safety';
+import {approvalScope, SafetyConfirmationRequired, type SafetyEvaluation} from '@salesforce/b2c-tooling-sdk/safety';
 import {currentToolInteractions} from './tool-interactions.js';
 
 /**
@@ -27,8 +27,8 @@ export async function askToApproveRequest(evaluation: SafetyEvaluation): Promise
     `Approve B2C Commerce request: ${operation.method?.toUpperCase()} ${operation.path}`,
     ...(host ? [`Host: ${host}`] : []),
     evaluation.reason,
-    'Accepting sends this request and approves similar requests for the rest of this tool call. ' +
-      'Declining stops the request.',
+    `Accepting sends this request and approves other ${approvalScope(evaluation) === 'delete' ? 'DELETE requests' : 'changes (not deletes)'} ` +
+      'held for the same reason for the rest of this tool call. Declining stops the request.',
   ].join('\n');
   const response = await scope.ask({kind: 'form', message, name: 'safety_approval'});
   return response.action === 'accept';

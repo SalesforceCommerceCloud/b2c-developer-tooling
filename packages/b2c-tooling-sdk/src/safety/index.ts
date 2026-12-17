@@ -55,4 +55,4 @@ export {
 
 // Confirmation utility
 export type {ConfirmHandler} from './with-confirmation.js';
-export {rememberApprovals, withSafetyConfirmation} from './with-confirmation.js';
+export {approvalScope, rememberApprovals, withSafetyConfirmation} from './with-confirmation.js';

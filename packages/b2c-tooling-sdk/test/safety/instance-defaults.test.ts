@@ -6,6 +6,7 @@
 
 import {expect} from 'chai';
 import {
+  SafetyBlockedError,
   SafetyGuard,
   checkLevelViolation,
   classifyInstance,
@@ -133,6 +134,10 @@ describe('safety/instance-defaults', () => {
         ),
       ).to.equal(false);
       expect(operationTargetsInstance(def, http('POST', 'https://runtime.example.com/api/projects/'))).to.equal(false);
+      // A Managed Runtime organization slug that looks like the tenant is not the tenant.
+      expect(
+        operationTargetsInstance(def, http('POST', 'https://runtime.example.com/api/organizations/abcd-prd/projects/')),
+      ).to.equal(false);
       expect(
         operationTargetsInstance(def, http('POST', 'https://admin.dx.commercecloud.salesforce.com/api/v1/sandboxes')),
       ).to.equal(false);
@@ -163,6 +168,7 @@ describe('safety/instance-defaults', () => {
         ['global rules only', [undefined, {rules: [{command: 'sandbox:delete', action: 'block'}]}, {}]],
         ['SFCC_SAFETY_LEVEL', [undefined, undefined, {SFCC_SAFETY_LEVEL: 'NO_DELETE'}]],
         ['SFCC_SAFETY_CONFIRM', [undefined, undefined, {SFCC_SAFETY_CONFIRM: 'true'}]],
+        ['SFCC_SAFETY_CONFIRM=1', [undefined, undefined, {SFCC_SAFETY_CONFIRM: '1'}]],
       ];
       for (const [name, [instance, global, env]] of optOuts) {
         expect(resolveEffectiveSafetyConfig(instance, global, env, {target: PROD}).instanceDefault, name).to.equal(
@@ -172,6 +178,9 @@ describe('safety/instance-defaults', () => {
       const notConfigured: Array<Parameters<typeof resolveEffectiveSafetyConfig>> = [
         [{}, {}, {}],
         [{rules: []}, undefined, {SFCC_SAFETY_LEVEL: 'bogus', SFCC_SAFETY_CONFIRM: ''}],
+        [undefined, undefined, {SFCC_SAFETY_CONFIRM: 'false'}],
+        [undefined, undefined, {SFCC_SAFETY_CONFIRM: '0'}],
+        [{confirm: 'true' as never}, undefined, {}],
       ];
       for (const [instance, global, env] of notConfigured) {
         expect(resolveEffectiveSafetyConfig(instance, global, env, {target: PROD}).instanceDefault).to.include({
@@ -200,6 +209,23 @@ describe('safety/instance-defaults', () => {
       expect(write.reason).to.include('production instance');
       expect(prod.evaluate(ocapi('GET', '/products/p1')).action).to.equal('allow');
       expect(prod.evaluate(ocapi('POST', '/product_search')).action).to.equal('allow');
+    });
+
+    it('allows shopper sign-in, which reads no commerce data', () => {
+      const slas = (path: string) =>
+        http(
+          'POST',
+          `https://abcd.api.commercecloud.salesforce.com/shopper/auth/v1/organizations/f_ecom_abcd_prd${path}`,
+        );
+      expect(prod.evaluate(slas('/oauth2/token')).action).to.equal('allow');
+      expect(prod.evaluate(slas('/oauth2/login')).action).to.equal('allow');
+      expect(prod.evaluate(slas('/oauth2/password/reset')).action).to.equal('block');
+    });
+
+    it('reports the default level when the default blocks', () => {
+      expect(() => prod.assert(ocapi('PATCH', '/products/p1')))
+        .to.throw(SafetyBlockedError)
+        .with.property('safetyLevel', 'READ_ONLY');
     });
 
     it('asks before staging writes', () => {
@@ -286,10 +312,10 @@ describe('safety/instance-defaults', () => {
   });
 
   describe('rememberApprovals', () => {
-    const evaluation = (rule?: object): SafetyEvaluation => ({
+    const evaluation = (rule?: object, method = 'PUT', url = 'https://host.example.com/x'): SafetyEvaluation => ({
       action: 'confirm',
       reason: 'test',
-      operation: {type: 'http', method: 'PUT', path: '/x'},
+      operation: {type: 'http', method, path: new URL(url).pathname, url},
       ...(rule ? {rule: rule as SafetyEvaluation['rule']} : {source: 'instance-default'}),
     });
 
@@ -315,13 +341,54 @@ describe('safety/instance-defaults', () => {
       expect(asked).to.equal(2);
     });
 
-    it('asks again after a decline', async () => {
+    it('remembers a decline, so queued requests do not ask again', async () => {
       let asked = 0;
-      const confirm = rememberApprovals(async () => ++asked > 1);
-      expect(await confirm(evaluation())).to.equal(false);
+      const confirm = rememberApprovals(async () => {
+        asked++;
+        return false;
+      });
+      expect(await Promise.all([confirm(evaluation()), confirm(evaluation())])).to.deep.equal([false, false]);
+      expect(asked).to.equal(1);
+    });
+
+    it('asks separately for deletes', async () => {
+      const asked: string[] = [];
+      const confirm = rememberApprovals(async (e) => {
+        asked.push(e.operation.method!);
+        return true;
+      });
+      await confirm(evaluation(undefined, 'PATCH'));
+      await confirm(evaluation(undefined, 'POST'));
+      await confirm(evaluation(undefined, 'DELETE', 'https://host.example.com/cartridges/app'));
+      await confirm(evaluation(undefined, 'DELETE', 'https://host.example.com/cartridges/other'));
+      expect(asked).to.deep.equal(['PATCH', 'DELETE']);
+    });
+
+    it('treats deleting a file an approved PUT uploaded as part of that change', async () => {
+      const asked: string[] = [];
+      const confirm = rememberApprovals(async (e) => {
+        asked.push(e.operation.method!);
+        return true;
+      });
+      const archive = 'https://host.example.com/webdav/Cartridges/v1.zip';
+      await confirm(evaluation(undefined, 'PUT', archive));
+      await confirm(evaluation(undefined, 'POST', archive));
+      await confirm(evaluation(undefined, 'DELETE', archive));
+      expect(asked).to.deep.equal(['PUT']);
+    });
+
+    it('does not remember an answer when asking fails', async () => {
+      let asked = 0;
+      const confirm = rememberApprovals(async () => {
+        asked++;
+        if (asked === 1) throw new Error('cannot ask');
+        return true;
+      });
+      await confirm(evaluation()).then(
+        () => expect.fail('expected the first ask to fail'),
+        (error: Error) => expect(error.message).to.equal('cannot ask'),
+      );
       expect(await confirm(evaluation())).to.equal(true);
-      expect(await confirm(evaluation())).to.equal(true);
-      expect(asked).to.equal(2);
     });
   });
 });

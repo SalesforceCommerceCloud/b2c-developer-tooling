@@ -35,7 +35,7 @@ import {
   hasSafetyRestrictions,
 } from '../safety/index.js';
 import {SafetyGuard} from '../safety/safety-guard.js';
-import {rememberApprovals} from '../safety/with-confirmation.js';
+import {approvalScope, rememberApprovals} from '../safety/with-confirmation.js';
 import {SCAPI_BASE_URL_ENV_VAR, setScapiBaseUrl} from '../clients/scapi-origin.js';
 import type {SafetyEvaluation} from '../safety/types.js';
 import {confirm as safetyConfirm} from '../ux/confirm.js';
@@ -335,7 +335,9 @@ export abstract class BaseCommand<T extends typeof Command> extends Command {
    */
   private readonly confirmRequest = rememberApprovals((evaluation) =>
     safetyConfirm(
-      `Your safety configuration requires confirmation for this request:\n  ${evaluation.reason}\n  Proceed?`,
+      `Your safety configuration requires confirmation for this request:\n  ${evaluation.reason}\n` +
+        `  Approving also covers other ${approvalScope(evaluation) === 'delete' ? 'DELETE requests' : 'changes'} ` +
+        'held for the same reason in this command.\n  Proceed?',
     ),
   );
 

@@ -757,14 +757,14 @@ export function createSafetyMiddleware(
       }
       const evaluation = guard.evaluate(operation);
       if (evaluation.action === 'block') {
-        throw new SafetyBlockedError(evaluation.reason, request.method, request.url, guard.config.level);
+        throw new SafetyBlockedError(evaluation.reason, request.method, request.url, guard.levelFor(evaluation));
       }
       if (evaluation.action === 'confirm' && !(await options.confirm(evaluation))) {
         throw new SafetyBlockedError(
           `Operation cancelled: ${evaluation.reason}`,
           request.method,
           request.url,
-          guard.config.level,
+          guard.levelFor(evaluation),
         );
       }
       return request;

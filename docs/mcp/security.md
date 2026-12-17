@@ -100,8 +100,9 @@ yourself.
 
 For [SCAPI Code Mode](./toolsets#scapi-code-mode) data tasks, your assistant can
 show the target and proposed change for review before proceeding. Other B2C MCP
-tools ask before a request that needs approval; approving covers similar requests
-for the rest of that tool call. Your assistant app must support these approval
+tools ask before a request that needs approval; approving covers other changes
+held for the same reason for the rest of that tool call, and DELETE requests are
+approved separately. Your assistant app must support these approval
 prompts. If it cannot show one, the change is blocked. Permission to use a tool,
 which your app may request separately, does not approve the specific change or
 override a block.

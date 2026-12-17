@@ -144,9 +144,9 @@ export function getInstanceSafetyDefault(target: SafetyTarget): InstanceSafetyDe
 /**
  * Whether an operation reaches the instance a default is for.
  *
- * True for requests to the instance's hostnames (OCAPI, WebDAV, the script
- * debugger), SCAPI requests for its organization (`/organizations/f_ecom_<tenant>`
- * or an unresolved `{organizationId}` template), SLAS Admin requests for its
+ * True for requests to the instance's hostnames (OCAPI, WebDAV), SCAPI requests
+ * for its organization (`/<family>/<api>/vN/organizations/f_ecom_<tenant>` or an
+ * unresolved `{organizationId}` template), SLAS Admin requests for its
  * tenant, and non-HTTP operations such as job runs. Requests to other services
  * (documentation, Managed Runtime, sandbox management, Account Manager) are not.
  */
@@ -167,7 +167,9 @@ export function operationTargetsInstance(
   }
 
   const path = operation.path ?? '';
-  const organization = path.match(/\/organizations\/([^/]+)/)?.[1];
+  // SCAPI paths are /<family>/<api>/v<N>/organizations/<organization>/...; other services
+  // (Managed Runtime, for example) use /organizations/ segments for their own IDs.
+  const organization = path.match(/^\/[\w-]+\/[\w-]+\/v\d+\/organizations\/([^/]+)/)?.[1];
   if (organization !== undefined) {
     if (/^\{[^}]+\}$/.test(organization)) return true;
     if (instanceDefault.tenantId && normalizeTenant(decodeURIComponent(organization)) === instanceDefault.tenantId)

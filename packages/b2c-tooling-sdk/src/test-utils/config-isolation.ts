@@ -24,6 +24,14 @@ interface IsolationState {
 
 let state: IsolationState | null = null;
 
+/**
+ * Isolates a test from the user's B2C configuration: clears `SFCC_*`, `MRT_*`,
+ * and related environment variables, points config files at empty locations,
+ * and silences logging and telemetry. It also turns off AI agent detection
+ * (`SFCC_AGENT=0`), so a test that needs agent mode must set `SFCC_AGENT` to an
+ * agent name and call `resetAgentContext()`; setting a harness variable such as
+ * `CLAUDECODE` alone has no effect. Call {@link restoreConfig} afterwards.
+ */
 export function isolateConfig(): void {
   if (state) throw new Error('isolateConfig() called without cleanup - call restoreConfig() first');
 

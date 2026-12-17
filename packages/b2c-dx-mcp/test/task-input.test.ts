@@ -12,6 +12,7 @@ import {z} from 'zod';
 import {B2CDxMcpServer} from '../src/server.js';
 import {TASKS_EXTENSION_ID} from '../src/tasks.js';
 import {openBrowserForTool, SIGNED_IN_NOTE} from '../src/utils/browser-login.js';
+import {askToApproveRequest} from '../src/utils/safety-approval.js';
 
 const AnyResult = z.looseObject({});
 type Wire = Record<string, unknown>;
@@ -89,6 +90,17 @@ describe('Tasks extension input requests', () => {
           }
           return {content: [{type: 'text', text: `deployed with ${tokens.join(', ') || 'no sign-in'}`}]};
         });
+        // Like a deploy to staging: continues as a task, then a request needs the user's approval.
+        server.addTool('approve_tool', 'Test', {}, async (_args, context) => {
+          context?.continueAsTask?.('Uploading');
+          const approved = await askToApproveRequest({
+            action: 'confirm',
+            reason: 'PUT /x needs approval: abcd_stg is a staging instance',
+            operation: {type: 'http', method: 'PUT', path: '/x', url: 'https://staging.example.com/x'},
+            source: 'instance-default',
+          });
+          return {content: [{type: 'text', text: approved ? 'uploaded' : 'not uploaded'}]};
+        });
         return server;
       },
       {transport: serverTransport},
@@ -97,7 +109,7 @@ describe('Tasks extension input requests', () => {
       {name: 'task-input-test', version: '1'},
       {
         versionNegotiation: {mode: {pin: '2026-07-28'}},
-        capabilities: {elicitation: {url: {}}, extensions: {[TASKS_EXTENSION_ID]: {}}},
+        capabilities: {elicitation: {form: {}, url: {}}, extensions: {[TASKS_EXTENSION_ID]: {}}},
       },
     );
     client.acceptResultType('tools/call', 'task');
@@ -161,6 +173,26 @@ describe('Tasks extension input requests', () => {
       ],
     });
   });
+
+  for (const [action, text] of [
+    ['accept', 'uploaded'],
+    ['decline', 'not uploaded'],
+  ] as const) {
+    it(`asks for safety approval inside the task (${action})`, async () => {
+      const created = (await client.request(
+        {method: 'tools/call', params: {name: 'approve_tool', arguments: {}}},
+        AnyResult,
+      )) as Wire;
+      const waiting = await until(created.taskId, 'input_required');
+      const requests = waiting.inputRequests as Record<string, {params: {message: string; mode?: string}}>;
+      expect(Object.keys(requests)).to.deep.equal(['safety_approval-1']);
+      expect(requests['safety_approval-1'].params.message).to.include('staging instance');
+
+      await update(created.taskId, {'safety_approval-1': {action}});
+      const done = await until(created.taskId, 'completed');
+      expect(done.result).to.deep.include({content: [{type: 'text', text}]});
+    });
+  }
 
   it('reports a tool that throws after a sign-in in the task as an error result', async () => {
     failAfterLogin = true;

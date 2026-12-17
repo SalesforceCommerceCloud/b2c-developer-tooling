@@ -248,6 +248,13 @@ export function getDwJsonSafetyWarnings(safety: DwJsonConfig['safety'], location
       details: {field: 'safety.level', value: safety.level, ...(location ? {location} : {})},
     });
   }
+  if (safety.confirm !== undefined && typeof safety.confirm !== 'boolean') {
+    warnings.push({
+      code: 'INVALID_SAFETY_CONFIG',
+      message: `Safety confirm value ${JSON.stringify(safety.confirm)}${where} is not valid and was ignored. Use true or false.`,
+      details: {field: 'safety.confirm', value: safety.confirm, ...(location ? {location} : {})},
+    });
+  }
   for (const [index, rule] of (safety.rules ?? []).entries()) {
     if (normalizeSafetyRule(rule) !== undefined) continue;
     warnings.push({
@@ -270,14 +277,16 @@ function mapDwJsonSafety(safety: DwJsonConfig['safety']): NormalizedConfig['safe
     ?.map((r) => normalizeSafetyRule(r))
     .filter((r): r is SafetyRule => r !== undefined);
 
+  const confirm = typeof safety.confirm === 'boolean' ? safety.confirm : undefined;
+
   // Only return if there's at least one meaningful field
-  if (level === undefined && safety.confirm === undefined && (!rules || rules.length === 0)) {
+  if (level === undefined && confirm === undefined && (!rules || rules.length === 0)) {
     return undefined;
   }
 
   return {
     level,
-    confirm: safety.confirm,
+    confirm,
     rules: rules && rules.length > 0 ? rules : undefined,
   };
 }

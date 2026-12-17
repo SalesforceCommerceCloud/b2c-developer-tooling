@@ -425,6 +425,12 @@ describe('config/mapping', () => {
       expect(warnings[1].message).to.include('Safety rule 2 in /project/dw.json');
     });
 
+    it('reports a confirm value that is not a boolean and drops it', () => {
+      const safety = {confirm: 'true' as never};
+      expect(getDwJsonSafetyWarnings(safety).map((w) => w.details?.field)).to.deep.equal(['safety.confirm']);
+      expect(mapDwJsonToNormalizedConfig({safety}).safety).to.equal(undefined);
+    });
+
     it('reports nothing for valid or absent safety settings', () => {
       expect(getDwJsonSafetyWarnings(undefined)).to.deep.equal([]);
       expect(getDwJsonSafetyWarnings({level: 'no-delete', rules: [{method: 'GET', action: 'allow'}]})).to.deep.equal(

@@ -319,7 +319,7 @@ export interface ResolveSafetyOptions {
 /** Whether a safety fragment sets anything: a level, `confirm`, or at least one rule. */
 function fragmentConfigured(fragment?: SafetyConfigFragment): boolean {
   return Boolean(
-    fragment && (fragment.level !== undefined || fragment.confirm !== undefined || fragment.rules?.length),
+    fragment && (fragment.level !== undefined || typeof fragment.confirm === 'boolean' || fragment.rules?.length),
   );
 }
 
@@ -342,7 +342,8 @@ export function isSafetyConfigured(
     fragmentConfigured(instanceSafety) ||
     fragmentConfigured(globalSafety) ||
     parseSafetyLevelString(environment['SFCC_SAFETY_LEVEL']) !== undefined ||
-    Boolean(environment['SFCC_SAFETY_CONFIRM']?.trim())
+    environment['SFCC_SAFETY_CONFIRM'] === 'true' ||
+    environment['SFCC_SAFETY_CONFIRM'] === '1'
   );
 }
 
