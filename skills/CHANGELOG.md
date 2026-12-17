@@ -1,5 +1,17 @@
 # @salesforce/b2c-agent-plugins
 
+## 1.16.4
+
+### Patch Changes
+
+- [#899](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/899) [`d4489bd`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/d4489bd364d9bb80d021b29c57cbed479c4cab63) - `--default-client` (and the new `"default-client": true` `dw.json` setting) now signs you in with the built-in client wherever it's accepted (WebDAV, Account Manager, sandbox, SLAS Admin) while OCAPI and SCAPI keep using your API client's secret or JWT, so commands like `code deploy --activate`, `job import`, and `logs search` work instead of failing. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#908](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/908) [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc) - Set `exclude-cartridges` in `dw.json` (or `SFCC_EXCLUDE_CARTRIDGES`) to keep cartridges such as test fixtures out of every deploy: `b2c code deploy`, `watch` and `download`, the MCP `cartridge_deploy` tool, and the VS Code extension. `-x` replaces the list for one command, and `--all` now ignores both `cartridges` and `exclude-cartridges`. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#896](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/896) [`b877820`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b877820e61005eeb1b61e19532ee2aae11a16451) - Add `b2c mrt project manage-access set` to change whether a storefront is managed in Runtime Admin or Business Manager (`--ui`) and whether SCAPI (`--scapi`) and direct MRT API (`--legacy-mrt-api`) access are enabled. Before confirming, it shows the affected environments and instances and a before/after diff with a warning for each change; changed flags are applied together in one request. Pass the values as a JSON object with `--body` or a JSON file with `--file` instead of the individual flags, skip the prompt with `--yes` (required when there is no interactive terminal), and get a machine-readable result with `--json`. A change that would leave both `scapi` and `legacy-mrt-api` off (no write path) is rejected, permission errors name the role that can make the change, and the error says whether anything was applied. The SDK adds `setStorefrontManageAccess()` and `MrtManageAccessError`. (Thanks [@shivaniverma-sf](https://github.com/shivaniverma-sf)!)
+
+- [#905](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/905) [`f25211f`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f25211f40fafe6af5b738fd029ff0bc671129120) - Operations runbooks and the logs and metrics skills now show agents how to move between a Metrics API series, the log entries behind it, and the job runs around it (searching logs by thread for a controller, SCAPI API family, or job run), how to size a failure's reach with the metrics before concluding from logs, what each source can and can't prove, and what to do when any source, including log files and job executions, isn't accessible. (Thanks [@clavery](https://github.com/clavery)!)
+
 ## 1.16.3
 
 ### Patch Changes
