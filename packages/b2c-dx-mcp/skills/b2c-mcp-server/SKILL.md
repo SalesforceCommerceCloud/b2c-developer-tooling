@@ -31,8 +31,8 @@ Read only the skill that matches the task; each links its own references.
 Every skill and reference file is readable as an MCP resource
 (`skill://<collection>/<skill>/<file>`) or with `skills_read({uri})`.
 Collections: `b2c` (platform/cartridges), `b2c-cli` (CLI), `b2c-ops`
-(operator/admin runbooks), `b2c-agentic-search` (Agentic Commerce Search
-workflows), `storefront-next` (storefronts), `cap-dev` (authoring
+(operator/admin runbooks), `b2c-agentic` (Agentic Commerce Search
+and Shopper Agent workflows), `storefront-next` (storefronts), `cap-dev` (authoring
 Commerce App Packages), `mcp` (server/tool workflows). Search with `skills_read({query, collection})` or browse `skill://index`.
 
 ## Server configuration and tool availability

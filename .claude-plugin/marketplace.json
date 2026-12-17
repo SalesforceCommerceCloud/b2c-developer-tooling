@@ -47,14 +47,14 @@
       "version": "1.16.3"
     },
     {
-      "name": "b2c-agentic-search",
-      "displayName": "B2C Agentic Search",
-      "description": "Agentic Commerce Search (ACS) and Shopper Agent workflow skills for customers and partners preparing, checking, and validating a B2C Commerce site.",
+      "name": "b2c-agentic",
+      "displayName": "B2C Agentic",
+      "description": "Agentic commerce workflow skills for B2C Commerce customers and partners, starting with Agentic Commerce Search (ACS) and Shopper Agent: prepare, check, and validate your site.",
       "author": {
         "name": "Salesforce"
       },
       "license": "Apache-2.0",
-      "source": "./skills/b2c-agentic-search",
+      "source": "./skills/b2c-agentic",
       "category": "productivity",
       "strict": false,
       "version": "1.16.3"

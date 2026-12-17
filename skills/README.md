@@ -13,7 +13,7 @@ These skills follow the open [Agent Skills](https://agentskills.io/home) standar
 | [`b2c`](./b2c)                                     | B2C Commerce development patterns — controllers, ISML, forms, hooks, localization, logging, metadata, web services, custom job steps, custom objects/caches, Page Designer, Business Manager extensions, SCAPI/Custom APIs, querying, ordering, and SLAS auth patterns                                           |
 | [`b2c-cli`](./b2c-cli)                             | B2C CLI commands and operations — code deployment, jobs, site import/export, WebDAV, On-Demand Sandboxes, log streaming, MRT, SLAS, Account Manager, eCDN, CIP, and SCAPI custom APIs/schemas                                                                                                                    |
 | [`b2c-ops`](./b2c-ops)                             | Administrator and operator runbooks — job health, checkout failures, incident triage, recovery checks, and escalation                                                                                                                                                                                            |
-| [`b2c-agentic-search`](./b2c-agentic-search)       | Agentic Commerce Search (ACS) and Shopper Agent workflows for customers and partners — prepare, check, and validate a site                                                                                                                                                                                       |
+| [`b2c-agentic`](./b2c-agentic)                     | Agentic commerce workflows for customers and partners, starting with Agentic Commerce Search (ACS) and Shopper Agent — prepare, check, and validate a site                                                                                                                                                       |
 | [`storefront-next`](./storefront-next)             | Storefront Next development — project setup, routing, data fetching, components, design-system component authoring, vertical/theme creation, Page Designer, authentication, hybrid storefronts, i18n, state management, extensions, performance, testing, and Managed Runtime deployment                         |
 | [`storefront-next-figma`](./storefront-next-figma) | Figma design-kit workflows for Storefront Next verticals — duplicate the kit, sync Brand variables from `brand.css`, edit components at the correct layer, and publish Code Connect. **Requires the [Figma MCP server](https://help.figma.com/hc/en-us/articles/32132100833559-Guide-to-the-Figma-MCP-server).** |
 | [`b2c-python-sdk`](./b2c-python-sdk)               | Consuming the `salesforce-b2c-tooling-sdk` Python SDK from scripts and notebooks — install/import, choose an auth mechanism, resolve config from `dw.json`, and call the OCAPI/SCAPI/WebDAV clients and operations (code deploy, jobs, sites, catalogs, sandboxes, metrics, logs, SLAS shopper tokens)           |
@@ -34,7 +34,7 @@ claude plugin marketplace add SalesforceCommerceCloud/b2c-developer-tooling
 claude plugin install b2c-cli
 claude plugin install b2c
 claude plugin install b2c-ops
-claude plugin install b2c-agentic-search
+claude plugin install b2c-agentic
 claude plugin install storefront-next
 # Requires the Figma MCP server (see plugin note above)
 claude plugin install storefront-next-figma
@@ -63,7 +63,7 @@ skills/
 ├── b2c/skills/                     # B2C Commerce development skills
 ├── b2c-cli/skills/                 # B2C CLI operation skills
 ├── b2c-ops/skills/                 # Administrator/operator runbooks
-├── b2c-agentic-search/skills/      # Agentic Commerce Search (ACS) workflows
+├── b2c-agentic/skills/             # Agentic commerce workflows (ACS, Shopper Agent)
 ├── storefront-next/skills/         # Storefront Next skills
 ├── storefront-next-figma/skills/   # Figma design-kit skill(s)
 └── b2c-python-sdk/skills/          # Python tooling SDK consumer skill(s)

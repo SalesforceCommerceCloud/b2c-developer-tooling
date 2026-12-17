@@ -22,7 +22,7 @@ import {
 
 const FIXTURES = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../../../../skills/b2c-agentic-search/skills/agentic-search-questionnaire/evals/files',
+  '../../../../../skills/b2c-agentic/skills/agentic-search-questionnaire/evals/files',
 );
 const COMPLETE = path.join(FIXTURES, 'questionnaire-complete.md');
 const WITH_GAPS = path.join(FIXTURES, 'questionnaire-with-gaps.md');

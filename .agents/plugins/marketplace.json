@@ -42,17 +42,17 @@
       "description": "Operator and administrator runbooks for B2C Commerce health and incidents."
     },
     {
-      "name": "b2c-agentic-search",
+      "name": "b2c-agentic",
       "source": {
         "source": "local",
-        "path": "./skills/b2c-agentic-search"
+        "path": "./skills/b2c-agentic"
       },
       "policy": {
         "installation": "AVAILABLE",
         "authentication": "ON_INSTALL"
       },
       "category": "Productivity",
-      "description": "Agentic Commerce Search (ACS) and Shopper Agent workflow skills for customers and partners preparing, checking, and validating a B2C Commerce site."
+      "description": "Agentic commerce workflow skills for B2C Commerce customers and partners, starting with Agentic Commerce Search (ACS) and Shopper Agent: prepare, check, and validate your site."
     },
     {
       "name": "storefront-next",

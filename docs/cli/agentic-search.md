@@ -12,7 +12,7 @@ Tools for onboarding a site to Agentic Commerce Search. The `agentic-search ques
 
 The commands run locally on the file you give them. They need no credentials or instance, and they don't read or change any configuration. Storefront usernames and passwords are kept as written, because the form asks for them; an answer that they won't be shared, or will be shared separately, is accepted. API keys, client secrets, and tokens, which the form doesn't ask for, are replaced with `<provided, redacted>` when the form is read and never appear in any output. Keep the form and the files the commands write out of version control: they contain site configuration and contact details.
 
-The `agentic-search-questionnaire` skill in the `b2c-agentic-search` plugin uses these commands to check a form and work through the gaps in chat.
+The `agentic-search-questionnaire` skill in the `b2c-agentic` plugin uses these commands to check a form and work through the gaps in chat.
 
 ## Reading the form
 

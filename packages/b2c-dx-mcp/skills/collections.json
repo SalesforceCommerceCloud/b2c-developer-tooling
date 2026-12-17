@@ -32,9 +32,9 @@
       "isGA": true
     },
     {
-      "id": "b2c-agentic-search",
-      "title": "Agentic Commerce Search",
-      "plugin": "b2c-agentic-search",
+      "id": "b2c-agentic",
+      "title": "Agentic Commerce",
+      "plugin": "b2c-agentic",
       "isGA": true
     },
     {

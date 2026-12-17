@@ -4,4 +4,4 @@
 '@salesforce/b2c-dx-mcp': minor
 ---
 
-Add the `b2c-agentic-search` skill set: install it with `b2c setup skills b2c-agentic-search`, and read its guidance through the MCP `skills_read` tool.
+Add the `b2c-agentic` skill set: install it with `b2c setup skills b2c-agentic`, and read its guidance through the MCP `skills_read` tool.
