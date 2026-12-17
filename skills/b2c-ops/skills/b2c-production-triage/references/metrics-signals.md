@@ -20,7 +20,7 @@ the organization, an API client with scope `sfcc.metrics`, and a tenant filter
 for the target org. These are access gaps, not "no errors":
 
 - "not enrolled in the beta program": the org is not enabled. Stop using metrics;
-  continue with logs, CIP and job evidence.
+  continue with whichever of logs, CIP and job evidence you can access.
 - 403: client role, scope or tenant filter. 404: category not enabled. 503: retry later.
 - A category can succeed with every series empty (for example `mrt` on a tenant
   without Managed Runtime). Empty means no data for that category, not healthy.

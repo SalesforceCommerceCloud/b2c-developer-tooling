@@ -22,6 +22,12 @@ owner; follow the team's incident process for live customer impact.
 
 ## Access and tools
 
+Any source below can be refused for this client or user, fallbacks included.
+Check each when you first use it. If one is refused, record the gap and use
+another. When no source for a check answers, report that the check could not be
+made and name the access it needs; don't assume the result
+([access checks](skill://b2c-ops/b2c-production-triage/references/signal-joins.md#check-what-is-available-first)).
+
 | Evidence                 | Preferred MCP path                                                                                                                                              | CLI fallback                                                                                      |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Zones                    | Code mode `getZonesInfo` (`cdn/zones/v1`)                                                                                                                       | `b2c ecdn zones list`                                                                             |

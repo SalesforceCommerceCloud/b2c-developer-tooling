@@ -9,6 +9,7 @@ import type {B2CExtensionConfig} from '../config-provider.js';
 import {registerSafeCommand} from '../safety.js';
 import {LogSearchLibrary} from './log-search-library.js';
 import {LogSources, registerLogSourceLinks} from './log-source-links.js';
+import {ExplorerMetricsSource} from './explorer-metrics.js';
 import {LogsExplorer} from './logs-explorer.js';
 import {logsApiFeatureEnabled} from './logs-explorer-model.js';
 import {LogTailManager} from './logs-tail.js';
@@ -32,7 +33,8 @@ export function registerLogs(
   const logManager = new LogTailManager(useLogsApi);
   const sources = new LogSources(cartridges);
   const library = new LogSearchLibrary(context.workspaceState);
-  const explorer = new LogsExplorer(configProvider, context.extensionUri, library, sources);
+  const metrics = new ExplorerMetricsSource();
+  const explorer = new LogsExplorer(configProvider, context.extensionUri, library, sources, metrics);
 
   registerLogSourceLinks(context, sources, async (remotePath, line) => {
     if (!useLogsApi()) {
@@ -46,6 +48,7 @@ export function registerLogs(
   void updateContextKey();
   const settingListener = vscode.workspace.onDidChangeConfiguration((event) => {
     if (event.affectsConfiguration('b2c-dx.logs.useLogsApi')) void updateContextKey();
+    if (event.affectsConfiguration('b2c-dx.logs.explorerMetrics')) explorer.refreshContext();
   });
 
   const startTail = registerSafeCommand('b2c-dx.logs.startTail', async () => {
@@ -93,7 +96,8 @@ export function registerLogs(
 
   // Stop tailing when config changes (instance might be different)
   configProvider.onDidReset(async () => {
-    explorer.refreshContext();
+    metrics.reset();
+    explorer.configurationChanged();
     if (logManager.isTailing) {
       await logManager.stopTail();
     }

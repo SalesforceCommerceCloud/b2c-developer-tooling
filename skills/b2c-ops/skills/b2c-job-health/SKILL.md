@@ -20,12 +20,19 @@ an incident. Do not invent impact from a red status alone.
 
 ## Access and tools
 
-| Evidence                     | Preferred MCP path                                                            | CLI fallback                                                 |
-| ---------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Execution history and steps  | `builtin/job-execution-review` / `builtin/job-execution-inspect` in code mode | `b2c job search`; check `--help` for filters                 |
-| Known execution log          | `webdav_get` with the returned `logFilePath`                                  | `b2c job log JOB_ID EXECUTION_ID`                            |
-| Expected product/data change | Discover the relevant Admin operation and select affected fields              | Relevant CLI/data workflow if supported                      |
-| Code-version clues           | `builtin/code-version-inspect` in code mode                                   | `b2c code list`; modification time is not activation history |
+Any source below can be refused for this client or user, fallbacks included.
+Check each when you first use it. If one is refused, record the gap and use
+another. When no source for a check answers, report that the check could not be
+made and name the access it needs; don't assume the result
+([access checks](skill://b2c-ops/b2c-production-triage/references/signal-joins.md#check-what-is-available-first)).
+
+| Evidence                     | Preferred MCP path                                                                                                     | CLI fallback                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Execution history and steps  | `builtin/job-execution-review` / `builtin/job-execution-inspect` in code mode                                          | `b2c job search`; check `--help` for filters                   |
+| A run's log entries          | `logs_search` `advanced: 'thread:"<jobId>"'` from the run's start to a minute after its end, when the Logs API answers | `b2c logs search --lcql 'thread:"JOB_ID"' --from ... --to ...` |
+| Known execution log          | `webdav_get` with the returned `logFilePath`                                                                           | `b2c job log JOB_ID EXECUTION_ID`                              |
+| Expected product/data change | Discover the relevant Admin operation and select affected fields                                                       | Relevant CLI/data workflow if supported                        |
+| Code-version clues           | `builtin/code-version-inspect` in code mode                                                                            | `b2c code list`; modification time is not activation history   |
 
 Read `skill://mcp/b2c-mcp-scapi/SKILL.md` before code mode. Use its search/discovery
 contract; project/instance context belongs on tool calls. Authentication is
@@ -43,7 +50,13 @@ managed. Do not export tokens or use ambient fetch inside code mode.
    not `stepExecutions`; use `builtin/job-execution-inspect` if steps matter.
    A POST search can be blocked by Safety Mode;
    explain the denied read operation rather than weakening policy.
-3. Read the selected execution's `logFilePath` with `webdav_get`; it accepts
+3. When the Logs API answers, search the run's entries first:
+   `thread:"<jobId>"` over the run's `start_time` to a minute after its
+   `end_time`, with `level` to find the first error. It returns a `total` and
+   works after the log file has rotated
+   ([signal joins](skill://b2c-ops/b2c-production-triage/references/signal-joins.md#job-runs-and-logs)).
+   Otherwise, or for the file exactly as written, read the selected
+   execution's `logFilePath` with `webdav_get`; it accepts
    `/Sites/LOGS/...` paths. Inspect size via `webdav_list`; read a bounded range
    and continue via byte `nextOffset` only as needed, or use `tail: true` for the
    end. Download with `webdav_get_to_file` for local analysis. Use recent-log
