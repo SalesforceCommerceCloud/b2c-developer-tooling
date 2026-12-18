@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "b2c-agentic",
-  "version": "1.16.3",
+  "version": "1.17.0",
   "description": "Agentic Commerce Search (ACS) workflow skills for B2C Commerce customers and partners: prepare, check, and validate your site.",
   "author": {
     "name": "Salesforce"
@@ -28,7 +28,9 @@
         "longDescription": "Agentic Commerce Search (ACS) workflow skills for B2C Commerce: from the discovery questionnaire to checking and validating your setup.",
         "developerName": "Salesforce",
         "category": "Productivity",
-        "capabilities": ["Read"],
+        "capabilities": [
+          "Read"
+        ],
         "logo": "./assets/logo.svg",
         "composerIcon": "./assets/logo.svg",
         "brandColor": "#0D9DDA",

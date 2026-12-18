@@ -1,5 +1,13 @@
 # Change Log
 
+## 1.13.1
+
+### Patch Changes
+
+- Updated dependencies [[`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea), [`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea)]:
+  - @salesforce/b2c-tooling-sdk@2.20.0
+  - @salesforce/b2c-script-types@26.9.0
+
 ## 1.13.0
 
 ### Minor Changes
