@@ -1,5 +1,11 @@
 # @salesforce/b2c-agent-plugins
 
+## 1.17.0
+
+### Minor Changes
+
+- [#907](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/907) [`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea) - Add the `b2c-agentic` plugin for Agentic Commerce Search (ACS). Its first skill, `agentic-search-questionnaire`, checks your discovery questionnaire before you submit it, explains what to fill in, and writes a completed copy. (Thanks [@dchannegowdaCimulate](https://github.com/dchannegowdaCimulate)!)
+
 ## 1.16.4
 
 ### Patch Changes

@@ -1,5 +1,18 @@
 # @salesforce/b2c-tooling-sdk
 
+## 2.20.0
+
+### Minor Changes
+
+- [#907](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/907) [`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea) - Add `[BETA] b2c agentic-search questionnaire` commands (`read`, `check`, `report`, `complete`) to check an Agentic Commerce Search discovery questionnaire, report what is missing or invalid, and write a completed copy. The SDK exposes them as the beta `@salesforce/b2c-tooling-sdk/agentic-search-questionnaire` module. (Thanks [@dchannegowdaCimulate](https://github.com/dchannegowdaCimulate)!)
+
+- [#907](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/907) [`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea) - Serve the `b2c-agentic` skills through the MCP `skills_read` tool. (Thanks [@dchannegowdaCimulate](https://github.com/dchannegowdaCimulate)!)
+
+### Patch Changes
+
+- Updated dependencies [[`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea)]:
+  - @salesforce/b2c-agent-plugins@1.17.0
+
 ## 2.19.0
 
 ### Minor Changes
