@@ -28,7 +28,7 @@ copilot plugin install b2c-agentic@b2c-developer-tooling
 
 **Codex:** open the repo as a workspace, restart Codex, then install from the **B2C Developer Tooling** marketplace in the plugin directory.
 
-For file-copy install to any supported IDE, use `b2c setup skills b2c-agentic`. See the [install guide](https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/agent-skills) for details.
+For other IDEs and agents, see the [install guide](https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/agent-skills#quick-start). B2C MCP users get these skills through the MCP server without a separate install.
 
 ## Adding a skill
 
