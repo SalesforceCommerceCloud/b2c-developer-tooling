@@ -15,7 +15,7 @@ export type {SafetyAction, SafetyRule, SafetyOperation, SafetyEvaluation} from '
 export {isValidSafetyAction, normalizeSafetyRule, VALID_SAFETY_ACTIONS} from './types.js';
 
 // Core safety config and levels
-export type {SafetyLevel, SafetyConfig, SafetyConfigFragment} from './safety-middleware.js';
+export type {SafetyLevel, SafetyConfig, SafetyConfigFragment, ResolveSafetyOptions} from './safety-middleware.js';
 export {
   SafetyBlockedError,
   SafetyConfirmationRequired,
@@ -28,12 +28,31 @@ export {
   parseSafetyLevelString,
   resolveEffectiveSafetyConfig,
   loadGlobalSafetyConfig,
+  hasSafetyRestrictions,
+  isSafetyConfigured,
 } from './safety-middleware.js';
+
+// Production and staging defaults
+export type {InstanceSafetyDefault, SafetyInstanceType, SafetyTarget} from './instance-defaults.js';
+export {
+  INSTANCE_SAFETY_DEFAULTS,
+  classifyInstance,
+  getInstanceSafetyDefault,
+  instanceTypeFromHostname,
+  instanceTypeFromTenantId,
+  operationTargetsInstance,
+} from './instance-defaults.js';
 
 // SafetyGuard
 export {SafetyGuard, extractJobIdFromPath, isOperationAlwaysBlocked} from './safety-guard.js';
-export {READ_ONLY_SEARCH_PATHS, isReadOnlySearch} from './read-only-searches.js';
+export {
+  READ_METHODS,
+  READ_ONLY_QUERY_HOSTS,
+  READ_ONLY_SEARCH_PATHS,
+  isReadOnlyRequest,
+  isReadOnlySearch,
+} from './read-only-searches.js';
 
 // Confirmation utility
 export type {ConfirmHandler} from './with-confirmation.js';
-export {withSafetyConfirmation} from './with-confirmation.js';
+export {approvalScope, rememberApprovals, withSafetyConfirmation} from './with-confirmation.js';

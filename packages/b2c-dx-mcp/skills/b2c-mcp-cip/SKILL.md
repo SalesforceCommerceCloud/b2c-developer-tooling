@@ -89,9 +89,9 @@ CIP SQL is Apache Calcite. Common parse errors:
 - For period AOV, divide summed revenue by summed orders; never average daily AOVs.
   Zero orders means undefined AOV; missing dates mean no returned rows, not proven
   zero sales. Fix complete calendar-week boundaries in the chosen timezone.
-- Safety Mode applies. CIP uses POST even for metadata and SELECT;
-  READ_ONLY can block these calls. Explain the specific restriction and use only
-  authorized, narrowly scoped exceptions. Skill acknowledgment is not authorization.
+- Safety Mode treats CIP queries as reads, so READ_ONLY and the production
+  default allow them; a custom CIP host is not recognized. If a call is blocked,
+  explain the specific restriction and use only authorized, narrowly scoped exceptions. Skill acknowledgment is not authorization.
 - Claude artifacts and dashboards cannot call `cip_query`. Embed the results;
   never allowlist this server's tools as artifact connectors, or shared copies
   fail with **Connectors needed**.

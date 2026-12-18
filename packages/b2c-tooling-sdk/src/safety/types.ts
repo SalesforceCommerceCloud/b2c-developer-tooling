@@ -26,7 +26,8 @@ export type SafetyAction = 'allow' | 'block' | 'confirm';
  * - `method` + `path`: Matches HTTP requests by method and URL path
  * - `operationId` / `api`: Match SCAPI requests made through `createScapiRequest` (code mode)
  *   by the schema operation ID (e.g. `getProduct`) or API ID (e.g. `product/products/v1`)
- * - `readOnlySearch`: Matches the search POSTs that `READ_ONLY` allows (see `READ_ONLY_SEARCH_PATHS`)
+ * - `readOnlySearch`: Matches the search POSTs that `READ_ONLY` allows (see `READ_ONLY_SEARCH_PATHS`
+ *   and `READ_ONLY_QUERY_HOSTS`)
  * - `job`: Matches job execution by job ID (extracted from SCAPI or OCAPI URLs)
  * - `command`: Matches CLI commands by oclif command ID (e.g., "sandbox:delete")
  *
@@ -111,6 +112,12 @@ export interface SafetyEvaluation {
   operation: SafetyOperation;
   /** The rule that matched, or undefined if the level default was used. */
   rule?: SafetyRule;
+  /**
+   * What decided the action: a configured `rule`, the safety `level`, the
+   * `instance-default` policy for a production or staging instance, or a
+   * `temporary` exemption. Undefined only for evaluations built by callers.
+   */
+  source?: 'instance-default' | 'level' | 'rule' | 'temporary';
 }
 
 /**

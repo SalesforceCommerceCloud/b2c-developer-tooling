@@ -22,6 +22,7 @@ import {
 } from '@salesforce/b2c-tooling-sdk/auth';
 import {preloadEnvFile, takePreloadedEnvFile, type ResolvedB2CConfig} from '@salesforce/b2c-tooling-sdk/config';
 import {Telemetry} from '@salesforce/b2c-tooling-sdk/telemetry';
+import {resetAgentContext} from '@salesforce/b2c-tooling-sdk/ux';
 import {isolateConfig, restoreConfig} from '@salesforce/b2c-tooling-sdk/test-utils';
 import {stubParse} from '../helpers/stub-parse.js';
 import * as fs from 'node:fs';
@@ -254,6 +255,91 @@ describe('cli/base-command', () => {
       stubParse(command);
       await command.init();
       expect(command.testGetBaseConfigOptions().defaultConfigPath).to.equal(dwJson);
+    });
+  });
+
+  describe('production and staging safety defaults', () => {
+    const saved: Record<string, string | undefined> = {};
+    const setEnv = (values: Record<string, string | undefined>) => {
+      for (const [name, value] of Object.entries(values)) {
+        if (!(name in saved)) saved[name] = process.env[name];
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      resetAgentContext();
+    };
+    const send = async (method: string) => {
+      const [middleware] = globalMiddlewareRegistry.getMiddleware('ocapi');
+      if (!middleware) return 'no-middleware';
+      try {
+        await middleware.onRequest!({
+          request: new Request('https://production-eu01-acme.demandware.net/s/-/dw/data/v24_5/products/p1', {method}),
+        } as never);
+        return 'sent';
+      } catch (error) {
+        return (error as Error).name;
+      }
+    };
+
+    let tempDir: string;
+    const useInstance = (hostname: string, tenantId: string) => {
+      const file = path.join(tempDir, 'dw.json');
+      fs.writeFileSync(file, JSON.stringify({hostname, 'tenant-id': tenantId}));
+    };
+
+    beforeEach(() => {
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'base-command-safety-'));
+      useInstance('production-eu01-acme.demandware.net', 'abcd_prd');
+    });
+
+    afterEach(() => {
+      fs.rmSync(tempDir, {recursive: true, force: true});
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+        delete saved[name];
+      }
+      resetAgentContext();
+    });
+
+    it('applies the production default when an AI agent runs the CLI', async () => {
+      setEnv({SFCC_AGENT: 'test-agent'});
+      stubParse(command, {config: path.join(tempDir, 'dw.json')});
+      await command.init();
+      expect(await send('PATCH')).to.equal('SafetyBlockedError');
+      expect(await send('GET')).to.equal('sent');
+    });
+
+    it('keeps scripts, CI/CD and terminal users on their own settings', async () => {
+      setEnv({SFCC_AGENT: ''});
+      stubParse(command, {config: path.join(tempDir, 'dw.json')});
+      await command.init();
+      expect(await send('PATCH')).to.equal('no-middleware');
+    });
+
+    it('lets SFCC_SAFETY_LEVEL opt an agent out of the default', async () => {
+      setEnv({SFCC_AGENT: 'test-agent', SFCC_SAFETY_LEVEL: 'NONE'});
+      stubParse(command, {config: path.join(tempDir, 'dw.json')});
+      await command.init();
+      expect(await send('PATCH')).to.equal('no-middleware');
+    });
+
+    it('tells agents why a staging change cannot be approved', async () => {
+      setEnv({SFCC_AGENT: 'test-agent'});
+      useInstance('staging-eu01-acme.demandware.net', 'abcd_stg');
+      stubParse(command, {config: path.join(tempDir, 'dw.json')});
+      await command.init();
+      const [middleware] = globalMiddlewareRegistry.getMiddleware('ocapi');
+      const error = await Promise.resolve(
+        middleware!.onRequest!({
+          request: new Request('https://staging-eu01-acme.demandware.net/s/-/dw/data/v24_5/products/p1', {
+            method: 'PATCH',
+          }),
+        } as never),
+      ).catch((error_: unknown) => error_ as Error);
+      expect((error as Error).name).to.equal('SafetyConfirmationRequired');
+      const thrown = await command.testCatch(error as Error).catch((error_: unknown) => error_ as Error);
+      expect((thrown as Error).message).to.include('cannot ask for approval while an AI agent runs it');
     });
   });
 

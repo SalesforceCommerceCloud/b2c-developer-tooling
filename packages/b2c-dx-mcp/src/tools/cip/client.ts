@@ -11,10 +11,7 @@ import {
   normalizeTenantId,
   MiddlewareRegistry,
   globalMiddlewareRegistry,
-  createSafetyMiddleware,
 } from '@salesforce/b2c-tooling-sdk/clients';
-import {getB2CConfigDirectory} from '@salesforce/b2c-tooling-sdk/config';
-import {SafetyGuard, resolveEffectiveSafetyConfig, loadGlobalSafetyConfig} from '@salesforce/b2c-tooling-sdk/safety';
 import type {Services} from '../../services.js';
 
 export function resolveCipClient(services: Services, signal: AbortSignal, staging?: boolean) {
@@ -39,30 +36,11 @@ export function resolveCipClient(services: Services, signal: AbortSignal, stagin
   const url = new URL(host.includes('://') ? host : `https://${host}`);
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
     throw new Error('CIP_CONFIG_REQUIRED: cipHost must be an HTTPS hostname without credentials or a path.');
-  const safetyEnvironment = Object.fromEntries(
-    ['SFCC_SAFETY_LEVEL', 'SFCC_SAFETY_CONFIRM', 'SFCC_SAFETY_CONFIG'].map((name) => [
-      name,
-      services.getEnvironmentVariable(name),
-    ]),
-  );
-  const guard = new SafetyGuard(
-    resolveEffectiveSafetyConfig(
-      config.values.safety,
-      loadGlobalSafetyConfig(
-        getB2CConfigDirectory(),
-        safetyEnvironment,
-        services.getResolution().projectDirectory.path,
-      ),
-      safetyEnvironment,
-    ),
-  );
+  const safety = services.createSafetyMiddleware();
   // Replace only the startup policy with this call's resolved project policy; retain plugin middleware.
   const middlewareRegistry = new (class extends MiddlewareRegistry {
     override getMiddleware() {
-      return [
-        ...globalMiddlewareRegistry.getMiddleware('cip', {exclude: ['cli-safety-guard']}),
-        createSafetyMiddleware(guard),
-      ];
+      return [...globalMiddlewareRegistry.getMiddleware('cip', {exclude: ['cli-safety-guard']}), safety];
     }
   })();
   const scope = `SALESFORCE_COMMERCE_API:${instance}`;

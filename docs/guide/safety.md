@@ -11,8 +11,11 @@ Choose settings for each instance or share a policy across your projects.
 
 All three use the same safety configuration format. Approval prompts are
 available for [supported actions](#confirmation-mode).
-**Safety Mode is off by default** (`NONE`). It adds controls alongside your
-B2C Commerce permissions; it does not grant access you do not already have.
+For your own work, Safety Mode is off by default (`NONE`). When an AI assistant
+works with a production or staging instance, [default protections](#instance-defaults)
+apply until you configure Safety Mode yourself. Safety Mode adds controls
+alongside your B2C Commerce permissions; it does not grant access you do not
+already have.
 
 ## Start with an instance policy {#quick-start}
 
@@ -36,6 +39,66 @@ want to restrict writes, choose `READ_ONLY` instead. See
 [Configuration](./configuration) for single-instance files, named instances, and
 shared defaults.
 
+## Defaults for production and staging {#instance-defaults}
+
+When an AI assistant works with a production or staging instance, Safety Mode
+applies these defaults:
+
+| Instance   | Default                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| Production | Read-only. Requests that change data are blocked; GET requests and [known searches](#read-only-searches) are allowed. |
+| Staging    | Requests that change data need your approval; reads are allowed.                                  |
+
+Sandboxes and development instances have no default.
+
+The defaults apply to the [B2C DX MCP server](#mcp), and to the CLI when an AI
+coding agent runs it. They don't apply to the IDE Extension, or to the CLI run
+from your own terminal, a script, or CI, so existing automation keeps working.
+
+The instance type comes from the tenant ID (`abcd_prd`, `abcd_stg`), or from the
+hostname when no tenant ID is configured: `production-…` and `staging-…` hosts on
+`demandware.net`. A custom (vanity) hostname can't be classified; set `tenantId`
+for that instance so the defaults apply.
+
+The defaults cover requests to that instance: its OCAPI, WebDAV, and Commerce API
+(SCAPI) endpoints, SLAS administration for its tenant, and
+[CIP analytics queries](./analytics-reports-cip-ccac), which are treated as reads.
+Documentation lookups, Managed Runtime, On-Demand Sandbox, and Account Manager
+requests are not affected.
+
+Under the read-only default, WebDAV uploads, moves, copies, and new folders count
+as changes, just as with an explicit `READ_ONLY` level.
+
+The defaults apply only until you configure Safety Mode yourself. Any safety
+setting replaces them: a `safety` object on the instance (a level, `confirm`, or
+rules), a [global safety file](#global-safety-config), `SFCC_SAFETY_LEVEL`, or
+`SFCC_SAFETY_CONFIRM=true`. Your settings then decide on their own, so include the
+protection you want for production and staging. To turn the defaults off for an
+instance without other restrictions, set its level to `NONE`:
+
+```json
+{
+  "tenantId": "abcd_stg",
+  "safety": {"level": "NONE"}
+}
+```
+
+A global safety file replaces the defaults for every instance, even if its rules
+are about something else, such as blocking sandbox deletion. `b2c setup inspect`
+shows whether a default applies to the selected instance. An unrecognized level,
+`confirm` value, or rule in `dw.json` is ignored with a configuration warning;
+on its own, it does not replace the defaults.
+
+When an agent runs the CLI against staging, it cannot answer an approval prompt,
+so a change that needs approval fails with a message asking the user to run the
+command themselves or to use the MCP server, which can ask for approval.
+
+The CLI detects agents from environment variables that agent tools set. A
+terminal opened from an agent tool (for example a shell command run inside the
+agent's session) can inherit them, so commands you run there count as agent
+runs. Run them from a regular terminal, set `SFCC_AGENT=0` for that command, or
+configure Safety Mode for the instance.
+
 ## Choose a safety level {#safety-levels}
 
 Choose a starting level, then add rules for exceptions. These settings
@@ -46,7 +109,7 @@ jobs, and sandbox management.
 | ----------- | ------------------------------------------------------------- | ----------------------------------------------------------- |
 | `NONE`      | No level-based restrictions; explicit rules still apply.       | Confirm or block only the operations you select with rules. |
 | `NO_DELETE` | Blocks DELETE; POST, PUT, and PATCH remain allowed.            | Allow writes while blocking DELETE requests.               |
-| `READ_ONLY` | Blocks POST, PUT, PATCH, and DELETE, except known searches.    | Inspect data, then allow or approve selected changes.      |
+| `READ_ONLY` | Allows reads, known searches, and CIP queries; blocks other requests, including WebDAV uploads, moves, and new folders. | Inspect data, then allow or approve selected changes.      |
 
 For "ask before changes, block deletes," start with the
 [shared SCAPI approval example](#global-scapi-confirmation). It uses `READ_ONLY`
@@ -99,6 +162,11 @@ An interactive `b2c code deploy` asks for confirmation. With piped input or in
 CI, it is blocked because nobody can answer the prompt. Approving the command
 does not override other safety rules that apply to its actions.
 
+API requests that need approval, from a `confirm` rule or `confirm: true`, also
+ask in an interactive terminal. Approving one also covers other requests that need
+approval for the same reason for the rest of the command; DELETE requests are
+approved separately from other changes.
+
 ### MCP and AI assistants {#mcp}
 
 You can ask your assistant to investigate data without changing it, or require
@@ -122,10 +190,18 @@ each change that needs approval. Check the target and proposed change, then
 approve to continue or decline to stop. See the
 [product creation example](#scapi-code-mode-example).
 
+Other B2C MCP tools, such as code deployment, WebDAV uploads, and site archive imports, ask
+in the same way. The prompt shows the request, the instance, and why it needs
+approval. Approving covers other changes held for the same reason for the rest of
+that tool call, so a deployment asks once for its uploads and activation rather
+than for each request. DELETE requests are approved separately.
+
 Your assistant app must support approval prompts from connected tools. If it
-cannot show the prompt, the change is blocked. Other B2C MCP tools currently
-block actions that require Safety Mode approval. Your app may also ask permission
+cannot show the prompt, the change is blocked. Your app may also ask permission
 to use a tool; that separate permission does not approve the specific change.
+
+Production and staging instances have [default protections](#instance-defaults)
+for your assistant even without a `safety` configuration.
 
 SCAPI Code Mode uses the same safety settings from `dw.json`, global safety
 configuration, and environment variables. No separate code mode setup is needed.
@@ -187,7 +263,8 @@ allows POST to a fixed list of checked search endpoints, for example SCAPI
 `/operation/jobs/v1/organizations/*/job-execution-search`, the Logs API search
 (`b2c logs search` and the MCP `logs_search` tool), and OCAPI Data API
 `product_search` and `job_execution_search`. A search that isn't on the list stays
-blocked.
+blocked. CIP analytics queries (`b2c cip` and the MCP `cip_*` tools) also count as
+reads; a custom CIP host set with `--cip-host` or `SFCC_CIP_HOST` does not.
 
 Rules are checked first, so you can still block a listed search:
 
@@ -450,13 +527,13 @@ the safety level do not need approval.
 
 | Where you work                                                                          | What happens                                                                                                                              |
 | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| CLI in a terminal                            | Command rules ask in the terminal. Individual API requests can also ask where supported; otherwise the action is blocked. |
+| CLI in a terminal                            | Command rules and API requests ask in the terminal. Approving a request covers others held for the same reason for the rest of the command; deletes are approved separately. |
 | IDE Extension                                | Supported commands and sandbox actions show a **Proceed** dialog. Actions that need approval but have no dialog are blocked. |
 | Assistant data tasks through SCAPI Code Mode  | Asks before each action that needs approval. Your assistant app must support these prompts; otherwise the action is blocked. |
-| Other B2C MCP tools                          | Actions that require Safety Mode approval are currently blocked. |
-| Automated scripts and CI without user input  | Actions that require approval are blocked because nobody can answer the prompt. |
+| Other B2C MCP tools                          | Asks before a request that needs approval; approving covers others held for the same reason for the rest of the tool call, with deletes approved separately. Your assistant app must support these prompts; otherwise the action is blocked. |
+| Automated scripts, CI, and AI agents running the CLI | Actions that require approval are blocked because nobody can answer the prompt. |
 
-For assistant tasks, approving one change does not approve later changes.
+In SCAPI Code Mode, approving one change does not approve later changes.
 Declining stops the task, but does not undo changes already made.
 
 `SFCC_SAFETY_CONFIRM=true` or `1` has the same effect as `confirm: true`. If any
@@ -540,6 +617,9 @@ connection. The file contains the safety object directly:
 - **Rules:** instance rules are checked before global rules. The first match
   decides the outcome, so an instance rule can make an exception to a global rule.
 - **No matching rule:** the safety level decides whether the request can proceed.
+- **Production and staging defaults:** apply only when no source configures
+  safety. A global file or environment setting replaces them for every instance.
+  See [defaults for production and staging](#instance-defaults).
 
 For example, an instance's `NONE` level cannot lower a global `READ_ONLY` level.
 An instance's explicit `allow` rule can still permit a particular request.

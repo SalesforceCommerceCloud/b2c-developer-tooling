@@ -18,6 +18,7 @@ import {Services} from '../../src/services.js';
 import {createCartridgesTools} from '../../src/tools/cartridges/index.js';
 import {createToolAdapter, jsonResult} from '../../src/tools/adapter.js';
 import type {ProjectContextInput} from '../../src/tools/project-context.js';
+import {ToolInteractions} from '../../src/utils/tool-interactions.js';
 
 describe('per-call MCP safety', () => {
   let root: string;
@@ -214,5 +215,67 @@ describe('per-call MCP safety', () => {
     expect(blocked.isError).to.equal(true);
     expect(allowed.isError, JSON.stringify(allowed)).not.to.equal(true);
     expect(requests).to.have.length(1);
+  });
+
+  describe('production and staging defaults', () => {
+    const production = {hostname: 'production-eu01-acme.demandware.net', 'tenant-id': 'abcd_prd'};
+    const staging = {hostname: 'staging-eu01-acme.demandware.net', 'tenant-id': 'abcd_stg'};
+    const text = (result: {content: unknown[]}) => (result.content[0] as {text: string}).text;
+
+    it('makes production read-only unless the instance sets its own level', async () => {
+      await configure({}, production);
+      const blocked = await deploy.handler(args());
+      expect(blocked.isError).to.equal(true);
+      expect(text(blocked)).to.include('production instance');
+      expect(requests).to.have.length(0);
+
+      await configure({level: 'NONE'}, production);
+      expect((await deploy.handler(args())).isError).not.to.equal(true);
+      expect(requests.length).to.be.greaterThan(0);
+    });
+
+    it('does not apply to development instances or sandboxes', async () => {
+      await configure({}, {hostname: 'abcd-001.dx.commercecloud.salesforce.com', 'tenant-id': 'abcd_001'});
+      expect((await deploy.handler(args())).isError).not.to.equal(true);
+    });
+
+    it('fails staging changes when the client cannot ask for approval', async () => {
+      await configure({}, staging);
+      const result = await deploy.handler(args());
+      expect(result.isError).to.equal(true);
+      expect(text(result)).to.include('staging instance');
+      expect(text(result)).to.include('cannot ask the user for approval');
+      expect(requests).to.have.length(0);
+    });
+
+    it('asks once to approve staging changes and then finishes the call', async () => {
+      await configure({}, staging);
+      const interactions = new ToolInteractions();
+      const first = await interactions.run({form: true, url: false}, () => deploy.handler(args()));
+      const state = (first as {requestState?: string}).requestState;
+      const [[key, prompt]] = Object.entries(
+        (first as {inputRequests?: Record<string, {params: {message: string}}>}).inputRequests!,
+      );
+      expect(prompt.params.message).to.include('PUT');
+      expect(prompt.params.message).to.include('staging-eu01-acme.demandware.net');
+      expect(requests).to.have.length(0);
+
+      const done = await interactions.resume(state!, {[key]: {action: 'accept'}});
+      expect(done.isError, JSON.stringify(done)).not.to.equal(true);
+      expect(requests.map((request) => request.method)).to.include.members(['PUT', 'POST', 'DELETE']);
+    });
+
+    it('stops the call when the user declines', async () => {
+      await configure({}, staging);
+      const interactions = new ToolInteractions();
+      const first = await interactions.run({form: true, url: false}, () => deploy.handler(args()));
+      const [key] = Object.keys((first as {inputRequests?: Record<string, unknown>}).inputRequests!);
+      const done = await interactions.resume((first as {requestState?: string}).requestState!, {
+        [key]: {action: 'decline'},
+      });
+      expect(done.isError).to.equal(true);
+      expect(text(done)).to.include('cancelled');
+      expect(requests).to.have.length(0);
+    });
   });
 });

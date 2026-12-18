@@ -142,6 +142,7 @@ export type {
   LoggingMiddlewareConfig,
   UserAgentConfig,
   RateLimitMiddlewareConfig,
+  SafetyMiddlewareOptions,
 } from './middleware.js';
 
 // User-Agent provider (auto-registers on import)

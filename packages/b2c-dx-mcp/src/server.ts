@@ -26,7 +26,7 @@ import {z, type ZodRawShape} from 'zod';
 import type {Telemetry} from '@salesforce/b2c-tooling-sdk/telemetry';
 import {getLogger} from '@salesforce/b2c-tooling-sdk/logging';
 import {redactAccessTokens} from '@salesforce/b2c-tooling-sdk/clients';
-import {BrowserLoginContinuations} from './utils/browser-login.js';
+import {ToolInteractions} from './utils/tool-interactions.js';
 import {ProjectDirectoryGate} from './utils/project-directory-gate.js';
 import {ToolTasks, type ToolCallRetry, type ToolCallTask} from './tasks.js';
 import type {ContentRead, McpPrompt, McpToolConfig, ToolContext} from './utils/types.js';
@@ -198,10 +198,10 @@ type StandardJsonSchemaProps = z.ZodType['~standard'] & {
 };
 
 export class B2CDxMcpServer extends McpServer {
-  private readonly browserLogins = new BrowserLoginContinuations<CallChannel>();
   private readonly cleanup?: () => Promise<void>;
   private clientLogged = false;
   private closePromise?: Promise<void>;
+  private readonly interactions = new ToolInteractions<CallChannel>();
   /** The 2025-era client's `roots/list` result, refreshed when the client reports a change. */
   private legacyRoots?: Promise<unknown>;
   private readonly projectDirectories: ProjectDirectoryGate;
@@ -301,8 +301,8 @@ export class B2CDxMcpServer extends McpServer {
         inputResponses: context.mcpReq?.inputResponses,
         requestState: context.mcpReq?.requestState?.(),
       };
-      const resumed = this.browserLogins.isContinuation(retry.requestState)
-        ? this.browserLogins.channel(retry.requestState)
+      const resumed = this.interactions.isContinuation(retry.requestState)
+        ? this.interactions.channel(retry.requestState)
         : undefined;
       const channel = resumed ?? new CallChannel();
 
@@ -327,10 +327,15 @@ export class B2CDxMcpServer extends McpServer {
           if (!decision.ok) return decision.result;
           toolContext = decision.context;
         }
-        // A retry after a browser login resumes the original call instead of running the handler again.
-        const result = this.browserLogins.isContinuation(requestState)
-          ? await this.browserLogins.resume(requestState, inputResponses, channel.signal)
-          : await this.browserLogins.run(elicitation?.url !== undefined, () => handler(args, toolContext), channel);
+        // A retry after the user answered a question (an approval, a browser login)
+        // resumes the original call instead of running the handler again.
+        const result = this.interactions.isContinuation(requestState)
+          ? await this.interactions.resume(requestState, inputResponses, channel.signal)
+          : await this.interactions.run(
+              {form: toolContext.supportsElicitation === true, url: elicitation?.url !== undefined},
+              () => handler(args, toolContext),
+              channel,
+            );
         if (!result.isError) {
           for (const read of contentReads) this.telemetry?.sendEvent('CONTENT_READ', {...read, via: name});
         }

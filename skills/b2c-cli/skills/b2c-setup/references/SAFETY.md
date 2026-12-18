@@ -26,7 +26,7 @@ Include the hostname, the exact command, and what changes. Ask again if the plan
 
 ## Safety Mode
 
-Safety Mode adds a second check that also applies to your assistant. Add a policy to each shared instance in `dw.json`:
+Safety Mode adds a second check that also applies to your assistant. When an agent runs the CLI or uses the MCP server, production instances are read-only and staging changes need approval by default, identified by tenant ID (`_prd`, `_stg`) or `production-`/`staging-` hostname. Any safety configuration (an instance `safety` object, a global `safety.json`, or `SFCC_SAFETY_*` environment variables) replaces the defaults. Add a policy to each shared instance in `dw.json`:
 
 ```json
 {
@@ -50,4 +50,4 @@ Safety Mode adds a second check that also applies to your assistant. Add a polic
 }
 ```
 
-With `confirm: true`, blocked actions ask for approval in an interactive terminal and are blocked in CI. To require approval for specific commands everywhere, add command rules such as `{"command": "job:import", "action": "confirm"}`. An assistant running commands has no terminal to answer the prompt, so those commands are blocked. Give the user the command to run in their own terminal; do not change or remove the safety policy to get past a block. See the [Safety Mode guide](https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/safety.md) (`b2c docs read guide-safety`).
+With `confirm: true`, blocked actions ask for approval in an interactive terminal and are blocked in CI. To require approval for specific commands everywhere, add command rules such as `{"command": "job:import", "action": "confirm"}`. An assistant running commands has no terminal to answer the prompt, so those commands are blocked (including staging changes under the default). Give the user the command to run in their own terminal; do not change or remove the safety policy to get past a block. See the [Safety Mode guide](https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/safety.md) (`b2c docs read guide-safety`).

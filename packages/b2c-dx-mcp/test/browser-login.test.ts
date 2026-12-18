@@ -9,7 +9,9 @@ import {Client} from '@modelcontextprotocol/client';
 import {InMemoryTransport, type ElicitResult} from '@modelcontextprotocol/server';
 import {serveStdio} from '@modelcontextprotocol/server/stdio';
 import {B2CDxMcpServer} from '../src/server.js';
-import {BrowserLoginContinuations, openBrowserForTool, SIGNED_IN_NOTE} from '../src/utils/browser-login.js';
+import {openBrowserForTool, SIGNED_IN_NOTE} from '../src/utils/browser-login.js';
+import {askToApproveRequest} from '../src/utils/safety-approval.js';
+import {ToolInteractions} from '../src/utils/tool-interactions.js';
 
 const LOGIN_URL = 'https://account.example.com/dwsso/oauth2/authorize?client_id=test';
 const API_LOGIN_URL = 'https://account.example.com/dwsso/oauth2/authorize?client_id=api';
@@ -105,6 +107,61 @@ for (const mode of ['legacy', '2026-07-28'] as const) {
       expect(tool.calls).to.equal(1);
     });
 
+    it('asks several questions in one call: two approvals, then a login', async () => {
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      let redirect!: (token: string) => void;
+      handle = serveStdio(
+        () => {
+          const server = new B2CDxMcpServer({name: 'approval-test', version: '1'}, {capabilities: {tools: {}}});
+          server.addTool('write_twice', 'Test', {}, async () => {
+            const evaluation = (path: string, rule: object) => ({
+              action: 'confirm' as const,
+              reason: `PUT ${path} needs approval`,
+              operation: {type: 'http' as const, method: 'PUT', path, url: `https://staging.example.com${path}`},
+              rule: {action: 'confirm' as const, ...rule},
+            });
+            const first = await askToApproveRequest(evaluation('/a', {path: '/a'}));
+            const second = await askToApproveRequest(evaluation('/b', {path: '/b'}));
+            const token = await new Promise<string>((resolve, reject) => {
+              redirect = resolve;
+              void openBrowserForTool(LOGIN_URL, {cancel: (reason) => reject(new Error(reason))});
+            });
+            return {content: [{type: 'text', text: `${first} ${second} ${token}`}]};
+          });
+          return server;
+        },
+        {transport: serverTransport},
+      );
+      client = new Client(
+        {name: 'approval-test', version: '1'},
+        {
+          versionNegotiation: mode === 'legacy' ? {mode: 'legacy'} : {mode: {pin: mode}},
+          capabilities: {elicitation: {form: {}, url: {}}},
+        },
+      );
+      await client.connect(clientTransport);
+      const prompts: Array<{message: string; mode?: string}> = [];
+      client.setRequestHandler('elicitation/create', async (request): Promise<ElicitResult> => {
+        const params = request.params as {message: string; mode?: string};
+        prompts.push(params);
+        if (params.mode === 'url') {
+          setTimeout(() => redirect('user-token'), 10);
+          return {action: 'accept'};
+        }
+        return {action: params.message.includes('/b') ? 'decline' : 'accept'};
+      });
+
+      const result = await client.callTool({name: 'write_twice', arguments: {}});
+
+      expect(result.content).to.deep.equal([
+        {type: 'text', text: 'true false user-token'},
+        {type: 'text', text: SIGNED_IN_NOTE},
+      ]);
+      expect(prompts.map((prompt) => prompt.mode ?? 'form')).to.deep.equal(['form', 'form', 'url']);
+      expect(prompts[0].message).to.include('PUT /a');
+      expect(prompts[0].message).to.include('staging.example.com');
+    });
+
     it('asks for each login a call starts, one after another', async () => {
       const tool = await connect({elicitation: {url: {}}});
       const urls: string[] = [];
@@ -139,24 +196,20 @@ for (const mode of ['legacy', '2026-07-28'] as const) {
   });
 }
 
-describe('BrowserLoginContinuations', () => {
-  it('runs the handler directly when the client cannot open URLs', async () => {
-    const continuations = new BrowserLoginContinuations();
-    const result = await continuations.run(false, async () => ({content: [{type: 'text', text: 'ok'}]}));
-    expect(result).to.deep.equal({content: [{type: 'text', text: 'ok'}]});
-  });
-
-  it('passes through results of calls that never start a login', async () => {
-    const continuations = new BrowserLoginContinuations();
-    const result = await continuations.run(true, async () => ({content: [{type: 'text', text: 'ok'}]}));
+describe('ToolInteractions', () => {
+  it('passes through results of calls that never ask anything', async () => {
+    const interactions = new ToolInteractions();
+    const result = await interactions.run({form: true, url: true}, async () => ({
+      content: [{type: 'text', text: 'ok'}],
+    }));
     expect(result).to.deep.equal({content: [{type: 'text', text: 'ok'}]});
   });
 
   it('rejects unknown continuations without running anything', async () => {
-    const continuations = new BrowserLoginContinuations();
-    expect(continuations.isContinuation('am-login.unknown')).to.equal(true);
-    expect(continuations.isContinuation('scapi-state')).to.equal(false);
-    const result = await continuations.resume('am-login.unknown');
+    const interactions = new ToolInteractions();
+    expect(interactions.isContinuation('interaction.unknown')).to.equal(true);
+    expect(interactions.isContinuation('scapi-state')).to.equal(false);
+    const result = await interactions.resume('interaction.unknown');
     expect(result.isError).to.equal(true);
   });
 });

@@ -694,7 +694,22 @@ export function createLoggingMiddleware(config?: string | LoggingMiddlewareConfi
  */
 import type {SafetyGuard} from '../safety/safety-guard.js';
 import type {SafetyOperation} from '../safety/types.js';
+import type {ConfirmHandler} from '../safety/with-confirmation.js';
 import {extractJobIdFromPath} from '../safety/safety-guard.js';
+import {SafetyBlockedError} from '../safety/safety-middleware.js';
+
+/**
+ * Options for {@link createSafetyMiddleware}.
+ */
+export interface SafetyMiddlewareOptions {
+  /**
+   * Asks the user to approve a request that needs confirmation. When it returns
+   * true the request is sent; when it returns false the request fails with
+   * {@link SafetyBlockedError}. Without a handler, the request fails with
+   * {@link SafetyConfirmationRequired}.
+   */
+  confirm?: ConfirmHandler;
+}
 
 /**
  * Creates safety middleware that evaluates HTTP requests against a SafetyGuard.
@@ -704,11 +719,13 @@ import {extractJobIdFromPath} from '../safety/safety-guard.js';
  * - {@link SafetyBlockedError} for blocked operations
  * - {@link SafetyConfirmationRequired} for operations needing confirmation
  *
- * Callers that want confirmation support should wrap their SDK calls with
+ * Pass `options.confirm` to ask the user inline instead of throwing
+ * {@link SafetyConfirmationRequired}, or wrap SDK calls with
  * {@link withSafetyConfirmation}. Otherwise, both error types propagate as errors.
  *
  * @param guard - The SafetyGuard instance
  * @param context - Operation identity for `operationId` / `api` rules, when the caller knows it
+ * @param options - Inline confirmation handler
  * @returns Middleware that evaluates operations against safety rules
  *
  * @example
@@ -721,18 +738,35 @@ import {extractJobIdFromPath} from '../safety/safety-guard.js';
 export function createSafetyMiddleware(
   guard: SafetyGuard,
   context?: Pick<SafetyOperation, 'api' | 'operationId'>,
+  options: SafetyMiddlewareOptions = {},
 ): Middleware {
   return {
     async onRequest({request}) {
       const path = new URL(request.url, 'http://dummy').pathname;
-      guard.assert({
+      const operation: SafetyOperation = {
         type: 'http',
         method: request.method,
         url: request.url,
         path,
         jobId: extractJobIdFromPath(path),
         ...context,
-      });
+      };
+      if (!options.confirm) {
+        guard.assert(operation);
+        return request;
+      }
+      const evaluation = guard.evaluate(operation);
+      if (evaluation.action === 'block') {
+        throw new SafetyBlockedError(evaluation.reason, request.method, request.url, guard.levelFor(evaluation));
+      }
+      if (evaluation.action === 'confirm' && !(await options.confirm(evaluation))) {
+        throw new SafetyBlockedError(
+          `Operation cancelled: ${evaluation.reason}`,
+          request.method,
+          request.url,
+          guard.levelFor(evaluation),
+        );
+      }
       return request;
     },
   };

@@ -539,8 +539,14 @@ export {
   isValidSafetyAction,
   VALID_SAFETY_ACTIONS,
   withSafetyConfirmation,
+  rememberApprovals,
+  hasSafetyRestrictions,
+  INSTANCE_SAFETY_DEFAULTS,
+  classifyInstance,
+  getInstanceSafetyDefault,
 } from './safety/index.js';
-export type {SafetyLevel, SafetyConfig, SafetyConfigFragment} from './safety/index.js';
+export type {SafetyLevel, SafetyConfig, SafetyConfigFragment, ResolveSafetyOptions} from './safety/index.js';
+export type {InstanceSafetyDefault, SafetyInstanceType, SafetyTarget} from './safety/index.js';
 export type {SafetyAction, SafetyRule, SafetyOperation, SafetyEvaluation, ConfirmHandler} from './safety/index.js';
 
 // Defaults

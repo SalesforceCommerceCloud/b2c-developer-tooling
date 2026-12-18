@@ -58,6 +58,24 @@ describe('config/sources', () => {
       });
     }
 
+    it('warns about safety settings it ignores, without opting out of the instance defaults', async () => {
+      const dwJsonPath = path.join(tempDir, 'dw.json');
+      fs.writeFileSync(
+        dwJsonPath,
+        JSON.stringify({
+          hostname: 'production-abcd-example.demandware.net',
+          safety: {level: 'READONLY', rules: [{method: 'GET', action: 'nope'}]},
+        }),
+      );
+
+      const {config, warnings} = await new ConfigResolver([new DwJsonSource()]).resolve();
+
+      expect(config.safety).to.equal(undefined);
+      expect(warnings.map((w) => w.code)).to.deep.equal(['INVALID_SAFETY_CONFIG', 'INVALID_SAFETY_CONFIG']);
+      expect(warnings[0].message).to.include('"READONLY"').and.include('dw.json');
+      expect(warnings[1].message).to.include('Safety rule 1');
+    });
+
     it('loads config from dw.json in current directory', async () => {
       const dwJsonPath = path.join(tempDir, 'dw.json');
       fs.writeFileSync(

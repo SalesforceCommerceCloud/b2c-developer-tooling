@@ -5,6 +5,7 @@
  */
 import {expect} from 'chai';
 import {readFileSync} from 'node:fs';
+import yaml from 'js-yaml';
 import {fileURLToPath} from 'node:url';
 import {loadScapiSchemas} from '@salesforce/b2c-tooling-sdk/scapi';
 import {READ_ONLY_SEARCH_PATHS, SafetyGuard, isReadOnlySearch} from '@salesforce/b2c-tooling-sdk/safety';
@@ -86,6 +87,13 @@ describe('safety/read-only-searches', () => {
     ) as {paths: Record<string, Record<string, unknown>>};
     for (const [path, item] of Object.entries(logsApi.paths)) {
       if (item.post) known.add(`/observability/logs/v1${path}`.replaceAll(/\{[^}]+\}/g, '*'));
+    }
+    // The SLAS shopper client's spec also ships with the SDK.
+    const slasShopper = yaml.load(
+      readFileSync(fileURLToPath(new URL('../../specs/slas-shopper-v1.yaml', import.meta.url)), 'utf8'),
+    ) as {paths: Record<string, Record<string, unknown>>};
+    for (const [path, item] of Object.entries(slasShopper.paths)) {
+      if (item.post) known.add(`/shopper/auth/v1/organizations/*${path}`);
     }
     const unknown = READ_ONLY_SEARCH_PATHS.filter((path) => !known.has(path));
     expect(unknown).to.deep.equal([]);

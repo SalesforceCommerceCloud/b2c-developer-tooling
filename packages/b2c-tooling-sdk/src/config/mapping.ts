@@ -229,6 +229,44 @@ export function mapDwJsonToNormalizedConfig(json: DwJsonConfig): NormalizedConfi
 }
 
 /**
+ * Reports `safety` values in a dw.json entry that {@link mapDwJsonToNormalizedConfig}
+ * ignores: an unrecognized level, or rules that fail validation. Ignored values
+ * leave the instance without the policy the user meant to set.
+ *
+ * @param safety - The raw `safety` object from a dw.json entry
+ * @param location - The file it came from, for the message
+ * @returns One warning per ignored value
+ */
+export function getDwJsonSafetyWarnings(safety: DwJsonConfig['safety'], location?: string): ConfigWarning[] {
+  if (!safety) return [];
+  const where = location ? ` in ${location}` : '';
+  const warnings: ConfigWarning[] = [];
+  if (safety.level !== undefined && parseSafetyLevelString(safety.level) === undefined) {
+    warnings.push({
+      code: 'INVALID_SAFETY_CONFIG',
+      message: `Safety level "${safety.level}"${where} is not valid and was ignored. Use NONE, NO_DELETE, NO_UPDATE, or READ_ONLY.`,
+      details: {field: 'safety.level', value: safety.level, ...(location ? {location} : {})},
+    });
+  }
+  if (safety.confirm !== undefined && typeof safety.confirm !== 'boolean') {
+    warnings.push({
+      code: 'INVALID_SAFETY_CONFIG',
+      message: `Safety confirm value ${JSON.stringify(safety.confirm)}${where} is not valid and was ignored. Use true or false.`,
+      details: {field: 'safety.confirm', value: safety.confirm, ...(location ? {location} : {})},
+    });
+  }
+  for (const [index, rule] of (safety.rules ?? []).entries()) {
+    if (normalizeSafetyRule(rule) !== undefined) continue;
+    warnings.push({
+      code: 'INVALID_SAFETY_CONFIG',
+      message: `Safety rule ${index + 1}${where} is not valid and was ignored. Each rule needs a valid action (allow, block, or confirm) and matchers of the right type.`,
+      details: {field: `safety.rules[${index}]`, rule, ...(location ? {location} : {})},
+    });
+  }
+  return warnings;
+}
+
+/**
  * Maps and validates safety config from dw.json to normalized format.
  */
 function mapDwJsonSafety(safety: DwJsonConfig['safety']): NormalizedConfig['safety'] {
@@ -239,14 +277,16 @@ function mapDwJsonSafety(safety: DwJsonConfig['safety']): NormalizedConfig['safe
     ?.map((r) => normalizeSafetyRule(r))
     .filter((r): r is SafetyRule => r !== undefined);
 
+  const confirm = typeof safety.confirm === 'boolean' ? safety.confirm : undefined;
+
   // Only return if there's at least one meaningful field
-  if (level === undefined && safety.confirm === undefined && (!rules || rules.length === 0)) {
+  if (level === undefined && confirm === undefined && (!rules || rules.length === 0)) {
     return undefined;
   }
 
   return {
     level,
-    confirm: safety.confirm,
+    confirm,
     rules: rules && rules.length > 0 ? rules : undefined,
   };
 }

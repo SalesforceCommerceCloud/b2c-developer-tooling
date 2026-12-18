@@ -23,6 +23,7 @@ import {listConfigKeys} from '../config-write.js';
 import {
   getPopulatedFields,
   kebabToCamelCase,
+  getDwJsonSafetyWarnings,
   mapDwJsonToNormalizedConfig,
   mapNormalizedConfigToDwJson,
 } from '../mapping.js';
@@ -210,7 +211,8 @@ export class DwJsonSource implements ConfigSource {
 
     logger.trace({location: result.path, scope, fields}, '[DwJsonSource] Loaded config');
 
-    return {config, location: result.path, scope, instanceCatalog};
+    const warnings = getDwJsonSafetyWarnings(result.config.safety, result.path);
+    return {config, location: result.path, scope, instanceCatalog, ...(warnings.length > 0 ? {warnings} : {})};
   }
 
   /**

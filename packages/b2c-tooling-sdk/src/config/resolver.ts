@@ -222,6 +222,7 @@ export class ConfigResolver {
       }
       if (result && result.config) {
         const {config: sourceConfig, instanceCatalog, location, scope} = result;
+        if (result.warnings) sourceWarnings.push(...result.warnings);
         const fields = getPopulatedFields(sourceConfig);
         if (fields.length === 0 && instanceCatalog?.length) {
           sourceInfos.push({

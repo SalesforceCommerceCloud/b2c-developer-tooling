@@ -38,6 +38,10 @@ export const READ_ONLY_SEARCH_PATHS: readonly string[] = [
   '/product/products/v1/organizations/*/unassigned-product-search',
   '/site/sites/v1/organizations/*/site-search',
   '/store/stores/v1/organizations/*/store-search',
+  // SLAS shopper sign-in: getting a token changes no commerce data. These are the
+  // routes the toolkit's shopper client calls (see specs/slas-shopper-v1.yaml).
+  '/shopper/auth/v1/organizations/*/oauth2/login',
+  '/shopper/auth/v1/organizations/*/oauth2/token',
   // OCAPI Data API
   '/s/*/dw/data/*/catalog_search',
   '/s/*/dw/data/*/catalogs/*/categories/*/category_product_assignment_search',
@@ -75,6 +79,20 @@ export const READ_ONLY_SEARCH_PATHS: readonly string[] = [
   '/s/*/dw/data/*/user_search',
 ];
 
+/**
+ * Hosts of the Commerce Intelligence Platform (CIP) SQL endpoint. CIP is a
+ * read-only reporting warehouse: every request is a protobuf POST carrying a
+ * query, so `READ_ONLY` treats POSTs to these hosts as reads. A custom
+ * `cipHost` is not on this list and needs an `allow` rule.
+ */
+export const READ_ONLY_QUERY_HOSTS: readonly string[] = [
+  'jdbc.analytics.commercecloud.salesforce.com',
+  'jdbc.stg.analytics.commercecloud.salesforce.com',
+];
+
+/** HTTP and WebDAV methods that only read. `READ_ONLY` blocks every other method. */
+export const READ_METHODS: readonly string[] = ['GET', 'HEAD', 'OPTIONS', 'PROPFIND'];
+
 let matchers: Minimatch[] | undefined;
 
 /** Removes trailing slashes (keeps a lone `/`). A loop instead of a regex, which backtracks on long runs of `/`. */
@@ -84,13 +102,33 @@ function trimTrailingSlashes(path: string): string {
   return path.slice(0, end);
 }
 
+function hostOf(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Returns true when a request is a POST to a known read-only search endpoint
- * (see {@link READ_ONLY_SEARCH_PATHS}).
+ * (see {@link READ_ONLY_SEARCH_PATHS}) or a CIP query (see {@link READ_ONLY_QUERY_HOSTS}).
+ *
+ * @param method - HTTP method
+ * @param path - URL pathname
+ * @param url - Full request URL; needed to recognize CIP queries
  */
-export function isReadOnlySearch(method: string, path: string): boolean {
+export function isReadOnlySearch(method: string, path: string, url?: string): boolean {
   if (method.toUpperCase() !== 'POST') return false;
+  const host = hostOf(url);
+  if (host && READ_ONLY_QUERY_HOSTS.includes(host)) return true;
   matchers ??= READ_ONLY_SEARCH_PATHS.map((pattern) => new Minimatch(pattern, {dot: true}));
   const normalized = trimTrailingSlashes(path);
   return matchers.some((matcher) => matcher.match(normalized));
+}
+
+/** Whether a request only reads: a read method, or a {@link isReadOnlySearch | known search}. */
+export function isReadOnlyRequest(method: string, path: string, url?: string): boolean {
+  return READ_METHODS.includes(method.toUpperCase()) || isReadOnlySearch(method, path, url);
 }

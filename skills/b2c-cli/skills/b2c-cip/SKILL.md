@@ -98,8 +98,9 @@ work. Prefer aggregate tables over fact joins. Use summed revenue / summed order
 for period AOV, not daily averages. Preserve null ratios, missing dates, currency,
 timezone, and coverage limits. Latest event date is not ingestion freshness.
 
-Safety Mode applies; CIP uses POST even for SELECT/metadata. Do not bypass a
-block. For 401/403, check credentials, role, and tenant filter without inferring
+Safety Mode treats CIP queries as reads, so `READ_ONLY` and the production
+default allow them. A custom CIP host is not recognized as a read. Do not bypass
+a block. For 401/403, check credentials, role, and tenant filter without inferring
 that every denial is a missing role. For quota/timeouts, narrow the window or
 query; no retry loops. Official
 [access and service limits](https://developer.salesforce.com/docs/commerce/b2c-commerce/guide/jdbc_access_guide.html).
