@@ -161,8 +161,8 @@ describe('operations/search/storefront-run', () => {
         path.join(dir, 'storefront-acs-on.json'),
         JSON.stringify({
           results: [
-            {query: 'a', searchParams: {added: {srule: 'best-match'}, addedRefinements: ['isRecipe=false']}},
-            {query: 'b', searchParams: {added: {srule: 'best-match'}, addedRefinements: ['isRecipe=false']}},
+            {query: 'a', searchParams: {added: {srule: 'best-match'}, addedRefinements: ['isSample=false']}},
+            {query: 'b', searchParams: {added: {srule: 'best-match'}, addedRefinements: ['isSample=false']}},
             {query: 'c', searchParams: {added: {}, addedRefinements: ['cgid=jams']}},
             {query: 'd'},
             {query: 'e', redirected: '/x'},
@@ -176,7 +176,7 @@ describe('operations/search/storefront-run', () => {
       const groups = storefrontPageGroups(dir, 'on', {limit: 24, queries: ['a', 'b', 'c', 'd', 'e']});
       expect(groups.map((g) => [g.args, g.queries])).to.deep.equal([
         [
-          ['--limit', '24', '--refine', 'c_isRecipe=false', '--sort', 'best-match'],
+          ['--limit', '24', '--refine', 'c_isSample=false', '--sort', 'best-match'],
           ['a', 'b', 'd'],
         ],
         [['--limit', '24', '--refine', 'cgid=jams'], ['c']],
@@ -240,11 +240,11 @@ describe('operations/search/storefront-run', () => {
     it('compares the API totals with the storefront totals', async () => {
       write('storefront-acs-on.json', {
         results: [
-          {query: 'a', total: 3, searchParams: {addedRefinements: ['isRecipe=false']}},
+          {query: 'a', total: 3, searchParams: {addedRefinements: ['isSample=false']}},
           {query: 'b', total: 5},
         ],
       });
-      write('scapi-semantic-24.json', {results: [{refinements: [{attributeId: 'c_isRecipe'}]}]});
+      write('scapi-semantic-24.json', {results: [{refinements: [{attributeId: 'c_isSample'}]}]});
       const requests: StorefrontApiCaptureRequest[] = [];
       const capture = async (r: StorefrontApiCaptureRequest) => {
         requests.push(r);
@@ -252,7 +252,7 @@ describe('operations/search/storefront-run', () => {
         return {results: r.queries.map((query) => ({query, total: orderable ? 3 : 5}))} as any;
       };
       const {orderableOnly, lines} = await checkStorefrontAvailability(dir, {limit: 24, capture});
-      expect(requests[0]).to.deep.include({limit: 1, refine: ['c_isRecipe=false'], label: 'API · all products'});
+      expect(requests[0]).to.deep.include({limit: 1, refine: ['c_isSample=false'], label: 'API · all products'});
       expect(orderableOnly).to.equal(undefined); // one match each, same gap
       expect(lines[1]).to.equal(
         '  Storefront total matched: without orderable_only on 1 of 2, with it on 1 of 2 (0 queries have the same total either way).',
@@ -275,14 +275,14 @@ describe('operations/search/storefront-run', () => {
         results: [
           {
             query: 'jam',
-            searchParams: {added: {srule: 'best', pmin: '1'}, addedRefinements: ['isRecipe=false']},
+            searchParams: {added: {srule: 'best', pmin: '1'}, addedRefinements: ['isSample=false']},
             categorySearch: {cgid: 'jams', signs: ['cgid']},
           },
         ],
       });
       write('scapi-semantic-24.json', {results: [{query: 'jam', selectedRefinements: {c_x: '1'}}]});
       const applied = storefrontAppliedParams(dir, 'on');
-      expect(applied[1]).to.equal(`  ${'refine isRecipe=false'.padEnd(44)} 1 of 1 searches`);
+      expect(applied[1]).to.equal(`  ${'refine isSample=false'.padEnd(44)} 1 of 1 searches`);
       expect(applied[2]).to.equal(`  ${'param srule=best'.padEnd(44)} 1 of 1 searches`);
       expect(storefrontAppliedParams(dir, 'on', true)).to.have.length(3);
       expect(storefrontCategorySearches(dir, 'on')[0]).to.equal(`  ${'jam'.padEnd(32)} category jams · signs: cgid`);

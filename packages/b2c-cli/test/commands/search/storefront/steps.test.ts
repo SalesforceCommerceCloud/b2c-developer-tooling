@@ -109,7 +109,7 @@ describe('search storefront steps', () => {
     write('queries.txt', 'jam\ntea\n');
     write('storefront-acs-off.json', {
       results: [
-        {query: 'jam', searchParams: {added: {srule: 'best-match'}, addedRefinements: ['isRecipe=false']}},
+        {query: 'jam', searchParams: {added: {srule: 'best-match'}, addedRefinements: ['isSample=false']}},
         {query: 'tea'},
       ],
     });
@@ -123,7 +123,7 @@ describe('search storefront steps', () => {
     stubJsonEnabled(cmd, true);
     const result = await cmd.run();
     expect(requests.map((r) => [r.searchMode, r.limit, r.sort, r.refine, r.queries])).to.deep.equal([
-      ['lexical', 24, 'best-match', ['c_isRecipe=false'], ['jam', 'tea']],
+      ['lexical', 24, 'best-match', ['c_isSample=false'], ['jam', 'tea']],
     ]);
     expect(result.written).to.deep.equal(['scapi-lexical-matched.json']);
   });

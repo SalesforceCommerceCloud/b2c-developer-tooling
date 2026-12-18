@@ -16,7 +16,9 @@ import {
   PlaywrightNotFoundError,
   readResultsPageExpression,
   storefrontCategorySearch,
+  storefrontServedAsCategory,
   storefrontScreenshotName,
+  STOREFRONT_FRESH_PARAM,
   storefrontSearchParams,
   DEFAULT_STOREFRONT_SELECTORS,
   type StorefrontBrowserPage,
@@ -222,6 +224,24 @@ describe('operations/search/storefront', () => {
       );
       expect(plain).to.equal(undefined);
     });
+
+    it('leaves out a category ID found only in the links the server built: the search scope', () => {
+      const scoped = storefrontCategorySearch(
+        read({category: {querystring: 'cgid=home&q=jam'}}),
+        `${BASE}/search?q=jam`,
+        `${BASE}/search?q=jam`,
+        {source: 'more-results', controller: 'Search-UpdateGrid', params: {cgid: 'home'}, added: {cgid: 'home'}},
+        'q',
+      );
+      expect(scoped).to.equal(undefined);
+      // Older captures: the same signs are not a category page.
+      expect(storefrontServedAsCategory({cgid: 'home', signs: ['page-querystring', 'more-results-url']})).to.equal(
+        false,
+      );
+      expect(storefrontServedAsCategory({cgid: 'jams', signs: ['final-url']})).to.equal(true);
+      expect(storefrontServedAsCategory({cgid: 'home', signs: ['more-results-url', 'breadcrumb']})).to.equal(true);
+      expect(storefrontServedAsCategory(undefined)).to.equal(false);
+    });
   });
 
   describe('describeStorefrontRequest', () => {
@@ -360,7 +380,21 @@ describe('operations/search/storefront', () => {
       // The HTML of "client" had no tiles, so it was read again as a full page.
       expect(sorted.results[2].hits).to.deep.equal([tile('client-1')]);
       const fullPage = fake.opened.find((p) => !p.light)!;
-      expect(fullPage.goto).to.include(`${BASE}/search?q=client&srule=price&sz=1`);
+      // Each load carries a fresh random parameter; the capture keeps the URL without it.
+      const loaded = fullPage.goto.map((u) => new URL(u)).find((u) => u.searchParams.get('srule') === 'price')!;
+      expect(loaded.searchParams.get(STOREFRONT_FRESH_PARAM)).to.match(/^[a-z0-9]+$/);
+      loaded.searchParams.delete(STOREFRONT_FRESH_PARAM);
+      expect(loaded.href).to.equal(`${BASE}/search?q=client&srule=price&sz=1`);
+      const fresh = fake.opened
+        .flatMap((pg) => pg.goto)
+        .map((u) => new URL(u).searchParams.get(STOREFRONT_FRESH_PARAM));
+      expect(new Set(fresh).size).to.equal(fresh.length);
+    });
+
+    it('leaves the fresh parameter out with freshParam false', async () => {
+      const fake = fakeBrowser(() => read({hits: [tile('a')], total: 1}));
+      await captureStorefront({browserType: fake.browserType, baseUrl: BASE, queries: ['jam'], freshParam: false});
+      expect(fake.opened[0].goto).to.deep.equal([`${BASE}/search?q=jam&sz=24`]);
     });
 
     it('retries network errors and records a failed page', async () => {

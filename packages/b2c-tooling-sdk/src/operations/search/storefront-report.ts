@@ -25,8 +25,11 @@
  */
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {storefrontServedAsCategory} from './storefront.js';
 
 /** Default suffix of the SCAPI capture names, as in `scapi-semantic-24.json`. */
+/** The IDs of the built-in Agentic Commerce Search sort options, on the storefront sort menu. */
+export const ACS_SORT_IDS = ['best-match', 'price-asc', 'price-desc'];
 export const DEFAULT_STOREFRONT_REPORT_API_SUFFIX = '-24';
 /** Default file of the sample searches the filters, variants, and prices tables compare. */
 export const DEFAULT_STOREFRONT_REPORT_SAMPLE_FILE = 'storefront-sample-queries.txt';
@@ -423,10 +426,12 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
   };
   const fmtN = (n: any) => Number(n).toLocaleString('en-US');
 
-  // Table 1's engine column: per phase, the engine that served the storefront search, from the
-  // page URL: a category ID (cgid) means the search went to a category page, served by native
-  // search; the search phrase without a cgid means a text search, which ACS serves with ACS on.
-  // With ACS off every search is native search.
+  // Table 1's engine column: per phase, the engine that served the storefront search, in this
+  // order: the network log (the page called Cimulate, ACS's engine); the page URL (a category
+  // page, served by native search; a category ID only in the links the server built is the
+  // category every search runs in, not a category page); then the sort menu on the page (the
+  // ACS sort IDs mean ACS, the site's own sort rule IDs mean native search); and last the phase
+  // (a text search with ACS on is taken as ACS, with ACS off as native search).
   const scapiEngine = (query: any) => {
     const r = base.caps.sem?.results.find((x: any) => norm(x.query) === norm(query));
     return r && ok(r) ? r.effectiveSearchMode : undefined;
@@ -438,15 +443,62 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
       return undefined;
     }
   };
+  // The searches the page called Cimulate for, per phase, from storefront-acs-<phase>-network.json.
+  const cimulated: Record<string, Set<string>> = {};
+  for (const key of ['on', 'off']) {
+    const file = join(dir, `storefront-acs-${key}-network.json`);
+    if (!existsSync(file)) continue;
+    try {
+      const log = JSON.parse(readFileSync(file, 'utf8'));
+      cimulated[key] = new Set(
+        (log.queries ?? [])
+          .filter((q: any) => (q.requests ?? []).some((x: any) => x.cimulate))
+          .map((q: any) => norm(q.query)),
+      );
+    } catch {
+      // A network log that cannot be read leaves the other rules.
+    }
+  }
+  // The ACS sort IDs: its built-in options, and the ones SCAPI with ACS returned when ACS served.
+  const acsSortIds = new Set(ACS_SORT_IDS);
+  for (const r of base.caps.sem?.results ?? [])
+    if (ok(r) && r.effectiveSearchMode !== 'lexical') for (const id of r.sortingOptions ?? []) acsSortIds.add(id);
+  const sortEngine = (r: any) => {
+    const ids: string[] = r.sortingOptions ?? [];
+    if (!ids.length) return undefined;
+    const acs = ids.filter((id) => acsSortIds.has(id));
+    return acs.length
+      ? {tone: 'acs', text: 'Semantic', why: `the sort menu has the ACS sort options (${acs.join(', ')})`}
+      : {
+          tone: 'native',
+          text: 'Lexical',
+          why: `the sort menu has the site's own sort rules (${ids.slice(0, 4).join(', ')})`,
+        };
+  };
+  // A nonsense query (every word without a vowel, or with a letter three times in a row, such as
+  // xqzv) is a no-result control: native search finds nothing for it, ACS usually finds products.
+  const isNonsense = (q: any) =>
+    String(q)
+      .toLowerCase()
+      .split(/\s+/)
+      .every((w: any) => !/[aeiouy]/.test(w) || /(.)\1\1/.test(w));
   function pageEngine(query: any, key: any): {tone: string; text: string; why?: string} | undefined {
     const r = base.caps[key]?.results.find((x: any) => norm(x.query) === norm(query));
     if (!r) return undefined;
     if (!ok(r)) return {tone: 'muted', text: 'Page did not load'};
+    if (cimulated[key]?.has(norm(query)))
+      return {
+        tone: 'acs',
+        text: 'Semantic',
+        why: 'the page called Cimulate, the ACS engine, for this search (network log)',
+      };
     const url = urlOf(r.finalUrl);
     const cat = r.categorySearch;
     const cgid =
       url?.searchParams.get('cgid') ??
-      (cat?.cgid && cat.signs.some((x: any) => /url|querystring/.test(x)) ? cat.cgid : undefined);
+      (cat?.cgid && storefrontServedAsCategory(cat) && cat.signs.some((x: any) => /url|querystring/.test(x))
+        ? cat.cgid
+        : undefined);
     if (cgid)
       return {
         tone: 'native',
@@ -454,6 +506,8 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
         why: `the page URL has category ID ${cgid} (cgid): the storefront sent the search to a category page, served by native search`,
       };
     if (r.redirected && !(r.hits ?? []).length) return {tone: 'muted', text: 'Redirected'};
+    const bySort = sortEngine(r);
+    if (bySort) return bySort;
     const hasQuery = url && [...url.searchParams].some(([name, value]) => name === 'q' || norm(value) === norm(query));
     if (!hasQuery) return undefined;
     if (key === 'off')
@@ -852,7 +906,7 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
             )
           : point(
               'warn',
-              'With ACS off, the sort menu on the storefront page still lists the ACS sort options, so the storefront page may still be cached.',
+              'With ACS off, the sort menu on the storefront page still lists the ACS sort options, so the page does not show ACS off yet.',
             ),
       );
     } else if (!opts.off) out.push(point('muted', 'ACS off is not captured yet.'));
@@ -1573,17 +1627,27 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
     const items: any[] = [];
     const add = (level: any, title: any, detail: any, next: any, link: any) =>
       items.push({level, title, detail, next, link});
+    // The same problem found more than once (one filter after another, ACS on and ACS off) is
+    // one box: one entry keeps its own title; more get a combined title and a list.
+    const addMany = (level: any, entries: any[], many: (n: number) => string, next: any, link: any) => {
+      const step = (n: number) => (typeof next === 'function' ? next(n) : next);
+      if (entries.length === 1) add(level, entries[0].title, entries[0].detail, step(1), link);
+      else if (entries.length > 1)
+        add(
+          level,
+          many(entries.length),
+          `<ul class="dup">${entries.map((e) => `<li><b>${e.title}</b>: ${e.detail}</li>`).join('')}</ul>`,
+          step(entries.length),
+          link,
+        );
+    };
     const rows = base.rows;
     const have = (k: any) => !pending(base, k);
 
     if (have('on') && have('off')) {
       // A nonsense query (every word without a vowel, or with a letter three times in a row) is a
       // no-result control: no results without ACS is expected, so it is reported for information.
-      const nonsense = (q: any) =>
-        q
-          .toLowerCase()
-          .split(/\s+/)
-          .every((w: any) => !/[aeiouy]/.test(w) || /(.)\1\1/.test(w));
+      const nonsense = isNonsense;
       const lostAll = rows.filter((r: any) => hasHits(r, 'on') && isZero(r, 'off'));
       const control = lostAll.filter((r: any) => nonsense(r.query));
       const lostOff = lostAll.filter((r: any) => !nonsense(r.query));
@@ -1697,7 +1761,7 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
           'medium',
           'With ACS off the storefront still offers the ACS sort options',
           'The sort menu did not change after ACS was switched off.',
-          'Clear the site page cache after switching ACS, then check the sort menu again.',
+          'Wait a few minutes after switching ACS off, then capture ACS off again.',
           'sorting',
         );
     }
@@ -1740,36 +1804,51 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
         }
         return m;
       };
-      for (const [name, {qs}] of only('off', 'on'))
-        add(
-          'medium',
-          `The “${esc(name)}” filter is missing with ACS on`,
-          `Shoppers see it with ACS off but not with ACS on, on ${plural(qs.length, 'search')}: ${quoteList(qs, 4)}.`,
-          'Check that this filter is set up as a search refinement ACS returns, and that its values have products.',
-          'facets',
-        );
-      for (const [name, {qs}] of only('on', 'off'))
-        add(
-          'info',
-          `The “${esc(name)}” filter shows only with ACS on`,
-          `On ${plural(qs.length, 'search')}: ${quoteList(qs, 4)}.`,
-          'Nothing to fix if this is intended; shoppers lose this filter when ACS is off.',
-          'facets',
-        );
+      addMany(
+        'medium',
+        [...only('off', 'on')].map(([name, {qs}]) => ({
+          title: `The “${esc(name)}” filter is missing with ACS on`,
+          detail: `Shoppers see it with ACS off but not with ACS on, on ${plural(qs.length, 'search')}: ${quoteList(qs, 4)}.`,
+        })),
+        (n) => `${n} filters are missing with ACS on`,
+        (n: number) =>
+          n === 1
+            ? 'Check that this filter is set up as a search refinement ACS returns, and that its values have products.'
+            : 'Check that these filters are set up as search refinements ACS returns, and that their values have products.',
+        'facets',
+      );
+      addMany(
+        'info',
+        [...only('on', 'off')].map(([name, {qs}]) => ({
+          title: `The “${esc(name)}” filter shows only with ACS on`,
+          detail: `On ${plural(qs.length, 'search')}: ${quoteList(qs, 4)}.`,
+        })),
+        (n) => `${n} filters show only with ACS on`,
+        (n: number) =>
+          `Nothing to fix if this is intended; shoppers lose ${n === 1 ? 'this filter' : 'these filters'} when ACS is off.`,
+        'facets',
+      );
     }
-    for (const key of ['on', 'off'].filter(have)) {
-      const m = new Map();
+    // A filter hidden in both phases is one entry, with the phases it is hidden in.
+    const hidden = new Map<string, {keys: string[]; qs: Set<string>}>();
+    for (const key of ['on', 'off'].filter(have))
       for (const r of rows)
-        for (const f of hiddenFacetsOf(r.res[key])) m.set(facetName(f), [...(m.get(facetName(f)) ?? []), r.query]);
-      for (const [name, qs] of m)
-        add(
-          'info',
-          `The storefront page has a “${esc(name)}” filter it does not show (${esc(label[key])})`,
-          `It is in the storefront page on ${plural(qs.length, 'search')} but hidden from shoppers, for example ${quoteList(qs, 3)}.`,
-          'Check whether the storefront template should show this filter.',
-          'facets',
-        );
-    }
+        for (const f of hiddenFacetsOf(r.res[key])) {
+          const e = hidden.get(facetName(f)) ?? {keys: [], qs: new Set()};
+          if (!e.keys.includes(key)) e.keys.push(key);
+          e.qs.add(r.query);
+          hidden.set(facetName(f), e);
+        }
+    addMany(
+      'info',
+      [...hidden].map(([name, {keys, qs}]) => ({
+        title: `The storefront page has a “${esc(name)}” filter it does not show (${keys.map((k) => esc(label[k])).join(', ')})`,
+        detail: `It is in the storefront page on ${plural(qs.size, 'search')} but hidden from shoppers, for example ${quoteList([...qs], 3)}.`,
+      })),
+      (n) => `The storefront page has ${n} filters it does not show`,
+      (n: number) => `Check whether the storefront template should show ${n === 1 ? 'this filter' : 'these filters'}.`,
+      'facets',
+    );
 
     if (availability && availability.orderableOnly !== undefined) {
       const flag = availability.orderableOnly ? 'with' : 'without';
@@ -1807,6 +1886,9 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
       );
 
     // Prices: the first 10 tiles of each search against SCAPI on the same engine (table 1).
+    // ACS on and ACS off with the same price problem are one box.
+    const diffs: any[] = [];
+    const noPrices: any[] = [];
     for (const h of HYD) {
       if (pending(base, h.sf) || pending(base, h.api)) continue;
       const per = base.rows.map((r: any) => priceTop(r, h)).filter(Boolean);
@@ -1814,33 +1896,49 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
       const noPrice = per.flatMap((p: any) => p.noPage);
       const phase = h.sf === 'on' ? 'ACS on' : 'ACS off';
       if (diff.length)
-        add(
-          'medium',
-          `${plural(diff.length, 'product')} ${diff.length === 1 ? 'shows' : 'show'} a different price on the storefront page than SCAPI returns (${phase}, top ${TOP})`,
-          `For example ${diff
+        diffs.push({
+          title: `${plural(diff.length, 'product')} ${diff.length === 1 ? 'shows' : 'show'} a different price on the storefront page than SCAPI returns (${phase}, top ${TOP})`,
+          detail: `For example ${diff
             .slice(0, 3)
             .map(
               (x: any) =>
                 `${esc(x.sf.productName ?? x.sf.productId)}: page ${money(x.sf.price)}, SCAPI ${money(x.api.price)}`,
             )
             .join('; ')}.`,
-          'Usually a case pack, a variant, or a promotion price on the tile; check the price books and the tile template.',
-          'results',
-        );
+        });
       if (noPrice.length)
-        add(
-          'medium',
-          `${plural(noPrice.length, 'product')} ${noPrice.length === 1 ? 'shows' : 'show'} no price on the storefront page (${phase}, top ${TOP})`,
-          `For example ${noPrice
+        noPrices.push({
+          title: `${plural(noPrice.length, 'product')} ${noPrice.length === 1 ? 'shows' : 'show'} no price on the storefront page (${phase}, top ${TOP})`,
+          detail: `For example ${noPrice
             .slice(0, 3)
             .map((x: any) => esc(x.sf.productName ?? x.sf.productId))
             .join('; ')}.`,
-          'Check the price books assigned to the site and the products without a price.',
-          'results',
-        );
+        });
+    }
+    addMany(
+      'medium',
+      diffs,
+      () =>
+        `Products show a different price on the storefront page than SCAPI returns (ACS on and ACS off, top ${TOP})`,
+      'Usually a case pack, a variant, or a promotion price on the tile; check the price books and the tile template.',
+      'results',
+    );
+    addMany(
+      'medium',
+      noPrices,
+      () => `Products show no price on the storefront page (ACS on and ACS off, top ${TOP})`,
+      'Check the price books assigned to the site and the products without a price.',
+      'results',
+    );
+    // Any other box with the same level and title as an earlier one joins it.
+    const merged: any[] = [];
+    for (const it of items) {
+      const same = merged.find((m) => m.level === it.level && m.title === it.title);
+      if (!same) merged.push(it);
+      else if (!same.detail.includes(it.detail)) same.detail += ` ${it.detail}`;
     }
     const rank: Record<string, number> = {high: 0, medium: 1, info: 2};
-    return items.sort((a, b) => rank[a.level] - rank[b.level]);
+    return merged.sort((a, b) => rank[a.level] - rank[b.level]);
   }
 
   const actions = actionItems();
@@ -1926,7 +2024,9 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
   const categoryNotes = (() => {
     const by = new Map<string, string[]>();
     for (const key of ['on', 'off'])
-      for (const r of (base.caps[key]?.results ?? []).filter((x: any) => x.categorySearch)) {
+      for (const r of (base.caps[key]?.results ?? []).filter((x: any) =>
+        storefrontServedAsCategory(x.categorySearch),
+      )) {
         const c = r.categorySearch;
         let what = c.breadcrumb ? `category page (${esc(c.breadcrumb.join(' > '))})` : 'category page';
         if (c.cgid) what = `category <code>${esc(c.cgid)}</code>`;
@@ -2025,7 +2125,38 @@ export function buildStorefrontReport(dir: string, options: StorefrontReportOpti
   );
   const apiSameFilters =
     storefrontFilters.length > 0 && storefrontFilters.every((f) => apiOwnAttrs.has(attrKey(f.split('=')[0])));
+  // The no-result control confirms each phase: products with ACS on (ACS answered), none with
+  // ACS off (native search answered).
+  const controlNotes = base.rows
+    .map((r: any) => r.query)
+    .filter((q: any) => isNonsense(q))
+    .map((q: any) => {
+      const tot = (key: any) => {
+        const r = base.caps[key]?.results.find((x: any) => norm(x.query) === norm(q));
+        return r && ok(r) ? (r.total ?? r.hits?.length ?? 0) : undefined;
+      };
+      const on = tot('on');
+      const off = tot('off');
+      if (on === undefined && off === undefined) return '';
+      const said = [
+        on !== undefined && `${on ? `${fmtN(on)} products` : 'no products'} with ACS on`,
+        off !== undefined && `${off ? `${fmtN(off)} products` : 'no products'} with ACS off`,
+      ]
+        .filter(Boolean)
+        .join(' and ');
+      const meaning = [
+        on !== undefined && (on ? 'ACS served the ACS on phase' : 'ACS may not have served the ACS on phase'),
+        off !== undefined &&
+          (off ? 'ACS may still have served the ACS off phase' : 'native search served the ACS off phase'),
+      ]
+        .filter(Boolean)
+        .join(', and ');
+      return `“${esc(q)}”: ${said}, so ${meaning}`;
+    })
+    .filter(Boolean);
   const settingsItems = [
+    controlNotes.length &&
+      `<b>No-result control</b>: ${controlNotes.join('; ')}. Native search finds nothing for a nonsense search; ACS usually finds products.`,
     appliedNotes.length &&
       `<b>Storefront default filters</b>: ${appliedNotes.join('; ')}. A default filter is a condition the storefront adds on the server to every search; it is not in the search URL, and shoppers do not choose it. The exact request the storefront sends to the search engine is available only on the server, which needs additional access, so this report reads the filter from the search links the storefront page builds instead.${NO_API ? '' : apiSameFilters ? ' SCAPI applies the same filter on its own (next line), so both leave out the same products.' : ' SCAPI is captured without it, so its totals can be higher for that reason alone.'}${defaultLabels.length ? ` The storefront page also lists it as the filter group ${defaultLabels.map((l) => `“${esc(l)}”`).join(', ')}; it is not compared as a filter, since it is the storefront page's default.` : ''}`,
     !appliedNotes.length &&
@@ -2089,7 +2220,7 @@ tr.sum>*{background:var(--bg);border-bottom:2px solid var(--line)}s{color:var(--
 footer{color:var(--muted);font-size:12px;margin-top:24px}
 .actions{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 18px 12px;margin:18px 0}
 ol.act{list-style:none;margin:0;padding:0}ol.act>li{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13.5px}
-ol.act>li:first-child{border-top:0}ol.act .next{color:var(--muted);margin-top:3px}
+ol.act>li:first-child{border-top:0}ol.act .next{color:var(--muted);margin-top:3px}ol.act ul.dup{margin:4px 0 0;padding-left:18px}ol.act ul.dup li{margin:2px 0}
 .lvl{flex:0 0 96px;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;text-align:center;height:fit-content}
 li.high .lvl{background:var(--warn-bg);color:var(--bad)}li.medium .lvl{background:var(--warn-bg);color:var(--warn)}li.info .lvl{background:var(--info-bg);color:var(--info)}
 details.sec>summary{list-style:none;cursor:pointer}details.sec>summary h2{display:inline-block}details.sec>summary::before{content:"▸ ";color:var(--muted)}details.sec[open]>summary::before{content:"▾ "}

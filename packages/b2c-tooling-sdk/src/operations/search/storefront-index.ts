@@ -43,7 +43,9 @@ export {
   PlaywrightNotFoundError,
   PLAYWRIGHT_INSTALL_COMMAND,
   storefrontCategorySearch,
+  storefrontServedAsCategory,
   storefrontScreenshotName,
+  STOREFRONT_FRESH_PARAM,
   storefrontSearchParams,
   DEFAULT_STOREFRONT_CONCURRENCY,
   DEFAULT_STOREFRONT_LIMIT,
@@ -77,6 +79,7 @@ export type {
 } from './storefront-page.js';
 export {
   buildStorefrontReport,
+  ACS_SORT_IDS,
   DEFAULT_STOREFRONT_REPORT_API_SUFFIX,
   DEFAULT_STOREFRONT_REPORT_OUTPUT,
   DEFAULT_STOREFRONT_REPORT_SAMPLE_FILE,

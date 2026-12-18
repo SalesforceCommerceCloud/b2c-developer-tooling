@@ -32,7 +32,7 @@ export default class SearchStorefrontSortsCommand extends BaseCommand<typeof Sea
   static description = withDocs(
     t(
       'commands.search.storefront.sorts.description',
-      '[BETA] Plan the storefront sort captures of a phase and write them to sort-plan.json\n\nReads the probe capture of the phase. ACS on: every option of the storefront sort menu, custom ones included, matched by ID or label to the options the Shopper Search API with ACS offers (--api-capture). ACS off: the native price low to high sort; with --acs-capture it also fails when the page still lists the ACS sort IDs, which means the page is cached. Prints the --sorts value for "b2c search storefront capture".',
+      '[BETA] Plan the storefront sort captures of a phase and write them to sort-plan.json\n\nReads the probe capture of the phase. ACS on: every option of the storefront sort menu, custom ones included, matched by ID or label to the options the Shopper Search API with ACS offers (--api-capture). ACS off: the native price low to high sort; with --acs-capture it also fails when the page still lists the ACS sort IDs, which means the page does not show ACS off yet. Prints the --sorts value for "b2c search storefront capture".',
     ),
     '/cli/search.html#b2c-search-storefront-run',
   );
@@ -55,7 +55,7 @@ export default class SearchStorefrontSortsCommand extends BaseCommand<typeof Sea
       description: 'ACS on: Shopper Search API capture with ACS in --dir, to match the sort IDs',
     }),
     'acs-capture': Flags.string({
-      description: 'ACS off: capture in --dir with the ACS sort options, to find a cached page',
+      description: 'ACS off: capture in --dir with the ACS sort options, to check that the page shows ACS off',
     }),
     force: Flags.boolean({description: 'ACS off: continue when the page still lists the ACS sort IDs', default: false}),
   };
@@ -81,9 +81,8 @@ export default class SearchStorefrontSortsCommand extends BaseCommand<typeof Sea
       stale = this.operations.staleStorefrontSorts(probe.results?.[0], this.readJson(file(flags['acs-capture'])));
       if (stale.length > 0 && !flags.force) {
         this.error(
-          `The storefront sort menu still lists the ACS options (${stale.join(', ')}), so the page is probably cached.\n` +
-            'Clear the page cache for the site (Business Manager > Administration > Sites > Manage Sites > <site> > Cache)\n' +
-            'or wait for it to expire, then run again. --force continues anyway.',
+          `The storefront sort menu still lists the ACS options (${stale.join(', ')}), so the page does not show ACS off yet.\n` +
+            'Wait a few minutes, then run again. --force continues anyway.',
           {code: ERROR_CODE.VALIDATION},
         );
       }

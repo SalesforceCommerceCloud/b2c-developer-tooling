@@ -2,6 +2,10 @@
 
 Details for step 2 of the `b2c-storefront-search` skill. The rules and the order of the questions are in SKILL.md; this file explains each question.
 
+## Select questions
+
+When the agent has a multiple-choice question tool (in Claude Code, `AskUserQuestion`), use it for each choice, so the user clicks one option. Put the one or two lines of why in the question text, give each option a short label and a one-line description, and wait for the selection. Choices: the customer (step 1), the Business Manager access check, the storefront login, SCAPI or not, how to get the search queries, the instance check, and the final confirmation. The tool takes 2 to 4 options and always adds "Other" for a typed answer; for more than 4 (for example many earlier customers), show the 3 most recent and the new customer, and say the user can type another name under "Other". When the user has to check something to answer (a list, a table of values), print it as visible reply text in the same message, right before the question (never only in your reasoning, which some terminals collapse to one line), and also put it in the option `preview` where the tool shows previews. If the tool rejects `preview` ("not previews"), ask again at once without it; do not retry the same call. Only when no such tool exists, offer numbered short answers, for example "1 = with SCAPI, 2 = storefront only".
+
 ## Check the storefront answers without loading pages yourself
 
 Do not load storefront pages yourself (with `curl` or similar) while collecting the inputs: it is slow, one page at a time, and puts the storefront password on a command line. When a choice depends on how the storefront answers the searches, for example which ones it serves as a category (a `cgid`), check them all at once with the command, which loads several pages in parallel and reads the login from the environment:
@@ -29,7 +33,60 @@ Tenant ID, short code, site ID, and SLAS client ID, from `b2c setup inspect` whe
 
 ## 6. Search queries
 
-Always ask the user for the list of searches to run on the storefront, and wait for it, even when a `queries.txt` exists (show it and ask whether to use it as is, change it, or replace it). Ask for the searches that matter to them: top searches, zero-result searches, complaints, new products, seasonal terms. They can paste the list into the chat, give a file, or type it into the command, which asks for the queries when there is no file. Offer to complete the list so it covers the cases in the `b2c-search` skill, step 2 (single words, multi-word and attribute queries, descriptive or intent queries, synonyms, misspellings, brand and product names, a zero-result control), aiming for 15 to 30, with at least two multi-word queries (the SCAPI status check needs them). Draft queries only when the user asks you to, and get their yes on the final list.
+Always ask for the list of searches to run on the storefront, and wait for the answer, even when a `queries.txt` exists. Offer three choices:
+
+1. **Use the existing `queries.txt`.** Offer this only when the folder has one (copied from the customer's earlier test in step 1). Show it, and ask whether to use it as is or change it.
+2. **The user pastes a list or gives a file.** Ask for the searches that matter to them: top searches, zero-result searches, complaints, new products, seasonal terms.
+3. **Draft a list from the storefront.** Read the storefront's categories and products (below), and draft the list from them.
+
+Whichever they choose, check that the list covers the cases in the `b2c-search` skill, step 2: single words and product types, multi-word and attribute queries, descriptive or intent queries, synonyms, misspellings, brand and product names, and a nonsense control such as `xqzv` (the report uses it to confirm which engine served each phase). Aim for 15 to 30 queries, with at least two multi-word queries (the SCAPI status check needs them). Offer to fill any gaps. Then get the user's approval as [Approve the list](#approve-the-list) describes, before writing it to `queries.txt`.
+
+### 3. Draft a list from the storefront
+
+Read the storefront with the browser in the working folder, never with `curl`. The login comes from the environment and never goes on a command line.
+
+1. **Categories.** Read the category names and links from the home page navigation:
+
+   ```bash
+   cat > read-nav.mjs <<'JS'
+   import {chromium} from 'playwright';
+   const base = process.argv[2];
+   const u = process.env.SFCC_STOREFRONT_USER, p = process.env.SFCC_STOREFRONT_PASSWORD;
+   const browser = await chromium.launch();
+   const page = await browser.newPage(u && p ? {httpCredentials: {username: u, password: p, origin: new URL(base).origin}} : {});
+   await page.goto(base, {waitUntil: 'domcontentloaded', timeout: 60000});
+   const links = await page.$$eval('nav a, header a, [role="navigation"] a', (as) =>
+     as.map((a) => [a.textContent.replace(/\s+/g, ' ').trim(), a.getAttribute('href') || '']).filter(([t]) => t && t.length < 40));
+   for (const [t, h] of [...new Map(links.map((l) => [l[0], l])).values()]) console.log(`${t}\t${h}`);
+   await browser.close();
+   JS
+   node read-nav.mjs <origin> | head -80
+   ```
+
+   Keep the product categories (leave out account, cart, store locator, and content links). If the page shows no menu, ask the user for 5 to 10 category names.
+
+2. **Products, brands, and filters.** Write a few category names (product types such as "dresses" or "boots") to `seed-queries.txt`, and capture them on the storefront with the command:
+
+   ```bash
+   b2c search storefront capture --base-url <origin> --queries-file seed-queries.txt --concurrency 4 --output seed.json
+   jq -r '.results[] | .query as $q | .hits[:8][] | [$q, .productName] | @tsv' seed.json
+   jq -r '[.results[].refinements[]? | {g: (.label // .attributeId), v: [.values[] | (.label // .value)]}] | group_by(.g)[] | [.[0].g, ([.[].v[]] | unique | .[:12] | join(", "))] | @tsv' seed.json
+   ```
+
+3. **Draft the list** from what was read, for example: product types from the categories (`boots`); attribute and multi-word queries from the filter values (`black leather boots`); descriptive or intent queries for the categories (`warm jacket for winter hiking`, `gift for a runner`); synonyms (`sneakers` and `trainers`); a misspelling of a top category (`snekers`); brand and product names from the tiles; and a nonsense control (`xqzv`). Then show it for approval, as [Approve the list](#approve-the-list) describes.
+
+`read-nav.mjs`, `seed-queries.txt`, and `seed.json` hold site data: keep them in the working folder, out of version control.
+
+### Approve the list
+
+Whichever way the list was made, show the whole list on screen before writing `queries.txt`, and wait for the user's approval:
+
+1. **As reply text, in the same message as the question, before it.** Print the full list as a numbered markdown table in the visible reply, one row per query, with its case (product type, multi-word, descriptive, synonym, misspelling, brand or product name, nonsense control) and, for a drafted list, where it came from (a category, a filter value, a product tile). End with the totals: the number of queries, and how many are multi-word. Never put the table only in your reasoning or a tool call: some terminals show reasoning as a one-line summary, so the user never sees it. Do not print only a summary or only the file path, and never write "listed above" unless this message printed the table.
+2. **Then ask for approval as a select question.** Keep the question text short and give the count, for example "Use these 28 queries for the test?" (options "Approve this list": write all 28 to queries.txt, and "Change it": type what to add, remove, or change, for example remove 7, add rain jacket). Where the question tool shows option previews, also put the same list in the `preview` of both options, since the dialog can cover the chat. Some terminals reject previews ("Only an option's label and description are shown here, not previews"): then ask again at once without any `preview`, and do not retry the same call; the table printed in step 1 is what the user reads.
+
+   Under "Change it" or "Other", the user types the changes. Without a select question tool, print the list right before the question, in the same message.
+
+3. **After a change,** print the updated table again and ask again. Write `queries.txt` only after "Approve this list".
 
 ## 7. Sample and sort searches
 

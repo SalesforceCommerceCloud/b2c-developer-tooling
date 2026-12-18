@@ -271,6 +271,12 @@ export interface CaptureStorefrontOptions {
   screenshotsDir?: string;
   /** Record the browser's requests per query. */
   networkLog?: boolean;
+  /**
+   * A parameter with a new random value on every page load, so each load gets a freshly built
+   * page, also for the ACS off phase and for the same queries run again (default
+   * `STOREFRONT_FRESH_PARAM`; `false` leaves it out). It is not written to the capture.
+   */
+  freshParam?: false | string;
   /** Navigation timeout in milliseconds (default 45000). */
   timeoutMs?: number;
   /** Show the browser. */
@@ -407,7 +413,8 @@ export function storefrontSearchParams(
     return undefined;
   }
   const params: Record<string, string> = {};
-  for (const [k, v] of url.searchParams) if (!(src.source === 'sort-menu' && k === 'srule')) params[k] = v;
+  for (const [k, v] of url.searchParams)
+    if (!(src.source === 'sort-menu' && k === 'srule') && k !== STOREFRONT_FRESH_PARAM) params[k] = v;
   const asked = new URL(requested).searchParams;
   const added = Object.fromEntries(Object.entries(params).filter(([k]) => !asked.has(k) && !PAGING.has(k)));
   const refinements = Object.keys(added)
@@ -459,12 +466,26 @@ export function storefrontCategorySearch(
   if (trail.length > 0) signs.push('breadcrumb');
   if (read.category?.banner) signs.push('category-banner');
   if (signs.length === 0) return undefined;
-  return {
+  const found = {
     ...(cgid && {cgid}),
     signs,
     ...(trail.length > 0 && {breadcrumb: trail}),
     ...(read.category?.action && {action: read.category.action}),
   };
+  return storefrontServedAsCategory(found) ? found : undefined;
+}
+
+/**
+ * Whether a search was served as a category page. A category ID found only in the links the
+ * server built for the page (more results, the sort menu, the page's query string), while the
+ * page stays the search page with the phrase, is the category every search runs in (some sites
+ * search inside their root category), not a category page: it is left out. Works on older
+ * captures too.
+ */
+export function storefrontServedAsCategory(c: StorefrontCategorySearch | undefined): boolean {
+  if (!c) return false;
+  const linkOnly = (s: string) => s === 'page-querystring' || /^(more-results|sort-menu)-url$/.test(s);
+  return !c.signs.every(linkOnly);
 }
 
 /** Builds the network log from the requests recorded per query. */
@@ -516,6 +537,9 @@ interface Tab {
   net: {target: null | StorefrontNetworkRequest[]};
   page: StorefrontBrowserPage;
 }
+
+/** The parameter {@link captureStorefront} adds to each page load with a new random value. */
+export const STOREFRONT_FRESH_PARAM = 'sfr';
 
 /**
  * Captures the storefront search page for each query with a Playwright browser.
@@ -574,6 +598,20 @@ export async function captureStorefront(options: CaptureStorefrontOptions): Prom
     : undefined;
   if (baseFrom && orders.length < 2) throw new Error('A base capture needs extra sort orders.');
 
+  const freshParam = options.freshParam === undefined ? STOREFRONT_FRESH_PARAM : options.freshParam;
+  // The URL loaded: the search URL with the fresh parameter. The capture keeps the URL without it.
+  const loadUrl = (url: URL) => {
+    if (!freshParam) return url.href;
+    const u = new URL(url.href);
+    u.searchParams.set(freshParam, Math.random().toString(36).slice(2, 10));
+    return u.href;
+  };
+  const withoutFresh = (href: string) => {
+    if (!freshParam) return href;
+    const u = new URL(href);
+    u.searchParams.delete(freshParam);
+    return u.href;
+  };
   const searchUrl = (query: string, sort: string | undefined) => {
     const url = new URL(searchPath, baseUrl);
     url.searchParams.set(queryParam, query);
@@ -655,7 +693,7 @@ export async function captureStorefront(options: CaptureStorefrontOptions): Prom
         let response: null | {status(): number} = null;
         for (let attempt = 1; ; attempt++) {
           try {
-            response = await page.goto(url.href, {waitUntil: 'domcontentloaded', timeout});
+            response = await page.goto(loadUrl(url), {waitUntil: 'domcontentloaded', timeout});
             break;
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
@@ -679,7 +717,7 @@ export async function captureStorefront(options: CaptureStorefrontOptions): Prom
         }
         const read = await page.evaluate<StorefrontPageRead>(readResultsPageExpression(selectors));
         entry.latencyMs = Date.now() - started;
-        entry.finalUrl = page.url();
+        entry.finalUrl = withoutFresh(page.url());
         const final = new URL(entry.finalUrl);
         if (final.pathname !== url.pathname) entry.redirected = true;
         entry.total = read.total ?? (read.noResults ? 0 : read.hits.length);

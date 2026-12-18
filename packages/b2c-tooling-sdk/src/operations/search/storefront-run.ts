@@ -17,6 +17,7 @@
  */
 import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {storefrontServedAsCategory} from './storefront.js';
 import type {SearchCapture} from './types.js';
 
 /** A phase of the storefront test: Agentic Commerce Search on or off. */
@@ -203,7 +204,7 @@ export function matchStorefrontApiSorts(sorts: StorefrontPlannedSort[], scapi: a
 }
 
 /**
- * The ACS sort IDs still on the page with ACS off: the page is probably cached. The ACS IDs come
+ * The ACS sort IDs still on the page with ACS off: the page does not show ACS off yet. The ACS IDs come
  * from the API capture with ACS when there is one, else from the ACS on probe.
  *
  * @param probe - The ACS off probe result (one search)
@@ -480,7 +481,7 @@ export async function checkStorefrontAvailability(
   const sf = readJson(join(dir, 'storefront-acs-on.json'));
   const known = knownAttributeIds(readJson(join(dir, `scapi-semantic-${options.limit}.json`)));
   const rows = (sf?.results ?? []).filter(
-    (r: any) => r.error == null && r.total > 0 && !r.redirected && !r.categorySearch,
+    (r: any) => r.error == null && r.total > 0 && !r.redirected && !storefrontServedAsCategory(r.categorySearch),
   );
   if (rows.length === 0) return {lines: ['  No storefront totals to compare; skipped.']};
   if (!options.capture) throw new Error('An API capture is needed to compare the totals.');
@@ -725,7 +726,7 @@ export function storefrontAppliedParams(dir: string, phase: StorefrontPhase, sto
  */
 export function storefrontCategorySearches(dir: string, phase: StorefrontPhase, storefrontOnly = false): string[] {
   const results = readJson(join(dir, `storefront-acs-${phase}.json`))?.results ?? [];
-  const found = results.filter((r: any) => r.categorySearch);
+  const found = results.filter((r: any) => storefrontServedAsCategory(r.categorySearch));
   if (found.length === 0) return [`  None of ${results.length} searches: each was served as a search for its phrase.`];
   const lines = found.map((r: any) => {
     const c = r.categorySearch;

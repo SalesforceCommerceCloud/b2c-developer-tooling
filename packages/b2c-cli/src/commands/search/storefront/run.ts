@@ -593,7 +593,7 @@ export default class SearchStorefrontRunCommand extends OAuthCommand<typeof Sear
       return {probe, probeFile};
     };
 
-    // ACS sort IDs still on the page with ACS off: the page is probably cached. The ACS sort IDs
+    // ACS sort IDs still on the page with ACS off: the page does not show ACS off yet. The ACS sort IDs
     // come from the SCAPI capture, or else from the page with ACS on.
     const staleSorts = (probe: any) =>
       staleStorefrontSorts(
@@ -667,11 +667,9 @@ export default class SearchStorefrontRunCommand extends OAuthCommand<typeof Sear
         const deadline = Date.now() + waitMs;
         let stale = staleSorts(probe);
         while (stale.length > 0 && !opt.force) {
-          const msg =
-            `The storefront sort menu still lists the ACS options (${stale.join(', ')}), so the page is probably cached.\n` +
-            'Clear the page cache for the site (Business Manager > Administration > Sites > Manage Sites > <site> > Cache)\n' +
-            'or wait for it to expire';
-          if (!both || Date.now() + POLL_MS > deadline) fail(`${msg}, then run again. --force continues anyway.`);
+          const msg = `The storefront sort menu still lists the ACS options (${stale.join(', ')}), so the page does not show ACS off yet`;
+          if (!both || Date.now() + POLL_MS > deadline)
+            fail(`${msg}.\nWait a few minutes, then run again. --force continues anyway.`);
           out(`WARN: ${msg}. Probing again in 30 seconds.`);
           await this.operations.sleep(POLL_MS);
           ({probe, probeFile} = await probePage(p));

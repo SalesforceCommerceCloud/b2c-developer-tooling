@@ -47,7 +47,7 @@ export interface StorefrontSelectors {
 export const DEFAULT_STOREFRONT_SELECTORS: StorefrontSelectors = {
   tile: '.product-grid [data-pid].product, .product-grid .product-tile[data-pid], .search-results [data-pid].product',
   // Tiles inside these are not search results: recommendation slots on empty or thin result
-  // pages, and other search tabs (content or recipe results) that reuse the product grid markup.
+  // pages, and other search tabs (content or article results) that reuse the product grid markup.
   exclude:
     '.recommendations, [id^="cq_recomm"], .einstein-carousel, [id$="-search-results"]:not(#product-search-results)',
   name: '.pdp-link a, .product-name, .tile-body .link, [itemprop="name"]',
@@ -185,7 +185,7 @@ export const READ_RESULTS_PAGE_SOURCE = `function readResultsPage(sel) {
   // Filters: each value links to the same search with one more refinement. The attribute and
   // value are the prefnN/prefvN pair (or pmin/pmax, cgid) that the current URL does not have.
   // The refinements already applied count as "here" too, including those the server adds without
-  // a URL parameter (such as a default isRecipe=false): SFRA repeats them in every filter link,
+  // a URL parameter (such as a default isSample=false): SFRA repeats them in every filter link,
   // where they would otherwise be read as the value of that link. They come from the page's
   // search state and its "more results" or sort link, both built from the server's search model.
   const here = new URLSearchParams(location.search);
@@ -256,10 +256,20 @@ export const READ_RESULTS_PAGE_SOURCE = `function readResultsPage(sel) {
   // Whether the site hides a filter value from shoppers: an element between the value and the
   // filter container that is not displayed (display none, hidden, visibility hidden). The container
   // itself and what is above it are left out, since a closed filter drawer hides everything.
-  const hiddenBy = (el, box) => {
+  const collapsible = (node) =>
+    node.matches('[aria-labelledby], [role="region"], [role="group"], .collapse, [class*="accordion"], [class*="panel"]') ||
+    Boolean(node.id && document.querySelector(\`[aria-controls~="\${CSS.escape(node.id)}"]\`));
+  // Visibility is inherited: only the element that sets it hides, not a child of a hidden drawer.
+  // A collapsed accordion or collapse panel does not count when skipCollapsible is set: shoppers
+  // open it.
+  const hiddenBy = (el, box, skipCollapsible) => {
     for (let node = el; node && node !== box; node = node.parentElement) {
+      if (skipCollapsible && collapsible(node)) continue;
       const style = getComputedStyle(node);
-      if (node.hidden || style.display === 'none' || style.visibility === 'hidden')
+      const setsHidden =
+        style.visibility === 'hidden' &&
+        (!node.parentElement || getComputedStyle(node.parentElement).visibility !== 'hidden');
+      if (node.hidden || style.display === 'none' || setsHidden)
         return (
           node.tagName.toLowerCase() +
           (node.id ? \`#\${node.id}\` : '') +
@@ -268,14 +278,46 @@ export const READ_RESULTS_PAGE_SOURCE = `function readResultsPage(sel) {
     }
     return undefined;
   };
+  // Custom filter panels that apply a filter with script when a checkbox or radio button is
+  // ticked carry no link to read. Their inputs name the attribute and the value in data
+  // attributes instead; these are the usual names. Read only when a container has no filter link.
+  const inputAttribute = (el) =>
+    ['data-attr', 'data-attribute', 'data-attribute-id', 'data-refinement-id', 'data-refinement', 'data-prefn', 'data-facet']
+      .map((a) => el.getAttribute(a))
+      .find(Boolean);
+  const inputValue = (el) =>
+    ['data-value', 'data-attr-value', 'data-attribute-value', 'data-refinement-value', 'data-prefv', 'data-facet-value']
+      .map((a) => el.getAttribute(a))
+      .find(Boolean) ?? el.getAttribute('value');
+  const inputLabelOf = (el) =>
+    el.closest('label') ||
+    (el.id && document.querySelector(\`label[for="\${CSS.escape(el.id)}"]\`)) ||
+    el.parentElement;
+  // The group heading inside the filter container: the element an enclosing group is labelled
+  // by, or the fieldset legend. A drawer around the container has its own label; it is left out.
+  const inputGroupLabelOf = (el, box) => {
+    const labelled = el.closest('[aria-labelledby]');
+    const byId =
+      labelled &&
+      box.contains(labelled) &&
+      labelled !== box &&
+      document.getElementById(labelled.getAttribute('aria-labelledby').split(/\\s+/)[0]);
+    const fieldset = el.closest('fieldset');
+    const legend = fieldset && box.contains(fieldset) ? fieldset.querySelector('legend') : null;
+    return text(byId || null) || text(legend) || groupLabelOf(el);
+  };
+  const sortInputs = new Set(document.querySelectorAll(sel.sort));
+
   const groups = new Map();
   const containers = [...document.querySelectorAll(sel.refinements)];
   for (const box of containers.filter((el) => !containers.some((o) => o !== el && o.contains(el)))) {
+    let links = 0;
     for (const el of box.querySelectorAll('[data-href], a[href]')) {
       const ref = refineOf(el.getAttribute('data-href') ?? el.getAttribute('href'));
       if (!ref) continue;
+      links++;
       // One group per filter card: a card can mix attributes (Product Type values on
-      // manufacturerSKU next to a Recipe value on isRecipe); those values keep their own attributeId.
+      // one attribute next to a Sample value on isSample); those values keep their own attributeId.
       const card = el.closest('.card.refinement, .refinement, [class*="refinement-"]');
       const key = card && box.contains(card) && card !== box ? card : ref.attributeId;
       const group = groups.get(key) ?? {
@@ -296,6 +338,32 @@ export const READ_RESULTS_PAGE_SOURCE = `function readResultsPage(sel) {
       group.values.push({
         ...(ref.attributeId !== group.attributeId && {attributeId: ref.attributeId}),
         value: ref.value,
+        ...(label && {label}),
+        ...(hitCount !== undefined && {hitCount}),
+      });
+    }
+    if (links) continue;
+    for (const el of box.querySelectorAll('input[type="checkbox"], input[type="radio"]')) {
+      if (sortInputs.has(el)) continue;
+      const attributeId = inputAttribute(el);
+      const value = inputValue(el);
+      if (!attributeId || !value || hereRefs.has(\`\${attributeId}=\${value}\`)) continue;
+      const group = groups.get(attributeId) ?? {attributeId, values: []};
+      group.label ??= inputGroupLabelOf(el, box);
+      groups.set(attributeId, group);
+      if (group.values.some((v) => v.value === value)) continue;
+      const labelEl = inputLabelOf(el);
+      const countText = labelEl
+        ? text(labelEl.querySelector('.count, .refinement-count')) ||
+          text(labelEl).match(/\\(\\s*([\\d,]+)\\s*\\)\\s*$/)?.[1]
+        : undefined;
+      const hitCount = toNumber(countText);
+      const label = labelEl ? labelOf(labelEl) : '';
+      const hidden = hiddenBy(labelEl && box.contains(labelEl) ? labelEl : el, box, true);
+      if (hidden) group.hiddenBy ??= hidden;
+      else group.shown = true;
+      group.values.push({
+        value,
         ...(label && {label}),
         ...(hitCount !== undefined && {hitCount}),
       });

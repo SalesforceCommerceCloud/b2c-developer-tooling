@@ -62,6 +62,28 @@ describe('operations/search/storefront-report', () => {
     expect(r.html).to.include(`<span class="pnum">${problems}</span>`);
   });
 
+  it('combines the same problem found more than once into one box', () => {
+    const f = (attributeId: string, label: string, hidden = false) => ({
+      attributeId,
+      label,
+      values: [{value: 'a', label: 'A'}],
+      ...(hidden && {hidden: true}),
+    });
+    const res = (refinements: unknown[]) => ({query: 'dress', total: 1, hits: [hit('1', 'Dress', 5)], refinements});
+    write('storefront-acs-on.json', capture('storefront', [res([f('c_size', 'Size', true)])]));
+    write(
+      'storefront-acs-off.json',
+      capture('storefront', [res([f('c_color', 'Color'), f('c_brand', 'Brand'), f('c_size', 'Size', true)])]),
+    );
+    const r = buildStorefrontReport(dir, {noApi: true});
+    expect(r.html).to.include('2 filters are missing with ACS on');
+    expect(r.html).to.include('<ul class="dup">');
+    expect(r.html).to.include(
+      'The storefront page has a “Size” filter it does not show (Storefront with ACS on, Storefront with ACS off)',
+    );
+    expect(r.html.match(/filter it does not show/g)).to.have.length(1);
+  });
+
   it('leaves the SCAPI columns out with noApi, and takes the title and the API suffix', () => {
     write('storefront-acs-on.json', capture('storefront', [{query: 'dress', total: 1, hits: [hit('1', 'Dress', 5)]}]));
     write('storefront-acs-off.json', capture('storefront', [{query: 'dress', total: 1, hits: [hit('1', 'Dress', 5)]}]));
@@ -93,7 +115,7 @@ describe('operations/search/storefront-report', () => {
     );
     write(
       'scapi-semantic-matched.json',
-      capture('scapi', [{query: 'jam', total: 3, hits: [hit('1', 'Jam', 5)]}], {refine: ['c_isRecipe=false']}),
+      capture('scapi', [{query: 'jam', total: 3, hits: [hit('1', 'Jam', 5)]}], {refine: ['c_isSample=false']}),
     );
     const {html} = buildStorefrontReport(dir);
     expect(html).to.include('3 results <span class="small muted"');
@@ -104,7 +126,7 @@ describe('operations/search/storefront-report', () => {
     write('scapi-lexical-24.json', capture('scapi', [{query: 'tea', total: 5, hits: [hit('2', 'Tea', 4)]}]));
     write(
       'scapi-lexical-matched.json',
-      capture('scapi', [{query: 'tea', total: 2, hits: [hit('2', 'Tea', 4)]}], {refine: ['c_isRecipe=false']}),
+      capture('scapi', [{query: 'tea', total: 2, hits: [hit('2', 'Tea', 4)]}], {refine: ['c_isSample=false']}),
     );
     const withNative = buildStorefrontReport(dir).html;
     expect(withNative).not.to.include('5 results');
@@ -137,6 +159,42 @@ describe('operations/search/storefront-report', () => {
     expect(html).to.include('The page URL has category ID teas (cgid)');
     expect(html.match(/Hint: SCAPI · ACS fell back to native search/g)).to.have.length(1);
     expect(html).not.to.include('with ACS off</span>');
+  });
+
+  it('takes the engine from the network log, then the URL, then the sort menu, and reads the no-result control', () => {
+    const page = (query: string, sortingOptions: string[], total = 1) => ({
+      query,
+      total,
+      hits: total ? [hit('1', 'Jam', 5)] : [],
+      finalUrl: `https://shop.example.com/search?q=${encodeURIComponent(query)}`,
+      sortingOptions,
+      // A category ID only in the links the server built: the search scope, not a category page.
+      categorySearch: {cgid: 'home', signs: ['more-results-url']},
+    });
+    const acs = ['best-match', 'price-asc', 'price-desc'];
+    const native = ['price_low_high', 'price_high_low', 'offers'];
+    write(
+      'storefront-acs-on.json',
+      capture('storefront', [page('jam', acs), page('tea', native), page('xqzv', acs, 37)]),
+    );
+    write(
+      'storefront-acs-off.json',
+      capture('storefront', [page('jam', native), page('tea', acs), page('xqzv', native, 0)]),
+    );
+    write(
+      'storefront-acs-on-network.json',
+      JSON.stringify({queries: [{query: 'tea', requests: [{host: 'x.cimulate.ai', cimulate: true}]}]}),
+    );
+    const {html} = buildStorefrontReport(dir, {noApi: true});
+    expect(html).to.include('The page called Cimulate, the ACS engine, for this search (network log)');
+    expect(html).to.include('The sort menu has the ACS sort options (best-match, price-asc, price-desc)');
+    // With ACS off, "tea" still shows the ACS sort options, so its ACS off line is shown.
+    expect(html).to.include('with ACS off</span>');
+    expect(html).not.to.include('category ID home');
+    expect(html).not.to.include('<b>Category pages and redirects</b>');
+    expect(html).to.include(
+      '<b>No-result control</b>: “xqzv”: 37 products with ACS on and no products with ACS off, so ACS served the ACS on phase, and native search served the ACS off phase.',
+    );
   });
 
   it('rejects a folder without captures and a file that is not a capture', () => {

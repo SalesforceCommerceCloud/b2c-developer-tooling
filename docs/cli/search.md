@@ -728,7 +728,7 @@ Only the first storefront or SCAPI capture is required. A capture that is not th
 
 ### What the Report Shows
 
-A box at the top counts the problems identified by level (fix first, look into, good to know) and opens the list. Then: search results and totals for every query, with the engine that served each storefront search, read from the page URL; sorting; filters (facets); and products and variants against SCAPI. The SCAPI · ACS and SCAPI · Native columns come from the captures sent with the storefront's search parameters (step 7e) for each search they cover, marked "storefront parameters", and from the default captures for the rest. Like `b2c search diff`, it reports differences only and has no pass or fail verdict.
+A box at the top counts the problems identified by level (fix first, look into, good to know) and opens the list. Then: search results and totals for every query, with the engine that served each storefront search, read from the network log, the page URL, or the sort menu on the page; sorting; filters (facets); and products and variants against SCAPI. The SCAPI · ACS and SCAPI · Native columns come from the captures sent with the storefront's search parameters (step 7e) for each search they cover, marked "storefront parameters", and from the default captures for the rest. Like `b2c search diff`, it reports differences only and has no pass or fail verdict.
 
 ### Examples
 
@@ -751,7 +751,7 @@ With `--json`, the command prints `output`, `searches`, `orders`, `missing` (the
 
 ## b2c search storefront run
 
-[BETA] Runs the whole storefront test with one command: the steps below in order, with Agentic Commerce Search on and then off, and builds the report. It takes its settings from the toolkit configuration and writes none. In a terminal it asks first, in order, whether the storefront is password protected, whether to compare with the Shopper Search API when none of its settings is set, any site setting that is missing, and whether the SLAS client is private; it never asks for a secret. It checks the inputs and prints every input before it sends a request. It never changes Business Manager: between the phases it tells you where to switch Agentic Commerce Search off, then waits until `b2c search status` reports `not-serving`, and at the end it waits for ACS to be switched back on. It also waits while the sort menu still lists the ACS sort IDs, which means the page is cached. Without the Shopper Search API settings the run is storefront only, and you confirm each switch by pressing Enter.
+[BETA] Runs the whole storefront test with one command: the steps below in order, with Agentic Commerce Search on and then off, and builds the report. It takes its settings from the toolkit configuration and writes none. In a terminal it asks first, in order, whether the storefront is password protected, whether to compare with the Shopper Search API when none of its settings is set, any site setting that is missing, and whether the SLAS client is private; it never asks for a secret. It checks the inputs and prints every input before it sends a request. It never changes Business Manager: between the phases it tells you where to switch Agentic Commerce Search off, then waits until `b2c search status` reports `not-serving`, and at the end it waits for ACS to be switched back on. It also waits while the sort menu still lists the ACS sort IDs, which means the page does not show ACS off yet. Without the Shopper Search API settings the run is storefront only, and you confirm each switch by pressing Enter.
 
 ### Usage
 
