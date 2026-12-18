@@ -4,9 +4,10 @@ Agentic Commerce Search (ACS) skills for customers and partners preparing a
 B2C Commerce site. Available
 as the `b2c-agentic` plugin and bundled in the B2C MCP.
 
-| Skill                          | Outcome                                                                                                                                                        |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agentic-search-questionnaire` | Check your discovery questionnaire before you submit it: a report of what to fill in, why it matters, and whom to ask, then a completed copy in Word and HTML. |
+| Skill                               | Outcome                                                                                                                                                                                                                                                                       |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agentic-search-activity-readiness` | Check a customer's shopper activity data (a Google Analytics 4 export in BigQuery or an Adobe Analytics data feed) before onboarding: a report that rates freshness and history, search signal, required fields, and catalog match, and says what to ask the customer to fix. |
+| `agentic-search-questionnaire`      | Check your discovery questionnaire before you submit it: a report of what to fill in, why it matters, and whom to ask, then a completed copy in Word and HTML.                                                                                                                |
 
 The skills run `b2c` commands, such as `b2c agentic-search`, so install the
 [B2C CLI](https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/)

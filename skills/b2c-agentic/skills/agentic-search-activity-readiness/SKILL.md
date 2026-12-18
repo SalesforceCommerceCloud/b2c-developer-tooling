@@ -1,6 +1,6 @@
 ---
-name: b2c-activity-readiness
-description: Check a customer's activity data before Agentic Commerce Search onboarding. It asks which source holds the shopper activity for the customer's B2C Commerce site (a Google Analytics 4 export in BigQuery, an Adobe Analytics data feed, or another analytics export), checks that the customer has given the partner access to it, measures freshness and history, search signal, required fields, and catalog match, and writes a readiness report that rates each check green, yellow, or red and says what to ask the customer to fix. Use this skill whenever the user wants to check, validate, or assess activity, clickstream, or analytics data before onboarding, asks "is the activity data good enough" or "what should the customer fix".
+name: agentic-search-activity-readiness
+description: Check a customer's activity data before Agentic Commerce Search (ACS) onboarding. It asks which source holds the shopper activity for the customer's B2C Commerce site (a Google Analytics 4 export in BigQuery, an Adobe Analytics data feed, or another analytics export), checks that the customer has given the partner access to it, measures freshness and history, search signal, required fields, and catalog match, and writes a readiness report that rates each check green, yellow, or red and says what to ask the customer to fix. Use this skill whenever the user wants to check, validate, or assess activity, clickstream, or analytics data before onboarding, asks "is the activity data good enough" or "what should the customer fix".
 ---
 
 # Activity data readiness
