@@ -152,7 +152,7 @@ Terms used below:
 | **3. Required fields** | Under the yellow limits | More than 5% of product events have no product ID | More than 10% of events have no shopper or session ID, or no valid timestamp; more than half of the search clicks and product views have no product ID | Fill the missing fields on every event |
 | **4. Catalog match** | At least 90% of product events use a product ID that is in the catalog | 50% to 90% | Under 50% | Use the same product IDs in the events as in the catalog, and check that the activity and the catalog come from the same site |
 
-Then the verdict: **Ready** when all four are green, **Ready after fixes** when none is red, and **Not ready** when any is red. A check you could not run is "not checked" and does not count toward the verdict; list it in the report.
+A check you could not run is "not checked"; list it in the report. Rate each check on its own: don't add an overall rating, and don't say whether onboarding can start or is blocked. The onboarding team decides that after its own review.
 
 When product views carry no product ID but the product page URL does (for example `/jam-jar/12345.html`), say so in the report: the onboarding team can sometimes read the ID from the URL. The rating stays the same.
 
@@ -170,8 +170,6 @@ Write `activity-readiness-<site-id>.md` in the working folder:
 # Activity data readiness: <site-id>
 
 Checked <date>. Source: <source> at <dataset or storage location> (Adobe: report suite <suite>, the ongoing feed or a one-time readiness feed). Window: <first day> to <last day>. Platforms rated: <website, apps, or n/a>. Catalog: <catalog-id>, file dated <date> or exported <date> (or not checked).
-
-**Verdict: <Ready | Ready after fixes | Not ready>**
 
 | Check | Result | Measured | Ask the customer |
 |---|---|---|---|
@@ -215,4 +213,4 @@ Checked <date>. Source: <source> at <dataset or storage location> (Adobe: report
 
 ## Step 7: Wrap up
 
-Tell the user the verdict, the red and yellow checks with their fixes, and what is in the working folder. Remind them that the folder holds customer data: keep it out of version control and delete it when the customer asks. For an Adobe data feed, check that the copied day is already deleted. When the instance was set up in the working folder, `dw.json` holds the API client's secret: delete it (or run `b2c setup instance remove <name>`) when the user no longer needs the instance.
+Tell the user the red and yellow checks with their fixes, the checks not run, and what is in the working folder. Remind them that the folder holds customer data: keep it out of version control and delete it when the customer asks. For an Adobe data feed, check that the copied day is already deleted. When the instance was set up in the working folder, `dw.json` holds the API client's secret: delete it (or run `b2c setup instance remove <name>`) when the user no longer needs the instance.
