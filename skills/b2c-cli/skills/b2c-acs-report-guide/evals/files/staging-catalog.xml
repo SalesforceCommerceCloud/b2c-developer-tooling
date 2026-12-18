@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Site ExampleUS, environment staging, snapshot 2026-12-04T09:00:00Z. -->
+<catalog xmlns="http://www.demandware.com/xml/impex/catalog/2006-10-31" catalog-id="main">
+  <product product-id="EX-100">
+    <display-name xml:lang="x-default">Example chair</display-name>
+    <short-description xml:lang="x-default">A comfortable reading chair.</short-description>
+    <long-description xml:lang="x-default">Detailed copy in this older staging snapshot.</long-description>
+    <online-flag>true</online-flag>
+  </product>
+</catalog>
