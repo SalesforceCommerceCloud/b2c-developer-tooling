@@ -102,6 +102,7 @@
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
     "@oclif/core": "catalog:",
+    "@opentelemetry/api": "1.9.1",
     "@salesforce/b2c-tooling-sdk": "workspace:*",
     "glob": "catalog:",
     "postcss": "8.5.34",
