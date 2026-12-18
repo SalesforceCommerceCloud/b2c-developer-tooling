@@ -3,7 +3,7 @@
 Patches in this directory are applied by pnpm via the `pnpm.patchedDependencies`
 field in the root `package.json`.
 
-## `@modelcontextprotocol__server@2.3.1.patch` - zero disables request timeouts
+## `@modelcontextprotocol__server@2.5.0.patch` - zero disables request timeouts
 
 SCAPI Safety Mode waits on human-paced elicitation, so `B2CDxMcpServer` sets
 `inputRequired.roundTimeoutMs: 0`. The SDK rejects zero at construction and
@@ -16,7 +16,7 @@ Its `prepare-sdk-bundle.mjs` prepack step makes the hoisted dependency visible t
 pnpm's bundle collector. Remove the patch, server bundling, and that prepack step
 when a stable SDK release supports a zero (disabled) timeout.
 
-The 2.0.0 patch also fixed cancellation of request ID `0`; 2.3.1 includes that fix
+The 2.0.0 patch also fixed cancellation of request ID `0`; 2.3.1 and later include that fix
 upstream. `test/e2e/scapi-cancellation.test.ts` still verifies child-process
 termination over legacy and modern stdio, including a modern first-call ID of zero.
 

@@ -4,6 +4,9 @@
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
 
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import {expect} from 'chai';
 import {http, HttpResponse} from 'msw';
 import {setupServer} from 'msw/node';
@@ -15,6 +18,7 @@ import type {B2CInstance} from '../../../src/instance/index.js';
 import {
   checkSiteArchiveFiles,
   importSiteArchiveFiles,
+  importSiteArchivePath,
   SiteArchiveFilesError,
 } from '../../../src/operations/jobs/site-archive-files.js';
 
@@ -184,6 +188,22 @@ describe('operations/jobs/site-archive-files', () => {
     expect(result.files.map((file) => file.status)).to.deep.equal(['pass', 'skip']);
   });
 
+  it('awaits beforeUpload for inline files only once they validate', async () => {
+    mockImport();
+    let calls = 0;
+    const beforeUpload = async () => {
+      calls++;
+    };
+    await importSiteArchiveFiles(instance, [{path: 'sites/RefArch/promotions.xml', content: INVALID}], {beforeUpload});
+    expect(calls).to.equal(0);
+    await importSiteArchiveFiles(instance, [{path: 'sites/RefArch/promotions.xml', content: PROMOTIONS}], {
+      archiveName: 'promo',
+      waitOptions: WAIT,
+      beforeUpload,
+    });
+    expect(calls).to.equal(1);
+  });
+
   it('reports a failed job with its log path instead of throwing', async () => {
     mockImport({code: 'ERROR', message: 'Import failed'});
     const result = await importSiteArchiveFiles(
@@ -220,5 +240,185 @@ describe('operations/jobs/site-archive-files', () => {
       error = caught;
     }
     expect(error).to.be.instanceOf(SiteArchiveFilesError);
+  });
+
+  describe('importSiteArchivePath', () => {
+    let dir: string;
+
+    async function write(rel: string, content: Buffer | string) {
+      await fs.mkdir(path.dirname(path.join(dir, rel)), {recursive: true});
+      await fs.writeFile(path.join(dir, rel), content);
+    }
+
+    async function entriesOf(body: Buffer) {
+      const zip = await JSZip.loadAsync(body);
+      return Object.values(zip.files)
+        .filter((entry) => !entry.dir)
+        .map((entry) => entry.name)
+        .sort();
+    }
+
+    beforeEach(async () => {
+      dir = await fs.mkdtemp(path.join(os.tmpdir(), 'b2c-archive-'));
+    });
+    afterEach(async () => {
+      await fs.rm(dir, {recursive: true, force: true});
+    });
+
+    it('validates every XML file in a directory, then imports it as one archive', async () => {
+      await write('sites/RefArch/promotions.xml', PROMOTIONS);
+      await write('libraries/lib/static/logo.txt', 'not xml');
+      const calls = mockImport();
+      const result = await importSiteArchivePath(instance, dir, {archiveName: 'dataset', waitOptions: WAIT});
+      expect(result.outcome).to.equal('imported');
+      expect(result.summary).to.deep.equal({files: 2, xmlFiles: 1, passed: 1, failed: 0, skipped: 0});
+      expect(result.files).to.deep.equal([]);
+      expect(result.archiveName).to.equal('dataset');
+      expect(result.parts).to.equal(undefined);
+      expect(calls.uploads).to.have.length(1);
+      expect(await entriesOf(calls.uploads[0].body)).to.deep.equal([
+        'dataset/libraries/lib/static/logo.txt',
+        'dataset/sites/RefArch/promotions.xml',
+      ]);
+    });
+
+    it('reports each step before it begins', async () => {
+      await write('sites/RefArch/promotions.xml', PROMOTIONS);
+      mockImport();
+      const stages: unknown[] = [];
+      await importSiteArchivePath(instance, dir, {
+        archiveName: 'dataset',
+        waitOptions: WAIT,
+        onStage: (stage) => stages.push(stage),
+      });
+      expect(stages.map((stage) => (stage as {stage: string}).stage)).to.deep.equal([
+        'validating',
+        'archiving',
+        'uploading',
+        'starting',
+      ]);
+      expect(stages[0]).to.deep.equal({stage: 'validating', xmlFiles: 1});
+      expect(stages[2]).to.include({stage: 'uploading', filename: 'dataset.zip'});
+      expect((stages[2] as {bytes: number}).bytes).to.be.greaterThan(0);
+    });
+
+    it('awaits beforeUpload once validation passes, before building the archive', async () => {
+      await write('sites/RefArch/promotions.xml', PROMOTIONS);
+      mockImport();
+      const order: string[] = [];
+      await importSiteArchivePath(instance, dir, {
+        archiveName: 'dataset',
+        waitOptions: WAIT,
+        onStage: (stage) => order.push(stage.stage),
+        async beforeUpload() {
+          order.push('beforeUpload');
+        },
+      });
+      expect(order.slice(0, 3)).to.deep.equal(['validating', 'beforeUpload', 'archiving']);
+
+      let called = false;
+      const beforeUpload = async () => {
+        called = true;
+      };
+      await importSiteArchivePath(instance, dir, {dryRun: true, beforeUpload});
+      await write('sites/Other/promotions.xml', INVALID);
+      await importSiteArchivePath(instance, dir, {beforeUpload});
+      expect(called, 'dry run or invalid').to.equal(false);
+    });
+
+    it('stops before uploading when beforeUpload rejects', async () => {
+      await write('sites/RefArch/promotions.xml', PROMOTIONS);
+      const calls = mockImport();
+      const error = await importSiteArchivePath(instance, dir, {
+        beforeUpload: () => Promise.reject(new Error('Account Manager login declined.')),
+      }).catch((error_: unknown) => error_);
+      expect(error).to.have.property('message', 'Account Manager login declined.');
+      expect(calls.uploads).to.have.length(0);
+    });
+
+    it('uploads nothing when an XML file fails, and lists only the files that did not pass', async () => {
+      await write('sites/RefArch/promotions.xml', PROMOTIONS);
+      await write('sites/Other/promotions.xml', INVALID);
+      const calls = mockImport();
+      const result = await importSiteArchivePath(instance, dir);
+      expect(result.outcome).to.equal('invalid');
+      expect(result.summary).to.include({xmlFiles: 2, passed: 1, failed: 1});
+      expect(result.files.map((file) => file.path)).to.deep.equal(['sites/Other/promotions.xml']);
+      expect(calls.uploads).to.have.length(0);
+    });
+
+    it('validates a zip without uploading on a dry run', async () => {
+      const zip = new JSZip();
+      zip.file('export/sites/RefArch/promotions.xml', INVALID);
+      const file = path.join(dir, 'export.zip');
+      await fs.writeFile(file, await zip.generateAsync({type: 'nodebuffer'}));
+      const result = await importSiteArchivePath(instance, file, {dryRun: true});
+      expect(result.outcome).to.equal('invalid');
+      expect(result.files[0].path).to.equal('export/sites/RefArch/promotions.xml');
+    });
+
+    it('imports a zip as is', async () => {
+      const zip = new JSZip();
+      zip.file('export/sites/RefArch/promotions.xml', PROMOTIONS);
+      const file = path.join(dir, 'export.zip');
+      await fs.writeFile(file, await zip.generateAsync({type: 'nodebuffer'}));
+      const calls = mockImport();
+      const result = await importSiteArchivePath(instance, file, {waitOptions: WAIT});
+      expect(result.outcome).to.equal('imported');
+      expect(result.archiveName).to.equal('export');
+      expect(calls.bodies).to.deep.equal([{file_name: 'export.zip'}]);
+    });
+
+    it('splits a directory over the size limit into XML and asset parts', async () => {
+      await write('sites/RefArch/promotions.xml', PROMOTIONS);
+      await write('catalogs/c/static/default/image.jpg', Buffer.alloc(3000, 1));
+      const calls = mockImport();
+      const stages: Array<{stage: string; part?: unknown}> = [];
+      const result = await importSiteArchivePath(instance, dir, {
+        archiveName: 'big',
+        maxBytes: 3500,
+        waitOptions: WAIT,
+        onStage: (stage) => stages.push(stage),
+      });
+      expect(result.outcome).to.equal('imported');
+      expect(result.parts?.map((part) => part.archiveName)).to.deep.equal(['big-xml', 'big-assets-1']);
+      expect(stages.filter((stage) => stage.stage === 'uploading').map((stage) => stage.part)).to.deep.equal([
+        {index: 1, total: 2},
+        {index: 2, total: 2},
+      ]);
+      expect(calls.uploads).to.have.length(2);
+      expect(await entriesOf(calls.uploads[0].body)).to.deep.equal(['big-xml/sites/RefArch/promotions.xml']);
+    });
+
+    it('does not follow symlinks out of the directory', async () => {
+      const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'b2c-outside-'));
+      try {
+        await fs.writeFile(path.join(outside, 'secret.xml'), INVALID);
+        await write('sites/RefArch/promotions.xml', PROMOTIONS);
+        await fs.symlink(path.join(outside, 'secret.xml'), path.join(dir, 'sites/RefArch/linked.xml'));
+        const calls = mockImport();
+        const result = await importSiteArchivePath(instance, dir, {archiveName: 'dataset', waitOptions: WAIT});
+        expect(result.summary).to.include({files: 1, xmlFiles: 1});
+        expect(await entriesOf(calls.uploads[0].body)).to.deep.equal(['dataset/sites/RefArch/promotions.xml']);
+      } finally {
+        await fs.rm(outside, {recursive: true, force: true});
+      }
+    });
+
+    it('rejects a source that is not a directory or zip, an empty directory, and an oversized zip', async () => {
+      await write('notes.txt', 'hello');
+      const rejects = async (source: string, options = {}) =>
+        importSiteArchivePath(instance, source, options).then(
+          () => undefined,
+          (error_: unknown) => error_,
+        );
+      expect(await rejects(path.join(dir, 'notes.txt'))).to.be.instanceOf(SiteArchiveFilesError);
+      expect(await rejects(path.join(dir, 'missing'))).to.be.instanceOf(SiteArchiveFilesError);
+      const empty = path.join(dir, 'empty');
+      await fs.mkdir(empty);
+      expect(await rejects(empty)).to.be.instanceOf(SiteArchiveFilesError);
+      await fs.writeFile(path.join(dir, 'big.zip'), Buffer.alloc(100));
+      expect(await rejects(path.join(dir, 'big.zip'), {maxBytes: 10})).to.be.instanceOf(SiteArchiveFilesError);
+    });
   });
 });

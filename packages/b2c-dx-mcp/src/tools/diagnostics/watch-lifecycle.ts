@@ -27,7 +27,7 @@ export function createWatchLifecycleTool(
       ...start.inputSchema,
       watch_id: z.string().min(1).optional().describe('Required for stop only.'),
     },
-    async handler({action, ...args}) {
+    async handler({action, ...args}, context) {
       const parsedAction = actionSchema.safeParse(action);
       if (!parsedAction.success) return errorResult('action must be start, list, or stop.');
       const parsed = schemas[parsedAction.data].safeParse(args);
@@ -38,7 +38,7 @@ export function createWatchLifecycleTool(
         return errorResult(`Invalid ${parsedAction.data} input: ${detail}`);
       }
       try {
-        if (parsedAction.data === 'start') return await start.handler(args);
+        if (parsedAction.data === 'start') return await start.handler(args, context);
         if (parsedAction.data === 'list') return jsonResult(list());
         return jsonResult(await stop(args.watch_id as string));
       } catch (error) {

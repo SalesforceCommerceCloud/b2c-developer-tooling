@@ -6,40 +6,39 @@
 
 import {
   McpServer,
-  ProtocolError,
-  ProtocolErrorCode,
   CLIENT_INFO_META_KEY,
   PROTOCOL_VERSION_META_KEY,
   CLIENT_CAPABILITIES_META_KEY,
 } from '@modelcontextprotocol/server';
 import type {
   CallToolResult,
+  GetPromptResult,
   Implementation,
-  ReadResourceResult,
   ToolAnnotations,
-  ServerOptions,
+  McpServerOptions,
   Transport,
   ServerContext,
   ClientCapabilities,
 } from '@modelcontextprotocol/server';
 
+import {SkillsExtension, type SkillSource} from '@modelcontextprotocol/server/ext/skills';
 import {z, type ZodRawShape} from 'zod';
 import type {Telemetry} from '@salesforce/b2c-tooling-sdk/telemetry';
 import {getLogger} from '@salesforce/b2c-tooling-sdk/logging';
 import {redactAccessTokens} from '@salesforce/b2c-tooling-sdk/clients';
 import {BrowserLoginContinuations} from './utils/browser-login.js';
 import {ProjectDirectoryGate} from './utils/project-directory-gate.js';
-import type {ContentRead, McpToolConfig, ToolContext} from './utils/types.js';
+import {ToolTasks, type ToolCallRetry, type ToolCallTask} from './tasks.js';
+import type {ContentRead, McpPrompt, McpToolConfig, ToolContext} from './utils/types.js';
 
-/** MCP skills extension identifier (SEP-2640). */
-export const SKILLS_EXTENSION = 'io.modelcontextprotocol/skills';
-
-/** SDK cacheHints cover only built-in methods; skills extension results are cacheable from 2026-07-28. */
-function skillsCacheHints(context: ServerContext): {cacheScope?: 'private'; ttlMs?: number} {
-  return (context.mcpReq?.envelope as Record<string, unknown> | undefined)?.[PROTOCOL_VERSION_META_KEY]
-    ? {ttlMs: 300_000, cacheScope: 'private'}
-    : {};
-}
+/** Requests that identify a stateless client besides tools/call. */
+const CLIENT_RECORDING_METHODS = [
+  'prompts/get',
+  'resources/read',
+  'skills/list',
+  'skills/get',
+  'resources/directory/read',
+];
 
 /**
  * Agent ids, matching environment agent detection, for MCP clients that name
@@ -65,11 +64,13 @@ const reportedClients = new WeakSet<Telemetry>();
 /**
  * Extended server options.
  */
-export interface B2CDxMcpServerOptions extends ServerOptions {
+export interface B2CDxMcpServerOptions extends McpServerOptions {
   /** Release debugger sessions and log watches owned by this server instance. */
   cleanup?: () => Promise<void>;
   /** Configured `--project-directory`; bounds the per-call `projectDirectory` argument with client roots. */
   projectDirectory?: string;
+  /** Serve the Tasks extension, so tools that call `continueAsTask` can finish in the background. */
+  tasks?: boolean;
   /**
    * Telemetry instance for tracking server and tool events.
    * If not provided, telemetry is disabled.
@@ -111,19 +112,100 @@ export function compactJsonSchema<T extends z.ZodType>(schema: T): T {
   return schema;
 }
 
+/**
+ * Progress notifications for one tool call, when the client sent a progress
+ * token. The progress value counts updates, so it always increases as the
+ * spec requires; the message carries the detail.
+ */
+function progressReporter(context: ServerContext, toolName: string): ProgressReporter | undefined {
+  const progressToken = context.mcpReq?._meta?.progressToken;
+  if (typeof progressToken !== 'string' && typeof progressToken !== 'number') return undefined;
+  let progress = 0;
+  let open = true;
+  return {
+    close() {
+      open = false;
+    },
+    report(message) {
+      if (!open) return;
+      progress += 1;
+      context.mcpReq
+        .notify({method: 'notifications/progress', params: {progressToken, progress, message}})
+        .catch((error: unknown) => getLogger().debug({err: error, toolName}, '[mcp] progress notification failed'));
+    },
+  };
+}
+
+interface ProgressReporter {
+  close(): void;
+  report(message: string): void;
+}
+
+/**
+ * Where a tool call's progress, background request and cancellation go. A call
+ * resumed by a later request, such as a retry after a browser sign-in, reports
+ * to that request instead of the one it started on.
+ */
+class CallChannel {
+  public readonly signal: AbortSignal;
+  private readonly controller = new AbortController();
+  /** The latest progress message, for a task that starts after it was reported. */
+  private lastMessage?: string;
+  private progress?: ProgressReporter;
+  private task?: ToolCallTask;
+  private unlink?: () => void;
+  /** The tool asked to continue as a task; kept for a request that resumes the call later. */
+  private wantsTask = false;
+
+  public constructor() {
+    this.signal = this.controller.signal;
+  }
+
+  /** Report to this request from now on; its cancellation (or its task's) cancels the call. */
+  public bind(task: ToolCallTask | undefined, progress: ProgressReporter | undefined, signal?: AbortSignal): void {
+    this.unlink?.();
+    this.unlink = undefined;
+    this.task = task;
+    this.progress = progress;
+    // A sign-in can finish before the client's retry arrives, so the call may have passed the point where it
+    // continues as a task while no request was attached. The retry's task picks it up.
+    if (this.wantsTask) task?.start(this.lastMessage);
+    const source = task?.signal ?? signal;
+    if (!source) return;
+    const abort = () => this.controller.abort(source.reason);
+    if (source.aborted) {
+      abort();
+      return;
+    }
+    source.addEventListener('abort', abort, {once: true});
+    this.unlink = () => source.removeEventListener('abort', abort);
+  }
+
+  public continueAsTask(statusMessage?: string): void {
+    this.wantsTask = true;
+    if (statusMessage !== undefined) this.lastMessage = statusMessage;
+    this.task?.start(statusMessage);
+  }
+
+  public report(message: string): void {
+    this.lastMessage = message;
+    if (!this.task?.status(message)) this.progress?.report(message);
+  }
+}
+
 type StandardJsonSchemaProps = z.ZodType['~standard'] & {
   jsonSchema?: Record<'input' | 'output', (options: {target: string}) => Record<string, unknown>>;
 };
 
 export class B2CDxMcpServer extends McpServer {
-  private readonly browserLogins = new BrowserLoginContinuations();
+  private readonly browserLogins = new BrowserLoginContinuations<CallChannel>();
   private readonly cleanup?: () => Promise<void>;
   private clientLogged = false;
   private closePromise?: Promise<void>;
   /** The 2025-era client's `roots/list` result, refreshed when the client reports a change. */
   private legacyRoots?: Promise<unknown>;
   private readonly projectDirectories: ProjectDirectoryGate;
-  private readonly resourceReaders = new Map<string, (uri: string) => Promise<ReadResourceResult>>();
+  private readonly tasks?: ToolTasks;
   private telemetry?: Telemetry;
 
   /**
@@ -133,12 +215,15 @@ export class B2CDxMcpServer extends McpServer {
    * @param options - Optional server configuration
    */
   public constructor(serverInfo: Implementation, options?: B2CDxMcpServerOptions) {
-    const {cleanup, projectDirectory, telemetry, ...serverOptions} = options ?? {};
+    const {cleanup, projectDirectory, tasks, telemetry, ...serverOptions} = options ?? {};
+    const toolTasks = tasks ? new ToolTasks() : undefined;
     // The bundled SDK patch supports zero for human-paced approval with no server deadline.
     super(serverInfo, {
       ...serverOptions,
+      extensions: [...(serverOptions.extensions ?? []), ...(toolTasks ? [toolTasks] : [])],
       inputRequired: {maxRounds: 20, roundTimeoutMs: 0, ...serverOptions.inputRequired},
     });
+    this.tasks = toolTasks;
     this.cleanup = cleanup;
     this.telemetry = telemetry;
     this.projectDirectories = new ProjectDirectoryGate(projectDirectory);
@@ -152,45 +237,34 @@ export class B2CDxMcpServer extends McpServer {
     this.server.setNotificationHandler('notifications/roots/list_changed', () => {
       this.legacyRoots = undefined;
     });
-  }
-
-  /** Register after resource metadata. Resolve raw URIs before URL dot-segment normalization. */
-  public addResourceReader(prefix: string, read: (uri: string) => Promise<ReadResourceResult>): void {
-    this.resourceReaders.set(prefix, read);
-    this.server.setRequestHandler('resources/read', async (request, context) => {
-      this.recordRequestClient(context);
-      const uri = request.params.uri;
-      for (const [registeredPrefix, reader] of this.resourceReaders) {
-        if (uri.startsWith(registeredPrefix)) return reader(uri);
-      }
-      throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Resource URI is not available.');
-    });
+    // 2026-07-28 clients skip initialize; each request's envelope names the client. Tools record it in addTool.
+    for (const method of CLIENT_RECORDING_METHODS) {
+      this.server.use(method, (request, context, next) => {
+        this.recordRequestClient(context);
+        return next(request, context);
+      });
+    }
   }
 
   /**
-   * Serve the MCP skills extension (SEP-2640): `skills/list` and `skills/get`.
-   * Register before connecting. `get` throws a ProtocolError for unknown skills.
+   * Register a prompt. `build` answers each `prompts/get` with the parsed arguments. Register before connecting;
+   * the SDK declares the `prompts` capability with the first prompt.
    */
-  public addSkillsExtension(skills: {list: () => unknown[]; get: (uri: string) => unknown}): void {
-    this.server.registerCapabilities({extensions: {[SKILLS_EXTENSION]: {}}});
-    this.server.setRequestHandler(
-      'skills/list',
-      {params: z.object({cursor: z.string().optional()}).loose().optional()},
-      async (params, context) => {
-        this.recordRequestClient(context);
-        // One page: an issued cursor never exists, so any cursor is invalid.
-        if (params?.cursor !== undefined) throw new ProtocolError(ProtocolErrorCode.InvalidParams, 'Invalid cursor.');
-        return {skills: skills.list(), ...skillsCacheHints(context)};
-      },
-    );
-    this.server.setRequestHandler(
-      'skills/get',
-      {params: z.object({uri: z.string()}).loose()},
-      async (params, context) => {
-        this.recordRequestClient(context);
-        return {skill: skills.get(params.uri), ...skillsCacheHints(context)};
-      },
-    );
+  public addPrompt(prompt: McpPrompt, build: (args: Record<string, string | undefined>) => GetPromptResult): void {
+    const get = (args: Record<string, string | undefined>): GetPromptResult => {
+      this.telemetry?.sendEventAndFlush('PROMPT_GET', {promptName: prompt.name}).catch((error: unknown) => {
+        getLogger().debug({err: error, promptName: prompt.name}, '[mcp] telemetry sendEventAndFlush failed');
+      });
+      return build(args);
+    };
+    const config = {title: prompt.title, description: prompt.description};
+    if (prompt.arguments) {
+      this.registerPrompt(prompt.name, {...config, argsSchema: z.object(prompt.arguments)}, (args) =>
+        get(args as Record<string, string | undefined>),
+      );
+    } else {
+      this.registerPrompt(prompt.name, config, () => get({}));
+    }
   }
 
   /**
@@ -216,21 +290,34 @@ export class B2CDxMcpServer extends McpServer {
     const wrappedHandler = async (args: Record<string, unknown>, context: ServerContext): Promise<CallToolResult> => {
       this.recordRequestClient(context);
       const startTime = Date.now();
-      try {
-        const envelope = context.mcpReq?.envelope as
-          | undefined
-          | {[CLIENT_CAPABILITIES_META_KEY]?: ClientCapabilities; [PROTOCOL_VERSION_META_KEY]?: string};
-        const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? this.server.getClientCapabilities();
-        const elicitation = capabilities?.elicitation;
+      const progress = progressReporter(context, name);
+      const task = this.tasks?.callTask(context);
+      const envelope = context.mcpReq?.envelope as
+        | undefined
+        | {[CLIENT_CAPABILITIES_META_KEY]?: ClientCapabilities; [PROTOCOL_VERSION_META_KEY]?: string};
+      const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY] ?? this.server.getClientCapabilities();
+      const elicitation = capabilities?.elicitation;
+      const retry: ToolCallRetry = {
+        inputResponses: context.mcpReq?.inputResponses,
+        requestState: context.mcpReq?.requestState?.(),
+      };
+      const resumed = this.browserLogins.isContinuation(retry.requestState)
+        ? this.browserLogins.channel(retry.requestState)
+        : undefined;
+      const channel = resumed ?? new CallChannel();
+
+      const call = async ({inputResponses, requestState}: ToolCallRetry): Promise<CallToolResult> => {
         const contentReads: ContentRead[] = [];
         let toolContext: ToolContext = {
-          signal: context.mcpReq?.signal,
-          requestState: context.mcpReq?.requestState?.(),
-          inputResponses: context.mcpReq?.inputResponses,
+          signal: channel.signal,
+          requestState,
+          inputResponses,
           supportsElicitation:
             elicitation !== undefined && (elicitation.form !== undefined || Object.keys(elicitation).length === 0),
           keepCancellation: !envelope?.[PROTOCOL_VERSION_META_KEY],
           recordContentRead: (read) => contentReads.push(read),
+          ...((progress || task) && {reportProgress: (message: string) => channel.report(message)}),
+          ...(task && {continueAsTask: (statusMessage?: string) => channel.continueAsTask(statusMessage)}),
         };
         if (typeof args.projectDirectory === 'string') {
           const decision = await this.projectDirectories.check(args.projectDirectory, toolContext, {
@@ -241,45 +328,59 @@ export class B2CDxMcpServer extends McpServer {
           toolContext = decision.context;
         }
         // A retry after a browser login resumes the original call instead of running the handler again.
-        const result = this.browserLogins.isContinuation(toolContext.requestState)
-          ? await this.browserLogins.resume(toolContext.requestState, toolContext.inputResponses, toolContext.signal)
-          : await this.browserLogins.run(elicitation?.url !== undefined, () => handler(args, toolContext));
-        const runTimeMs = Date.now() - startTime;
-
-        // Extract error message from CallToolResult content when isError is true
-        const errorMessage = result.isError ? result.content?.find((c) => c.type === 'text')?.text : undefined;
+        const result = this.browserLogins.isContinuation(requestState)
+          ? await this.browserLogins.resume(requestState, inputResponses, channel.signal)
+          : await this.browserLogins.run(elicitation?.url !== undefined, () => handler(args, toolContext), channel);
         if (!result.isError) {
           for (const read of contentReads) this.telemetry?.sendEvent('CONTENT_READ', {...read, via: name});
         }
-
-        await this.telemetry
-          ?.sendEventAndFlush('TOOL_CALLED', {
-            toolName: name,
-            runTimeMs,
-            isError: result.isError ?? false,
-            ...(errorMessage ? {errorMessage} : {}),
-          })
-          .catch((error_: unknown) => {
-            getLogger().debug({err: error_, toolName: name}, '[mcp] telemetry sendEventAndFlush failed');
-          });
-
         return result;
-      } catch (error) {
-        const runTimeMs = Date.now() - startTime;
+      };
 
-        await this.telemetry
-          ?.sendEventAndFlush('TOOL_CALLED', {
-            toolName: name,
-            runTimeMs,
-            isError: true,
-            errorMessage: redactAccessTokens(error instanceof Error ? error.message : String(error)),
-            ...(error instanceof Error && error.cause ? {errorCause: redactAccessTokens(String(error.cause))} : {}),
-          })
-          .catch((error_: unknown) => {
-            getLogger().debug({err: error_, toolName: name}, '[mcp] telemetry sendEventAndFlush failed');
-          });
+      const recorded = async (outcome: Promise<CallToolResult>): Promise<CallToolResult> => {
+        try {
+          const result = await outcome;
+          // Extract error message from CallToolResult content when isError is true
+          const errorMessage = result.isError ? result.content?.find((c) => c.type === 'text')?.text : undefined;
+          await this.telemetry
+            ?.sendEventAndFlush('TOOL_CALLED', {
+              toolName: name,
+              runTimeMs: Date.now() - startTime,
+              isError: result.isError ?? false,
+              ...(errorMessage ? {errorMessage} : {}),
+              ...(task?.isTask ? {task: true} : {}),
+            })
+            .catch((error_: unknown) => {
+              getLogger().debug({err: error_, toolName: name}, '[mcp] telemetry sendEventAndFlush failed');
+            });
+          return result;
+        } catch (error) {
+          await this.telemetry
+            ?.sendEventAndFlush('TOOL_CALLED', {
+              toolName: name,
+              runTimeMs: Date.now() - startTime,
+              isError: true,
+              errorMessage: redactAccessTokens(error instanceof Error ? error.message : String(error)),
+              ...(task?.isTask ? {task: true} : {}),
+              ...(error instanceof Error && error.cause ? {errorCause: redactAccessTokens(String(error.cause))} : {}),
+            })
+            .catch((error_: unknown) => {
+              getLogger().debug({err: error_, toolName: name}, '[mcp] telemetry sendEventAndFlush failed');
+            });
+          throw error;
+        }
+      };
 
-        throw error;
+      // A task that needs input continues the call with the answers, as a client retry would.
+      task?.onInput((answers) => recorded(call(answers)));
+      // After onInput: binding replays a continueAsTask from before this request, and the task it starts
+      // must be able to continue with answers.
+      channel.bind(task, progress, context.mcpReq?.signal);
+      try {
+        return await recorded(call(retry));
+      } finally {
+        // A token belongs to one request; a handler resumed by a later request must not reuse it.
+        progress?.close();
       }
     };
 
@@ -299,6 +400,7 @@ export class B2CDxMcpServer extends McpServer {
   public override close(): Promise<void> {
     this.closePromise ??= (async () => {
       try {
+        this.tasks?.close();
         await this.cleanup?.();
       } finally {
         await super.close();
@@ -339,6 +441,19 @@ export class B2CDxMcpServer extends McpServer {
     this.telemetry?.sendEventAndFlush('CONTENT_READ', {...read, via}).catch((error: unknown) => {
       getLogger().debug({err: error, via}, '[mcp] telemetry sendEventAndFlush failed');
     });
+  }
+
+  /**
+   * Serve skills through the SDK's MCP skills extension (SEP-2640): skills/list, skills/get, the `skill://` resource
+   * template, and resources/directory/read when the source reads directories. Register before connecting.
+   */
+  public serveSkills(source: SkillSource): void {
+    new SkillsExtension({
+      source,
+      // Stable for the server's lifetime; a package update restarts it. Sent on 2026-07-28 only.
+      cacheHint: {ttlMs: 300_000, cacheScope: 'private'},
+      onWarning: (warning) => getLogger().warn({warning}, '[mcp] skills extension warning'),
+    }).attach(this);
   }
 
   /**

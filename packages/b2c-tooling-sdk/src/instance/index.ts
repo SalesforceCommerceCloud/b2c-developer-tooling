@@ -303,6 +303,37 @@ export class B2CInstance {
   }
 
   /**
+   * Gets credentials for the given request types now rather than on their first
+   * request: reuses a cached token, refreshes it, or starts a browser sign-in.
+   * Use it to sign in before work that should not stop to ask. `api` is the
+   * OCAPI client; SCAPI uses client credentials or JWT and never prompts.
+   * Request types without configured authentication are skipped; their first
+   * request reports that.
+   *
+   * @param targets - Request types to authenticate: `webdav`, `api`, or both.
+   *
+   * @example
+   * await instance.authenticate(['webdav', 'api']);
+   */
+  async authenticate(targets: readonly ('api' | 'webdav')[]): Promise<void> {
+    for (const target of new Set(targets)) {
+      let strategy: AuthStrategy;
+      try {
+        strategy = target === 'webdav' ? this.getWebDavClientAuth() : this.getOAuthStrategy();
+      } catch {
+        continue;
+      }
+      await strategy.getAuthorizationHeader?.();
+    }
+  }
+
+  /** The strategy the {@link webdav} client uses, creating the client if needed. */
+  private getWebDavClientAuth(): AuthStrategy {
+    void this.webdav;
+    return this._webdavAuth!;
+  }
+
+  /**
    * Gets the auth strategy for WebDAV operations.
    * Uses authMethods to determine priority, defaulting to basic then OAuth methods.
    */

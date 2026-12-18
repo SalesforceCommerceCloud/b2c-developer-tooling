@@ -59,6 +59,15 @@ describe('guidance over real stdio', function () {
       }
       const templates = (await restricted.call('resources/templates/list')) as {resourceTemplates: unknown[]};
       expect(templates.resourceTemplates).to.have.length(1);
+      const root = (await restricted.call('resources/directory/read', {uri: 'skill://'})) as {
+        resources: {uri: string}[];
+      };
+      expect(root.resources.map((resource) => resource.uri)).to.deep.equal(['skill://mcp']);
+      // Joined onto the skills directory as a raw path, this would reach the unexposed b2c-cli collection.
+      const escaped = await restricted.request('traversal', 'resources/read', {
+        uri: 'skill://mcp/../b2c-cli/b2c-code/SKILL.md',
+      });
+      expect(escaped.error).to.exist;
       for (const id of [
         'b2c-cli/b2c-code',
         'b2c-ops/b2c-job-health',
@@ -168,25 +177,21 @@ describe('guidance over real stdio', function () {
       }
     }
     const templates = (await client.call('resources/templates/list')) as {resourceTemplates: {uriTemplate: string}[]};
-    expect(templates.resourceTemplates[0].uriTemplate).to.equal('skill://{collection}/{entry}/{+path}');
+    expect(templates.resourceTemplates[0].uriTemplate).to.equal('skill://{+path}');
   });
 
-  it('returns structured errors without success-schema rejection and rejects raw resource traversal', async () => {
+  it('returns structured errors without success-schema rejection and rejects resource traversal', async () => {
     const response = await call({id: 'mcp/unknown'});
     expect(response.isError).to.equal(true);
     expect(response.structuredContent.error?.code).to.equal('NOT_FOUND');
-    for (const suffix of ['../server/SKILL.md', '%2e%2e/server/SKILL.md', 'SKILL.md?x=1']) {
-      const result = await client.request(`invalid-${suffix}`, 'resources/read', {
-        uri: `skill://mcp/b2c-mcp-server/${suffix}`,
-      });
-      expect(result.error, suffix).to.exist;
-    }
+    // Escapes from the skills directory toward package files, raw and percent-encoded.
     for (const uri of [
-      'skill://mcp/../mcp/b2c-mcp-debugger/SKILL.md',
-      'skill://mcp/b2c-mcp-%64ebugger/SKILL.md',
-      'skill://mcp/b2c-mcp-debugger/SKILL.md?x=1',
+      'skill://mcp/b2c-mcp-server/../../../../package.json',
+      'skill://mcp/b2c-mcp-server/%2e%2e/%2e%2e/%2e%2e/%2e%2e/package.json',
+      'skill://mcp/b2c-mcp-server/..%2F..%2F..%2F..%2Fpackage.json',
+      'skill://mcp/b2c-mcp-server/references/../../../../../../../../etc/hosts',
     ]) {
-      const result = await client.request(`invalid-${uri}`, 'resources/read', {uri});
+      const result = await client.request(`traversal-${uri}`, 'resources/read', {uri});
       expect(result.error, uri).to.exist;
     }
     const conflicting = await call({id: 'mcp/b2c-mcp-server', query: 'deploy'});
@@ -279,6 +284,39 @@ describe('guidance over real stdio', function () {
     ] as const) {
       const response = await client.request(`${method}:${JSON.stringify(params)}`, method, params);
       expect(response.error?.code, JSON.stringify(params)).to.equal(-32_602);
+    }
+  });
+
+  it('browses skill directories down to files that resources/read serves', async () => {
+    const capabilities = client.initializeResult?.capabilities as {extensions?: Record<string, unknown>};
+    expect(capabilities.extensions?.['io.modelcontextprotocol/skills']).to.deep.equal({directoryRead: true});
+    type Listing = {resources: {uri: string; name: string; mimeType: string; size?: number}[]};
+    const list = async (uri: string) => (await client.call('resources/directory/read', {uri})) as Listing;
+    const collections = (await list('skill://')).resources;
+    expect(collections.map((entry) => entry.uri)).to.include.members(['skill://b2c-cli', 'skill://mcp']);
+    expect(collections.every((entry) => entry.mimeType === 'inode/directory')).to.equal(true);
+    expect((await list('skill://mcp')).resources.map((entry) => entry.uri)).to.include('skill://mcp/b2c-mcp-scapi');
+    const skill = (await list('skill://mcp/b2c-mcp-scapi')).resources;
+    expect(skill.map((entry) => entry.uri)).to.include.members([
+      'skill://mcp/b2c-mcp-scapi/SKILL.md',
+      'skill://mcp/b2c-mcp-scapi/references',
+    ]);
+    const references = (await list('skill://mcp/b2c-mcp-scapi/references')).resources;
+    expect(references.length).to.be.greaterThan(0);
+    for (const file of references) {
+      expect(file.mimeType).to.equal('text/markdown');
+      const {contents} = (await client.call('resources/read', {uri: file.uri})) as {contents: {text: string}[]};
+      expect(Buffer.byteLength(contents[0].text), file.uri).to.equal(file.size);
+    }
+    const asFile = await client.request('read-dir', 'resources/read', {uri: 'skill://mcp/b2c-mcp-scapi/references'});
+    expect(asFile.error?.message).to.include('resources/directory/read');
+    for (const [uri, params] of [
+      ['skill://mcp/b2c-mcp-scapi/SKILL.md', {}],
+      ['skill://mcp/b2c-mcp-missing', {}],
+      ['skill://mcp', {cursor: 'next'}],
+    ] as const) {
+      const response = await client.request(`dir:${uri}`, 'resources/directory/read', {uri, ...params});
+      expect(response.error?.code, uri).to.equal(-32_602);
     }
   });
 

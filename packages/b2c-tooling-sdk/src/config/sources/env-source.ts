@@ -67,6 +67,7 @@ const ENV_VAR_MAP: Record<string, keyof NormalizedConfig> = {
   SFCC_SLAS_CLIENT_SECRET: 'slasClientSecret',
   SFCC_SITE_ID: 'siteId',
   SFCC_CARTRIDGES: 'cartridges',
+  SFCC_EXCLUDE_CARTRIDGES: 'excludeCartridges',
   SFCC_IMPORT_SET_EXCLUDE: 'importSetExclude',
   SFCC_CARTRIDGE_IGNORE_DIRS: 'cartridgeIgnoreDirs',
   SFCC_MAX_ARCHIVE_SIZE: 'maxArchiveSize',
@@ -107,6 +108,7 @@ const ENV_VAR_MAP: Record<string, keyof NormalizedConfig> = {
  */
 export const FLAGLESS_ENV_VARS: readonly string[] = [
   'SFCC_CARTRIDGES',
+  'SFCC_EXCLUDE_CARTRIDGES',
   'SFCC_CATALOGS',
   'SFCC_LIBRARIES',
   'SFCC_ASSET_QUERY',
@@ -119,6 +121,7 @@ const ARRAY_FIELDS = new Set<keyof NormalizedConfig>([
   'scopes',
   'authMethods',
   'cartridges',
+  'excludeCartridges',
   'importSetExclude',
   'cartridgeIgnoreDirs',
   'catalogs',
@@ -168,7 +171,7 @@ function readEnvironmentConfig(
     } else if (ARRAY_FIELDS.has(configField)) {
       // A cartridge path is also written colon-separated, as in Business Manager.
       (config as Record<string, unknown>)[configField] = value
-        .split(configField === 'cartridges' ? /[,:]/ : ',')
+        .split(configField === 'cartridges' || configField === 'excludeCartridges' ? /[,:]/ : ',')
         .map((s) => s.trim())
         .filter(Boolean) as string[] | AuthMethod[];
     } else {

@@ -26,6 +26,8 @@ pnpm run mcp:eval --case 'category-rules-*'   # name glob; matches the case dire
 
 The script defaults to `--model claude-sonnet-5-5`. Override it with `--model <full-id>`. Use full model IDs, not aliases: on some providers `sonnet`/`opus` resolve to older models. Tool-selection behaviour differs a lot between models (see the SCAPI skill-gate note below).
 
+The `mcp:eval*` scripts start `claude plugin eval` through `scripts/claude-plugin-eval.mjs`, so runs can reach the model the way your interactive Claude Code does. Eval runs get a temporary `HOME` and only an allowlist of shell variables, so on their own they miss login that lives in Claude Code settings and fail with "Not logged in". The script reads your user and managed settings, passes their provider variables (`ANTHROPIC_*`, `CLAUDE_CODE_USE_*`, `AWS_*` and similar), and passes your `apiKeyHelper` output as `ANTHROPIC_API_KEY`. Variables already set in your shell take precedence, and nothing is printed or saved. To run `claude plugin eval` directly, export `ANTHROPIC_API_KEY` (or your provider's variables) first.
+
 `-j` accepts at most 8. Add `--keep-temp` to keep each run's trace (`out/trace.jsonl`) for debugging, and `--json` for machine-readable output. Results are written under `cases/results/` (gitignored).
 
 ## Two kinds of case
@@ -95,7 +97,7 @@ The server runs with `SFCC_SAFETY_LEVEL=READ_ONLY`, which applies even when the 
 
 The copied configuration contains credentials. `--keep-temp` keeps it in the run's temp directory; delete kept directories when you are done. Never commit a live configuration, and keep instance names, hostnames and other customer data out of case prompts and graders.
 
-Runs get a temporary `HOME`, so a Claude login that depends on settings in your home directory (for example an `apiKeyHelper`) is not visible to them. Export `ANTHROPIC_API_KEY` (or your provider's variables) in the shell before running. The same applies to instance auth: cached browser logins are not available, so the configuration needs an API client (`clientId` and `clientSecret`) with access to the tenant and the scopes the case uses.
+Instance auth is separate from model auth. Runs get a temporary `HOME`, so cached browser logins are not available, and the configuration needs an API client (`clientId` and `clientSecret`) with access to the tenant and the scopes the case uses.
 
 The `logs` cases (`--tag logs`) need the Logs API on the instance: a short code, a tenant ID, and the `sfcc.logs` scope. Their `results-readable` grader fails when Claude Code saved a tool result to a file instead of showing it, which happens above its MCP output limit (often 5,000 tokens). Size results to that limit; don't raise `MAX_MCP_OUTPUT_TOKENS` to pass it.
 
