@@ -15,6 +15,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import type {AuthStrategy, FetchInit, AccessTokenResponse} from './types.js';
 import {dispatchFetch} from './dispatch-fetch.js';
+import {ScopeNotGrantedError} from './errors.js';
 import {getApiFetch, type HttpTransportOptions} from '../clients/http-transport.js';
 import {wrapNetworkError} from '../errors/network-error.js';
 import {getLogger} from '../logging/logger.js';
@@ -314,7 +315,9 @@ export class JwtOAuthStrategy implements AuthStrategy {
       }
     }
 
-    throw lastError ?? new Error('All scope cascade candidates failed');
+    // All candidates exhausted: the client isn't allowed any of them.
+    if (lastError === undefined) throw new Error('All scope cascade candidates failed');
+    throw new ScopeNotGrantedError({clientId: this.config.clientId, candidates, baseScopes, cause: lastError});
   }
 
   /**

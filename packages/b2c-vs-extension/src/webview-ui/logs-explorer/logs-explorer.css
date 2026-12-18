@@ -965,3 +965,295 @@ a.lx-source:hover {
 .lx-saved__detail--strong {
   color: inherit;
 }
+
+/* === METRICS, EVENTS, AROUND THIS ENTRY === */
+.lx-series--0 {
+  --lx-series: var(--vscode-charts-blue, #3794ff);
+}
+.lx-series--1 {
+  --lx-series: var(--vscode-charts-purple, #b180d7);
+}
+.lx-series--2 {
+  --lx-series: var(--vscode-charts-orange, #d18616);
+}
+.lx-series--3 {
+  --lx-series: var(--vscode-charts-green, #89d185);
+}
+.lx-series--4 {
+  --lx-series: var(--vscode-charts-yellow, #cca700);
+}
+.lx-line {
+  fill: none;
+  stroke: var(--lx-series);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.lx-series-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--lx-series);
+}
+.lx-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lx-metrics__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--lx-muted);
+}
+.lx-metrics__notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--lx-muted);
+}
+.lx-lane__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--lx-muted);
+}
+.lx-lane__title {
+  color: var(--vscode-foreground);
+}
+.lx-lane__values {
+  display: inline-flex;
+  gap: 8px;
+  color: var(--vscode-foreground);
+}
+.lx-lane__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lx-lane__plot {
+  position: relative;
+  height: 34px;
+  border-bottom: 1px solid var(--lx-border);
+  cursor: crosshair;
+}
+.lx-lane__chart {
+  width: 100%;
+  height: 34px;
+  display: block;
+}
+.lx-lane__cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--vscode-foreground);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.lx-lane__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 10.5px;
+}
+.lx-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lx-legend-item__link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--vscode-textLink-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.lx-legend-item__link:hover {
+  text-decoration: underline;
+}
+/* Events: a track over the plot; markers take clicks, the chart beneath keeps the rest. */
+.lx-events {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.lx-event {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 5px;
+  padding: 0;
+  border: none;
+  pointer-events: auto;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--lx-event, var(--lx-muted)) 30%, transparent);
+  border-left: 2px solid var(--lx-event, var(--lx-muted));
+}
+.lx-event--ok {
+  --lx-event: var(--vscode-charts-green, #89d185);
+}
+.lx-event--running {
+  --lx-event: var(--vscode-charts-blue, #3794ff);
+}
+.lx-event--error {
+  --lx-event: var(--lx-error);
+}
+.lx-event {
+  /* A wider hit area than the marker, so thin runs are easy to hover. */
+  --lx-hit: 4px;
+}
+.lx-event::after {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--lx-hit) * -1);
+}
+.lx-event:hover,
+.lx-event:focus-visible {
+  z-index: 3;
+  background: color-mix(in srgb, var(--lx-event, var(--lx-muted)) 70%, transparent);
+  outline: 1px solid var(--lx-event, var(--lx-muted));
+  outline-offset: 1px;
+}
+.lx-tip {
+  position: fixed;
+  z-index: 100;
+  width: max-content;
+  max-width: 300px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground));
+  background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--lx-border));
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+.lx-tip__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+.lx-tip__detail {
+  flex-basis: 100%;
+  padding-left: 14px;
+  color: var(--lx-muted);
+  overflow-wrap: anywhere;
+}
+.lx-tip__hint {
+  border-top: 1px solid var(--lx-border);
+  padding-top: 4px;
+}
+.lx-event-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lx-event);
+}
+.lx-around {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--lx-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lx-around__title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+}
+.lx-around__job {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.lx-around__figure {
+  display: grid;
+  grid-template-columns: 8em 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+.lx-around__spark {
+  position: relative;
+  height: 28px;
+}
+.lx-around__spark svg {
+  width: 100%;
+  height: 28px;
+  display: block;
+}
+.lx-around__at {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--vscode-foreground);
+  opacity: 0.7;
+}
+.lx-around__elevated {
+  color: var(--lx-warn);
+}
+
+.lx-metrics__picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 11px;
+}
+.lx-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.lx-lane__plot {
+  user-select: none;
+}
+.lx-lane__brush {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--vscode-focusBorder, #3794ff) 22%, transparent);
+  border-left: 1px solid var(--vscode-focusBorder, #3794ff);
+  border-right: 1px solid var(--vscode-focusBorder, #3794ff);
+  pointer-events: none;
+}
+
+/* A run too short to show its length: one solid line, no fill. */
+.lx-event.lx-event--point {
+  min-width: 0;
+  width: 0;
+  background: none;
+}
+.lx-event.lx-event--point:hover,
+.lx-event.lx-event--point:focus-visible {
+  background: none;
+  outline: none;
+  border-left-width: 4px;
+}
+.lx-event-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--lx-muted);
+}
+.lx-event-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -15,7 +15,7 @@ B2C skills give your AI assistant guidance for B2C Commerce development,
 operations, CLI workflows, and Storefront Next projects.
 
 **The [B2C MCP](../mcp/) gives your assistant access to guidance from the `b2c`,
-`b2c-cli`, `b2c-ops`, and `storefront-next` collections, plus the
+`b2c-cli`, `b2c-ops`, `b2c-agentic`, and `storefront-next` collections, plus the
 [`cap-dev`](./commerce-apps) Commerce App Package authoring skills,** through its
 [`skills_read` tool](../mcp/toolsets#documentation). Your assistant can find and read
 that guidance as needed, without a separate skills installation. You can also
@@ -29,6 +29,7 @@ The Figma plugins are optional additions and require the Figma MCP server.
 | [`b2c`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/tree/main/skills/b2c/skills)                                                   | B2C Commerce development: controllers, ISML, logging, services, jobs, Page Designer, and Custom APIs.         |
 | [`b2c-cli`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/tree/main/skills/b2c-cli/skills)                                           | CLI workflows for deployment, jobs, site archives, WebDAV, and sandboxes.                                     |
 | [`b2c-ops`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/tree/main/skills/b2c-ops/skills)                                           | Administrator and operator runbooks: job health, checkout and failed orders, incident triage, and escalation. |
+| [`b2c-agentic`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/tree/main/skills/b2c-agentic/skills)                                   | Agentic Commerce Search (ACS) workflows: prepare, check, and validate a site.                                 |
 | [`storefront-next`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/tree/main/skills/storefront-next/skills)                           | Storefront development: setup, routing, data, SCAPI, auth, theming, Page Designer, SEO, testing, deployment.  |
 | [`storefront-next-figma`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/tree/main/skills/storefront-next-figma/skills)               | Customize Storefront Next Figma design kits and apply your brand. Requires the Figma MCP server.              |
 | [`figma-to-sfnext-pagedesigner`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/tree/main/skills/figma-to-sfnext-pagedesigner/skills) | Turn Figma frames into Storefront Next Page Designer components. Requires the Figma MCP server.               |

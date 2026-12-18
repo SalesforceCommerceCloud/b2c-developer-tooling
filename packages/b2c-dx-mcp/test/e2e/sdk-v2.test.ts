@@ -57,7 +57,7 @@ for (const mode of modes) {
       const {resources} = await client.listResources();
       expect(resources.map(({uri}) => uri)).to.include(skillUri);
       const {resourceTemplates} = await client.listResourceTemplates();
-      expect(resourceTemplates[0].uriTemplate).to.equal('skill://{collection}/{entry}/{+path}');
+      expect(resourceTemplates[0].uriTemplate).to.equal('skill://{+path}');
       const resource = await client.readResource({uri: skillUri});
       const content = resource.contents[0];
       if (!('text' in content)) throw new Error('Expected Markdown skill content.');
@@ -73,7 +73,10 @@ for (const mode of modes) {
       expect(result.isError).to.equal(true);
       expect(result.structuredContent).to.have.nested.property('error.code', 'NOT_FOUND');
       await Promise.all(
-        ['skill://mcp/../mcp/b2c-mcp-debugger/SKILL.md', 'skill://mcp/b2c-mcp-%64ebugger/SKILL.md'].map(async (uri) => {
+        [
+          'skill://mcp/b2c-mcp-debugger/../../../../package.json',
+          'skill://mcp/b2c-mcp-debugger/%2e%2e/%2e%2e/%2e%2e/%2e%2e/package.json',
+        ].map(async (uri) => {
           let rejected = false;
           try {
             await client.readResource({uri});
@@ -108,6 +111,7 @@ for (const mode of modes) {
       const results = [
         await client.request({method: 'skills/list', params: {}}, result),
         await client.request({method: 'skills/get', params: {uri: skillUri}}, result),
+        await client.request({method: 'resources/directory/read', params: {uri: 'skill://mcp'}}, result),
       ];
       for (const entry of results) {
         if (mode.era === 'modern') expect(entry).to.include({ttlMs: 300_000, cacheScope: 'private'});

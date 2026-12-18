@@ -73,7 +73,8 @@ describe('skill sources', () => {
       expect(ALL_SKILL_SETS).to.include('storefront-next');
       expect(ALL_SKILL_SETS).to.include('storefront-next-figma');
       expect(ALL_SKILL_SETS).to.include('b2c-ops');
-      expect(ALL_SKILL_SETS).to.have.lengthOf(7);
+      expect(ALL_SKILL_SETS).to.include('b2c-agentic');
+      expect(ALL_SKILL_SETS).to.have.lengthOf(8);
     });
   });
 

@@ -1,7 +1,7 @@
 {
   "name": "@salesforce/b2c-tooling-sdk",
   "description": "Core tooling library for Salesforce B2C Commerce CLI",
-  "version": "2.18.0",
+  "version": "2.19.0",
   "author": "Charles Lavery",
   "license": "Apache-2.0",
   "repository": "SalesforceCommerceCloud/b2c-developer-tooling",
@@ -64,6 +64,11 @@
       "development": "./src/security/index.ts",
       "types": "./dist/esm/security/index.d.ts",
       "default": "./dist/esm/security/index.js"
+    },
+    "./agentic-search-questionnaire": {
+      "development": "./src/agentic-search-questionnaire/index.ts",
+      "types": "./dist/esm/agentic-search-questionnaire/index.d.ts",
+      "default": "./dist/esm/agentic-search-questionnaire/index.js"
     },
     "./security/eslint-plugin": {
       "development": "./src/security/eslint-plugin.ts",

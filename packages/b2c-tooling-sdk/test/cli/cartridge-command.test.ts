@@ -88,6 +88,11 @@ describe('cli/cartridge-command', () => {
       (command as unknown as {resolvedConfig: {values: {cartridges: string[]}}}).resolvedConfig.values.cartridges =
         names;
     };
+    const setConfigExcludes = (names: string[]) => {
+      (
+        command as unknown as {resolvedConfig: {values: {excludeCartridges: string[]}}}
+      ).resolvedConfig.values.excludeCartridges = names;
+    };
 
     it('falls back to the cartridges config value', async () => {
       stubParse(command, {}, {cartridgePath: '.'});
@@ -101,6 +106,27 @@ describe('cli/cartridge-command', () => {
       await command.init();
       setConfigCartridges(['app_custom']);
       expect(command.testCartridgeOptions.include).to.be.undefined;
+    });
+
+    it('falls back to the exclude-cartridges config value', async () => {
+      stubParse(command, {}, {cartridgePath: '.'});
+      await command.init();
+      setConfigExcludes(['test_cartridge']);
+      expect(command.testCartridgeOptions.exclude).to.deep.equal(['test_cartridge']);
+    });
+
+    it('lets --exclude-cartridge replace the exclude-cartridges config value', async () => {
+      stubParse(command, {'exclude-cartridge': ['bm_extensions']}, {cartridgePath: '.'});
+      await command.init();
+      setConfigExcludes(['test_cartridge']);
+      expect(command.testCartridgeOptions.exclude).to.deep.equal(['bm_extensions']);
+    });
+
+    it('ignores the exclude-cartridges config value with --all', async () => {
+      stubParse(command, {all: true}, {cartridgePath: '.'});
+      await command.init();
+      setConfigExcludes(['test_cartridge']);
+      expect(command.testCartridgeOptions.exclude).to.be.undefined;
     });
   });
 

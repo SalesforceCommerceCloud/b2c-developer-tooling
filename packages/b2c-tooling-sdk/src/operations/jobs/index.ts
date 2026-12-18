@@ -72,16 +72,21 @@ export {
 // Site archive files supplied as text (validate, zip, import)
 export {
   importSiteArchiveFiles,
+  importSiteArchivePath,
   checkSiteArchiveFiles,
   SiteArchiveFilesError,
   SITE_ARCHIVE_FILES_MAX,
   SITE_ARCHIVE_FILES_MAX_BYTES,
+  SITE_ARCHIVE_SPLIT_BYTES,
 } from './site-archive-files.js';
 export type {
   SiteArchiveFile,
   SiteArchiveFileCheck,
   ImportSiteArchiveFilesOptions,
   ImportSiteArchiveFilesResult,
+  ImportSiteArchivePathOptions,
+  ImportSiteArchivePathResult,
+  SiteArchiveFilesStage,
 } from './site-archive-files.js';
 
 // Ordered, idempotent import sets

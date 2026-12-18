@@ -21,8 +21,8 @@ skill installation nor `--docs-topics` defines the skill catalog.
 `resources/list` advertises `skill://index` and selected MCP-specific skills,
 chosen by the top-level `featuredResources` IDs in `skills/collections.json`. Featuring
 an entry controls listing only. All available skills and references are readable
-through the resource template and `skills_read`, grouped into `b2c`, `b2c-cli`,
-`b2c-ops`, `storefront-next`, `cap-dev`, and `mcp`. Every tool discovery/read result includes a URI. MCP resources are always registered.
+through the resource template, `resources/directory/read`, and `skills_read`, grouped into `b2c`, `b2c-cli`,
+`b2c-ops`, `b2c-agentic`, `storefront-next`, `cap-dev`, and `mcp`. Every tool discovery/read result includes a URI. MCP resources are always registered.
 When `skills_read` is omitted from an individual tool selection, the index and
 resource template expose only the `mcp` collection; all other collections are
 excluded from discovery and direct reads.
@@ -43,8 +43,12 @@ listing, equivalent to an empty-argument call.
 
 ## Skills extension (SEP-2640)
 
-The server declares the `io.modelcontextprotocol/skills` extension
-(`capabilities.extensions`) and implements:
+The server serves skills through the MCP SDK's `SkillsExtension`
+(`@modelcontextprotocol/server/ext/skills`), attached by `B2CDxMcpServer.serveSkills`
+with a `SkillSource` over the bundled catalog (`src/guidance.ts`). The extension owns
+the `skill://{+path}` resource template, `skills/list`, `skills/get`, and
+`resources/directory/read`, and declares `io.modelcontextprotocol/skills` with
+`directoryRead: true` in `capabilities.extensions`:
 
 - `skills/list` returns the featured MCP skills, with no pagination. Each entry has
   the entrypoint `uri`, the verbatim YAML `frontmatter` as JSON, and every bundled
@@ -52,10 +56,14 @@ The server declares the `io.modelcontextprotocol/skills` extension
 - `skills/get` returns any skill served by the current catalog, listed or not.
   URIs that are not an available `SKILL.md` return `-32602`.
 
-Modern-era results for both methods (protocol 2026-07-28 and later) also carry
-`ttlMs: 300000` and `cacheScope: "private"`, as the stable extension page
-requires. The server does not declare `directoryRead`: every skill publishes a
-complete manifest, from which hosts can answer directory questions.
+- `resources/directory/read` lists the direct children of `skill://` (collections),
+  `skill://<collection>` (skills), and `skill://<collection>/<skill>[/<folder>]`
+  (folders as `inode/directory`, files with their size), from
+  `GuidanceCatalog.directory()`. Other URIs and any `cursor` return `-32602`.
+  Reading a directory URI with `resources/read` names the directory method.
+
+Modern-era results (protocol 2026-07-28 and later) also carry `ttlMs: 300000` and
+`cacheScope: "private"`, as the stable extension page requires.
 
 Digests (`sha256:<hex>`) and sizes are computed at generation time over the exact
 bundled bytes, which `resources/read` returns unchanged. The catalog rejects a
@@ -171,9 +179,10 @@ Changesets.
   serialization. Default pages are at most 20 entries,
   default searches at most five. Descriptions are condensed for discovery.
 - Reads use the same manifest/exposure rules without content hashes or cursors.
-- All raw resource readers register through `B2CDxMcpServer.addResourceReader`
-  after resource metadata. This preserves raw URI validation before the MCP
-  SDK normalizes dot segments. Future resource families must join this dispatcher.
+- `skill://` reads go through the SDK template, which URL-normalizes the URI first.
+  That cannot leave the first segment (the URL host), and the catalog then serves
+  only manifest files within the exposed collections, so traversal tests cover real
+  escapes rather than alternate spellings.
 - New tools can publish titles, annotations, and object-root output schemas.
   Code-mode tools return text-only JSON without an output schema; their arbitrary
   results retain resolution and error references without a duplicate payload.

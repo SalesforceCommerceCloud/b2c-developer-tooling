@@ -70,9 +70,55 @@ export async function openBrowserForTool(url: string, login?: BrowserLogin): Pro
   await openUrlInBrowser(url);
 }
 
-/** Tool calls waiting on a browser login, keyed by the `requestState` handed to the client. */
-export class BrowserLoginContinuations {
-  private readonly pending = new Map<string, {login?: BrowserLogin; outcome: Promise<Outcome>}>();
+/**
+ * One handler run inside a login scope. Its logins come one after another (for
+ * example WebDAV, then an API client), and each is handed out in turn.
+ */
+class LoginRun<T> {
+  public readonly outcome: Promise<Outcome>;
+  /** Whether the user accepted a login during this run. */
+  public signedIn = false;
+  private readonly queue: StartedLogin[] = [];
+  private waiting?: (login: StartedLogin) => void;
+
+  public constructor(
+    handler: () => Promise<ToolResult>,
+    public readonly channel: T | undefined,
+  ) {
+    this.outcome = loginScope.run({started: (login) => this.started(login)}, handler).then(
+      (result) => ({ok: true, result}),
+      (error: unknown) => ({ok: false, error}),
+    );
+  }
+
+  /** The next login the handler starts. */
+  public nextLogin(): Promise<StartedLogin> {
+    const queued = this.queue.shift();
+    if (queued) return Promise.resolve(queued);
+    return new Promise((resolve) => {
+      this.waiting = resolve;
+    });
+  }
+
+  private started(login: StartedLogin): void {
+    const {waiting} = this;
+    this.waiting = undefined;
+    if (waiting) waiting(login);
+    else this.queue.push(login);
+  }
+}
+
+/**
+ * Tool calls waiting on a browser login, keyed by the `requestState` handed to the client.
+ * `T` is whatever the caller attaches to a run, such as where a resumed call reports progress.
+ */
+export class BrowserLoginContinuations<T = unknown> {
+  private readonly pending = new Map<string, {login?: BrowserLogin; run: LoginRun<T>}>();
+
+  /** What was attached to the run that `requestState` resumes, if it is still pending. */
+  channel(requestState: string): T | undefined {
+    return this.pending.get(requestState)?.run.channel;
+  }
 
   /** Whether `requestState` resumes a call waiting on a browser login. */
   isContinuation(requestState: unknown): requestState is string {
@@ -81,7 +127,8 @@ export class BrowserLoginContinuations {
 
   /**
    * Resumes a call after the client handled the login URL. Accepting waits for
-   * the login to finish; declining or cancelling the request ends it.
+   * the login to finish, or for the next login the call starts; declining or
+   * cancelling the request ends it.
    */
   async resume(
     requestState: string,
@@ -101,14 +148,12 @@ export class BrowserLoginContinuations {
 
     const action = (inputResponses?.[INPUT_KEY] as undefined | {action?: unknown})?.action;
     if (action === 'decline') entry.login?.cancel('Account Manager login declined.');
-    if (action === 'cancel') entry.login?.cancel('Account Manager login cancelled.');
+    else if (action === 'cancel') entry.login?.cancel('Account Manager login cancelled.');
+    else entry.run.signedIn = true;
     const onAbort = () => entry.login?.cancel('Account Manager login cancelled.');
     signal?.addEventListener('abort', onAbort, {once: true});
     try {
-      const outcome = await entry.outcome;
-      if (!outcome.ok) throw outcome.error;
-      if (outcome.result.isError || action === 'decline' || action === 'cancel') return outcome.result;
-      return {...outcome.result, content: [...outcome.result.content, {type: 'text', text: SIGNED_IN_NOTE}]};
+      return await this.settle(entry.run);
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }
@@ -119,27 +164,23 @@ export class BrowserLoginContinuations {
    * supports URL elicitation, returns a URL elicitation while the handler
    * keeps waiting for the login in the background.
    */
-  async run(supportsUrlElicitation: boolean, handler: () => Promise<ToolResult>): Promise<ToolResult> {
+  async run(supportsUrlElicitation: boolean, handler: () => Promise<ToolResult>, channel?: T): Promise<ToolResult> {
     if (!supportsUrlElicitation) return handler();
+    return this.settle(new LoginRun(handler, channel));
+  }
 
-    let started!: (login: StartedLogin) => void;
-    const loginStarted = new Promise<StartedLogin>((resolve) => {
-      started = resolve;
-    });
-    const outcome: Promise<Outcome> = loginScope.run({started}, handler).then(
-      (result) => ({ok: true, result}),
-      (error: unknown) => ({ok: false, error}),
-    );
-
-    const first = await Promise.race([outcome, loginStarted.then((login) => ({login}))]);
+  /** The run's result, or a URL elicitation for the next login it starts. */
+  private async settle(run: LoginRun<T>): Promise<ToolResult> {
+    const first = await Promise.race([run.outcome, run.nextLogin().then((login) => ({login}))]);
     if (!('login' in first)) {
       if (!first.ok) throw first.error;
-      return first.result;
+      if (!run.signedIn || first.result.isError) return first.result;
+      return {...first.result, content: [...first.result.content, {type: 'text', text: SIGNED_IN_NOTE}]};
     }
 
     const requestState = `${STATE_PREFIX}${randomUUID()}`;
-    this.pending.set(requestState, {login: first.login.login, outcome});
-    outcome.then(() => setTimeout(() => this.pending.delete(requestState), RETENTION_MS).unref());
+    this.pending.set(requestState, {login: first.login.login, run});
+    run.outcome.then(() => setTimeout(() => this.pending.delete(requestState), RETENTION_MS).unref());
     return {
       ...inputRequired({
         requestState,

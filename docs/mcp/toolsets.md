@@ -42,7 +42,9 @@ with development patterns and operational workflows. No separate skills
 installation is needed. Skills are also served as MCP resources (`skill://` URIs),
 and assistants that support the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview)
 list the server's MCP workflow skills (`b2c-mcp-server`, `b2c-mcp-config`,
-`b2c-mcp-scapi`, `b2c-mcp-cip`, `b2c-mcp-logs`, `b2c-mcp-debugger`) alongside their own skills.
+`b2c-mcp-scapi`, `b2c-mcp-cip`, `b2c-mcp-logs`, `b2c-mcp-debugger`, `b2c-mcp-site-import`,
+`b2c-mcp-claude-artifacts`, and `b2c-setup`) alongside their own skills, fetch any other
+skill by URI, and browse the catalog folder by folder from `skill://`.
 
 <ExamplePrompt>
 
@@ -83,14 +85,20 @@ write code or choose API calls.
 | `scapi_search`        | Find Admin and Shopper API operations by task, and their requirements.    |
 | `scapi_execute`       | Read and manage B2C Commerce data through standard and custom Admin APIs. |
 | `scapi_snippet_save`  | Save a workflow for reuse across sessions.                                |
-| `site_archive_import` | Import site archive XML for data SCAPI cannot write, such as promotions.  |
+| `site_archive_import` | Import site archives, or XML for data SCAPI cannot write (promotions).    |
 
 `site_archive_import` imports site archive XML given as text,
-for data with no SCAPI write such as promotion discount rules. It validates every
-file against the bundled schemas, uploads nothing if one fails, then zips the files
-and runs the `sfcc-site-archive-import` job. Imports merge into existing data. It
+for data with no SCAPI write such as promotion discount rules, or a site archive
+directory or `.zip` inside the project, such as a dataset or an earlier export.
+It validates every XML file against the bundled schemas, uploads nothing if one
+fails, then zips the files and runs the `sfcc-site-archive-import` job. A directory
+over the instance's archive size limit is imported in several parts, as with
+`b2c job import --split`. Imports merge into existing data. It
 requires reading `skill://mcp/b2c-mcp-site-import/SKILL.md` first (`skillRead: true`)
-and the same job permissions as `b2c job import`.
+and the same job permissions as `b2c job import`. The tool reports validation,
+upload and job status as MCP progress and waits up to 15 minutes; if the job is
+still running after that, the call returns an error naming the job execution,
+and the import continues on the instance.
 
 The standard API reference works offline without credentials. Ask your assistant to
 search your instance's live schemas to include your custom attributes, custom APIs,
@@ -253,9 +261,14 @@ sandbox and end sessions when finished. See [debugger access](./security#debugge
 | `cartridge_deploy` | Upload cartridges or selected files to a code version; optionally activate/reload it. |
 
 Uploading cartridges needs only your instance hostname; code goes to the active
-code version. Activating or reloading a code version needs an API client with the
+code version. Like `b2c code deploy`, it deploys the `cartridges` listed in your
+configuration and skips the `exclude-cartridges`, unless your assistant names
+cartridges for the call. Activating or reloading a code version needs an API client with the
 `sfcc.scripts.rw` scope, plus `short-code` and `tenant-id`.
 Check [deployment permissions](./security#deployments) before connecting.
+
+Clients that show MCP progress, such as Claude Code and Codex, show each deploy
+phase (archiving, uploading, unzipping) while a cartridge deploy runs.
 
 ## Instance files {#webdav}
 

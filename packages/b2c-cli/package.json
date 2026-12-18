@@ -1,7 +1,7 @@
 {
   "name": "@salesforce/b2c-cli",
   "description": "A Salesforce B2C Commerce CLI",
-  "version": "2.17.0",
+  "version": "2.18.0",
   "author": "Charles Lavery",
   "bin": {
     "b2c": "./bin/run.js"
@@ -180,7 +180,7 @@
         "description": "Configure email notifications for deployment events (start, success, failure)\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/mrt.html#project-notification-commands"
       },
       "mrt:project:manage-access": {
-        "description": "View which surface manages a project's storefront and its SCAPI / legacy MRT API access\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/mrt.html#project-manage-access-commands"
+        "description": "View or change which surface manages a project's storefront and its SCAPI / legacy MRT API access\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/mrt.html#project-manage-access-commands"
       },
       "mrt:storefront": {
         "description": "Alias for 'mrt project' commands.\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/mrt.html#project-commands"
@@ -422,6 +422,14 @@
           },
           "ide": {
             "description": "Set up IDE integrations for B2C CLI configuration\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/ide-integration.html"
+          }
+        }
+      },
+      "agentic-search": {
+        "description": "[BETA] Agentic Commerce Search onboarding tools\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html",
+        "subtopics": {
+          "questionnaire": {
+            "description": "[BETA] Check and complete the Agentic Commerce Search discovery questionnaire\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html"
           }
         }
       },

@@ -32,6 +32,12 @@
       "isGA": true
     },
     {
+      "id": "b2c-agentic",
+      "title": "Agentic Commerce",
+      "plugin": "b2c-agentic",
+      "isGA": true
+    },
+    {
       "id": "storefront-next",
       "title": "Storefront Next",
       "plugin": "storefront-next",
