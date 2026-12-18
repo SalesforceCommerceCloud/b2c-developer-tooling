@@ -25,6 +25,7 @@ export const DEFAULT_SKILL_COLLECTION = 'b2c-cli';
  * skill. The longest matching prefix wins.
  */
 export const SKILL_TOPIC_OVERRIDES: Readonly<Record<string, null | string>> = {
+  'agentic-search:questionnaire': 'b2c-agentic/agentic-search-questionnaire',
   auth: 'b2c-cli/b2c-config',
   bm: 'b2c-cli/b2c-bm-users-roles',
   commands: null,

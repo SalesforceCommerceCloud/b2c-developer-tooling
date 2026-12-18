@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-17T20:00:24.699Z",
+  "generatedAt": "2026-12-17T21:02:10.816Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -10,6 +10,15 @@
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/account-manager.md",
       "headings": "Global Flags • Authentication • Required Roles by Subtopic • Configuration • User Management • b2c am users list • Usage • Flags • Default Columns • Extended Columns • Examples • Notes • b2c am users get • Usage • Arguments • Flags • Examples • Output • Notes • b2c am users create • Usage • Required Flags • Optional Flags • Examples • Notes • b2c am users update • Usage • Arguments • Flags • Examples • Notes • b2c am users reset • Usage • Arguments • Examples • Notes • b2c am users delete • Usage • Arguments • Flags • Examples • Notes • Role Management • b2c am roles list • Usage • Flags • Default Columns • Extended Columns • Examples • Notes • b2c am roles get • Usage • Arguments • Flags • Examples • Output • Notes • b2c am roles grant • Usage • Arguments • Required Flags • Optional Flags • Examples • Notes • b2c am roles revoke • Usage • Arguments • Required Flags • Optional Flags • Examples • Notes • Organization Management • b2c am orgs list • Usage • Flags • Default Columns • Extended Columns • Examples • Notes • b2c am orgs get • Usage • Arguments • Flags • Examples • Output • Notes • API Client Management • b2c am clients list • Usage • Flags • Default Columns • Extended Columns • Examples • Notes • b2c am clients get • Usage • Arguments • Flags • Examples • Output • Notes • b2c am clients create • Usage • Required Flags • Optional Flags • Examples • Notes • b2c am clients update • Usage • Arguments • Flags • Examples • Notes • b2c am clients delete • Usage • Arguments • Examples • b2c am clients password • Usage • Arguments • Flags • Examples • Notes",
       "preview": "Commands for managing Account Manager resources including users, roles, organizations, and API clients."
+    },
+    {
+      "id": "cli-agentic-search",
+      "title": "Agentic Search Commands",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.md",
+      "headings": "Reading the form • Common flags • b2c agentic-search questionnaire read • Usage • Arguments • b2c agentic-search questionnaire check • Usage • Examples • b2c agentic-search questionnaire report • Usage • Flags • b2c agentic-search questionnaire complete • Usage • Flags",
+      "preview": "Check an Agentic Commerce Search discovery questionnaire, write a shareable report of what to fill in, and write a completed copy in Word and HTML with b2c agentic-search questionnaire."
     },
     {
       "id": "cli-auth",
