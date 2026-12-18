@@ -1,5 +1,11 @@
 # @salesforce/b2c-dx-mcp
 
+## 3.19.1
+
+### Patch Changes
+
+- [#909](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/909) [`092eb2d`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/092eb2dafd920e95c86c8b05862153db0841de2a) - Fix the MCP server failing to start after installing 3.19.0 from npm (`Cannot find package '@opentelemetry/api'`). (Thanks [@clavery](https://github.com/clavery)!)
+
 ## 3.19.0
 
 ### Minor Changes
