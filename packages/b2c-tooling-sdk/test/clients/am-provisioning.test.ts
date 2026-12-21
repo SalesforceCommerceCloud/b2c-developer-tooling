@@ -79,10 +79,22 @@ describe('clients/am-provisioning', () => {
         roles: ['SALESFORCE_COMMERCE_API'],
         roleTenantFilter: 'SALESFORCE_COMMERCE_API:zzzz_001',
         scopes: ['sfcc.products', 'sfcc.catalogs'],
-        defaultScopes: ['sfcc.products', 'sfcc.catalogs'],
         tokenEndpointAuthMethod: 'client_secret_basic',
       });
+      expect(body).to.not.have.property('defaultScopes');
       expect(body.password).to.have.length(40);
+    });
+
+    it('sets the standard default scopes only when asked', () => {
+      const body = buildCommerceApiClientRequest({
+        name: 'x',
+        organizationId: 'o',
+        tenants: ['zzzz_001'],
+        scopes: ['sfcc.products'],
+        standardDefaultScopes: true,
+      });
+      expect(body.scopes).to.deep.equal(['sfcc.products']);
+      expect(body.defaultScopes).to.deep.equal(['mail', 'roles', 'tenantFilter', 'openid', 'profile']);
     });
 
     it('validates name, organization and password', () => {

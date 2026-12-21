@@ -5,7 +5,12 @@
  */
 import {Flags} from '@oclif/core';
 import {AmCommand} from '@salesforce/b2c-tooling-sdk/cli';
-import {isValidRoleTenantFilter, type AccountManagerApiClient, type APIClientCreate} from '@salesforce/b2c-tooling-sdk';
+import {
+  AM_STANDARD_DEFAULT_SCOPES,
+  isValidRoleTenantFilter,
+  type AccountManagerApiClient,
+  type APIClientCreate,
+} from '@salesforce/b2c-tooling-sdk';
 import {t} from '../../../i18n/index.js';
 import {confirm} from '../../../prompts.js';
 import {resolveOrgId} from '../../../utils/am/resolve-org.js';
@@ -29,6 +34,7 @@ export default class ClientCreate extends AmCommand<typeof ClientCreate> {
     '<%= config.bin %> <%= command.id %> --name my-client --orgs org-id-1 --password "SecureP@ss123"',
     '<%= config.bin %> <%= command.id %> --name my-client --orgs "My Organization" --password "SecureP@ss123" --roles SALESFORCE_COMMERCE_API',
     '<%= config.bin %> <%= command.id %> --name my-client --orgs org-id-1 --password "SecureP@ss123" --force',
+    '<%= config.bin %> <%= command.id %> --name my-client --orgs org-id-1 --password "SecureP@ss123" --roles SALESFORCE_COMMERCE_API --role-tenant-filter SALESFORCE_COMMERCE_API:abcd_prd --scopes sfcc.jobs.rw,sfcc.scripts.rw --standard-default-scopes',
   ];
 
   static flags = {
@@ -67,10 +73,14 @@ export default class ClientCreate extends AmCommand<typeof ClientCreate> {
       description: 'Comma-separated list of allowed redirect URLs for OAuth flows',
     }),
     scopes: Flags.string({
-      description: 'Comma-separated OAuth scopes available to this API client',
+      description: 'Comma-separated OAuth scopes the API client may request (Allowed Scopes), such as sfcc.jobs.rw',
     }),
     'default-scopes': Flags.string({
-      description: 'Comma-separated default OAuth scopes granted to this API client',
+      description: 'Comma-separated scopes granted when a token request names none (Default Scopes)',
+    }),
+    'standard-default-scopes': Flags.boolean({
+      description: `Add the standard default scopes (${AM_STANDARD_DEFAULT_SCOPES.join(', ')}) to Default Scopes`,
+      default: false,
     }),
     'version-control': Flags.string({
       description: 'Comma-separated version control system identifiers',
@@ -162,8 +172,12 @@ export default class ClientCreate extends AmCommand<typeof ClientCreate> {
     if (flags.scopes) {
       body.scopes = splitCommaSeparated(flags.scopes);
     }
-    if (flags['default-scopes']) {
-      body.defaultScopes = splitCommaSeparated(flags['default-scopes']);
+    const defaultScopes = [
+      ...(flags['standard-default-scopes'] ? AM_STANDARD_DEFAULT_SCOPES : []),
+      ...(flags['default-scopes'] ? splitCommaSeparated(flags['default-scopes']) : []),
+    ];
+    if (defaultScopes.length > 0) {
+      body.defaultScopes = [...new Set(defaultScopes)];
     }
     if (flags['version-control']) {
       body.versionControl = splitCommaSeparated(flags['version-control']);

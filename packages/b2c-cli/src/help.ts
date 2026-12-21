@@ -4,7 +4,9 @@
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
 import {Command, Help, type Interfaces} from '@oclif/core';
+import {REMEDIATION_DOCS} from '@salesforce/b2c-tooling-sdk/errors';
 import {getAgentContext, type AgentContext} from '@salesforce/b2c-tooling-sdk/ux';
+import {formatScopeAlternatives, scopesForCommand} from './lib/command-scopes.js';
 import {loadSkillCatalog, skillArgument, skillForCommand} from './lib/skills.js';
 
 /**
@@ -83,6 +85,24 @@ export default class B2CHelp extends Help {
     return this.section('DISCOVER', lines.join('\n')) + '\n';
   }
 
+  /** `REQUIRED SCOPES` section listing the Account Manager scopes a SCAPI-backed command requests. */
+  protected formatRequiredScopes(id: string): string | undefined {
+    const entry = scopesForCommand(id);
+    if (!entry) return undefined;
+    const lines = entry.requirements.map((requirement) =>
+      requirement.when
+        ? `- ${requirement.when}: ${formatScopeAlternatives(requirement.scopes)}`
+        : `- ${formatScopeAlternatives(requirement.scopes)}`,
+    );
+    lines.push(
+      "Add them to the API client's Allowed Scopes in Account Manager. The client also needs the",
+      'Salesforce Commerce API role with the tenant in its tenant filter.',
+    );
+    if (entry.note) lines.push(entry.note);
+    lines.push(`See: ${REMEDIATION_DOCS.scopes.url}`);
+    return this.section('REQUIRED SCOPES', lines.join('\n')) + '\n';
+  }
+
   /** `SKILL` section pointing at the skill for a command or topic, if one exists. */
   protected formatSkill(id: string): string | undefined {
     const skill = skillForCommand(id, this.skillExists);
@@ -111,6 +131,8 @@ export default class B2CHelp extends Help {
 
   async showCommandHelp(command: Command.Loadable): Promise<void> {
     await super.showCommandHelp(command);
+    const requiredScopes = this.formatRequiredScopes(command.id);
+    if (requiredScopes) this.log(requiredScopes);
     const webdavAuth = this.formatWebDavAuth(command.id);
     if (webdavAuth) this.log(webdavAuth);
     const skill = this.formatSkill(command.id);

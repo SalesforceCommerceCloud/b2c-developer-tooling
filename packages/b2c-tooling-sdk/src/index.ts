@@ -95,6 +95,7 @@ export {
   OCAPI_DEPRECATED_MESSAGE,
   ocapiDeprecatedMessage,
   isValidRoleTenantFilter,
+  AM_STANDARD_DEFAULT_SCOPES,
   fetchRoleMapping,
   resolveToInternalRole,
   resolveFromInternalRole,

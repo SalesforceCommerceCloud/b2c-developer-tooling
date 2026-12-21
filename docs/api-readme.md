@@ -596,7 +596,8 @@ const {clientId, clientSecret} = await provisionCommerceApiClient(apiClients, {
   name: 'My App – jane@example.com – 2026-11-06',
   organizationId: 'my-am-org-id',
   tenants: claims.tenants,
-  scopes: ['sfcc.products', 'sfcc.catalogs'],
+  scopes: ['sfcc.products', 'sfcc.catalogs'], // Allowed Scopes
+  standardDefaultScopes: true, // Default Scopes: mail roles tenantFilter openid profile
 });
 // Store clientSecret securely; it is never logged and cannot be read again.
 ```
