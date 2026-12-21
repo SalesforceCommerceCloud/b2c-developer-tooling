@@ -1,5 +1,5 @@
 ---
-name: b2c-search
+name: agentic-search-api-test
 description: Test Agentic Commerce Search (semantic) against native (lexical) search on a B2C Commerce site through the Shopper Search API with `b2c search status`, `capture`, `diff`, and `analyze`. Use when the user wants to start or set up an ACS test, check whether ACS is serving, compare the two engines or a before and after change, or check sorts, facets, overlap, and empty results.
 ---
 
@@ -7,7 +7,7 @@ description: Test Agentic Commerce Search (semantic) against native (lexical) se
 
 Test Agentic Commerce Search (ACS, the semantic engine) against native (lexical) search through the Shopper Search API. `b2c search status` checks whether ACS is serving a site, `b2c search capture` runs a query list through `productSearch` and saves the ranked results with their prices, refinements, and sorting options, `b2c search diff` compares two captures query by query, and `b2c search analyze` compares a native and a semantic capture and lists findings with likely causes, and `b2c search report` turns the captures into one HTML page. `diff` and `analyze` report differences only and have no pass or fail verdict, so summarize what changed and let the user decide what is acceptable.
 
-This skill covers the API only. To compare the storefront search page as well, and to compare it with Agentic Commerce Search on and off, use the `b2c-storefront-search` skill.
+This skill covers the API only. To compare the storefront search page as well, and to compare it with Agentic Commerce Search on and off, use the `agentic-search-storefront-test` skill.
 
 > **Tip:** If `b2c` is not installed globally, use `npx @salesforce/b2c-cli` instead (e.g., `npx @salesforce/b2c-cli search status --query "red dress"`).
 
@@ -22,7 +22,7 @@ Each step below says which reference to read and when. **Read it at that point b
 
 ## Configuration
 
-`search status` and `search capture` search as a guest shopper with a SLAS token; they do not use an Account Manager API client. The tenant ID, short code, site ID, SLAS client ID, and (private clients only) `SFCC_SLAS_CLIENT_SECRET` resolve from the toolkit configuration; add flags only to override them (`b2c search capture --help` lists them). The SLAS client needs the `sfcc.shopper-product-search` scope and the site in its channels. A public client gets the token through PKCE, so `--redirect-uri` must match a URI registered on the client (default `http://localhost:3000/callback`). To find or create a client, see the `b2c-slas` skill. Run `b2c setup inspect` to see resolved values (see the `b2c-config` skill). `search diff` and `search analyze` read local files and need no configuration.
+`search status` and `search capture` search as a guest shopper with a SLAS token; they do not use an Account Manager API client. The tenant ID, short code, site ID, SLAS client ID, and (private clients only) `SFCC_SLAS_CLIENT_SECRET` resolve from the toolkit configuration; add flags only to override them (`b2c search capture --help` lists them). The SLAS client needs the `sfcc.shopper-product-search` scope and the site in its channels. A public client gets the token through PKCE, so `--redirect-uri` must match a URI registered on the client (default `http://localhost:3000/callback`). To find or create a client, see the `b2c-cli:b2c-slas` skill. Run `b2c setup inspect` to see resolved values (see the `b2c-cli:b2c-config` skill). `search diff` and `search analyze` read local files and need no configuration.
 
 ## Procedure
 
@@ -43,7 +43,7 @@ Work in an empty folder outside any repository, for example `~/acs-test`. Before
 - The locale and currency to test, if they differ from the site defaults.
 - Whether Business Manager shows Merchant Tools > Agentic Commerce Search for the site, and whether ACS is off, provisioning, or on.
 
-Pass values that are not configured as flags, or have the user add them to their configuration (see the `b2c-config` skill); do not write a configuration file. Repeat the values back as a short summary, without secrets, and get a yes before step 1. If the user has no SLAS client, use the `b2c-slas` skill to find or create one first.
+Pass values that are not configured as flags, or have the user add them to their configuration (see the `b2c-cli:b2c-config` skill); do not write a configuration file. Repeat the values back as a short summary, without secrets, and get a yes before step 1. If the user has no SLAS client, use the `b2c-cli:b2c-slas` skill to find or create one first.
 
 ### 1. Check that Agentic Commerce Search is serving
 

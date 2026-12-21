@@ -1,6 +1,6 @@
 # How the run works
 
-Details for step 3 of the `b2c-storefront-search` skill. The stop table and what to relay are in SKILL.md.
+Details for step 3 of the `agentic-search-storefront-test` skill. The stop table and what to relay are in SKILL.md.
 
 ## Options
 
@@ -22,17 +22,17 @@ Each wait lasts up to 30 minutes (`--wait-minutes <n>`). When it runs out, the c
 
 `b2c search storefront run` calls these commands in order. `b2c search status`, `b2c search capture`, `storefront capture`, and `storefront report` are public; the other `storefront` steps are hidden from help but still run, so one can be run alone to redo or check a step. Each reads and writes the files of the working folder (`--dir`, default `.`) and takes `--phase on|off` where the step differs per phase:
 
-| Step     | Command                                             | What it does                                                                        |
-| -------- | --------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 3, 3a, 9 | `b2c search status --wait-for serving\|not-serving` | Checks, or waits for, the ACS state the phase needs                                 |
-| 4, 5, 5b | `b2c search storefront capture`                     | Probes the page, captures every query, then the sorts (`--sorts`, `--base-capture`) |
-| 5        | `b2c search storefront sorts`                       | Plans the sorts of the phase from the probe and writes `sort-plan.json`             |
-| 6        | `b2c search capture`                                | The Shopper Search API with ACS and native search (the `b2c-search` skill)          |
-| 7e       | `b2c search storefront matched`                     | The API with the search parameters the storefront pages applied                     |
-| 7f       | `b2c search storefront availability`                | Whether the storefront shows orderable products only                                |
-| 6b       | `b2c search storefront api-sorts`                   | The API with ACS for each storefront sort option                                    |
-| 7, 7a–7c | `b2c search storefront notes`                       | Failed searches, applied parameters, category searches, API changes                 |
-| 8        | `b2c search storefront report`                      | Builds the HTML report                                                              |
+| Step     | Command                                             | What it does                                                                            |
+| -------- | --------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 3, 3a, 9 | `b2c search status --wait-for serving\|not-serving` | Checks, or waits for, the ACS state the phase needs                                     |
+| 4, 5, 5b | `b2c search storefront capture`                     | Probes the page, captures every query, then the sorts (`--sorts`, `--base-capture`)     |
+| 5        | `b2c search storefront sorts`                       | Plans the sorts of the phase from the probe and writes `sort-plan.json`                 |
+| 6        | `b2c search capture`                                | The Shopper Search API with ACS and native search (the `agentic-search-api-test` skill) |
+| 7e       | `b2c search storefront matched`                     | The API with the search parameters the storefront pages applied                         |
+| 7f       | `b2c search storefront availability`                | Whether the storefront shows orderable products only                                    |
+| 6b       | `b2c search storefront api-sorts`                   | The API with ACS for each storefront sort option                                        |
+| 7, 7a–7c | `b2c search storefront notes`                       | Failed searches, applied parameters, category searches, API changes                     |
+| 8        | `b2c search storefront report`                      | Builds the HTML report                                                                  |
 
 Each command has `--help` and `--json`.
 

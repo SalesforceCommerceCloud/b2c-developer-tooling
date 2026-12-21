@@ -1,6 +1,6 @@
 # Sorting and facets
 
-Details for steps 4 and 5 of the `b2c-search` skill. The questions and stop points are in SKILL.md; this file has the commands and the checks.
+Details for steps 4 and 5 of the `agentic-search-api-test` skill. The questions and stop points are in SKILL.md; this file has the commands and the checks.
 
 ## Sorting (step 4)
 
@@ -63,7 +63,7 @@ jq -r '[.results[].refinements[]] | group_by(.attributeId)[] | [.[0].attributeId
 
 Explain what you found: the facets both engines return, any only one returns, and the attribute IDs that `--refine` takes (custom attributes start with `c_`). Then **ask the user** and wait for the answers:
 
-1. **Add `--refine orderable_only=true`?** ACS shows products that cannot be ordered by default (its Show Only Orderable Products setting is off), while native search may hide them, depending on the site's Show Orderable Products Only search preference and each product's Searchable If Unavailable setting. Without the refinement, totals and top results can differ because of unavailable products rather than ranking. With it on both engines, the two engines are compared like for like. To compare with what shoppers see on the storefront, use the storefront's own rule instead, which differs per site: the `b2c-storefront-search` skill step 7f finds it by comparing SCAPI totals with and without `orderable_only` against the storefront totals. It counts toward the limit of 9 refinements.
+1. **Add `--refine orderable_only=true`?** ACS shows products that cannot be ordered by default (its Show Only Orderable Products setting is off), while native search may hide them, depending on the site's Show Orderable Products Only search preference and each product's Searchable If Unavailable setting. Without the refinement, totals and top results can differ because of unavailable products rather than ranking. With it on both engines, the two engines are compared like for like. To compare with what shoppers see on the storefront, use the storefront's own rule instead, which differs per site: the `agentic-search-storefront-test` skill step 7f finds it by comparing SCAPI totals with and without `orderable_only` against the storefront totals. It counts toward the limit of 9 refinements.
 2. **Add one or two facet value refinements?** Pick values both engines return with a healthy count, such as a color or a brand. To list the values of one attribute, most frequent first:
 
    ```bash

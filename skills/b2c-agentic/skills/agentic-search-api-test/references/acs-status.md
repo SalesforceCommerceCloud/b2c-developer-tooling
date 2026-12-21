@@ -1,6 +1,6 @@
 # Check that Agentic Commerce Search is serving
 
-Details for step 1 of the `b2c-search` skill. The stop points are in SKILL.md; this file explains the output and what to tell the user.
+Details for step 1 of the `agentic-search-api-test` skill. The stop points are in SKILL.md; this file explains the output and what to tell the user.
 
 Run `status` with two or three multi-word queries that match products in the catalog (1 to 5 are allowed, and each sends three requests). Single-word queries can be served by native search even when ACS is on, so they cannot show whether ACS serves the site.
 

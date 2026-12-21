@@ -1,6 +1,6 @@
 # Collecting the inputs
 
-Details for step 2 of the `b2c-storefront-search` skill. The rules and the order of the questions are in SKILL.md; this file explains each question.
+Details for step 2 of the `agentic-search-storefront-test` skill. The rules and the order of the questions are in SKILL.md; this file explains each question.
 
 ## Select questions
 
@@ -29,7 +29,7 @@ Optional. Explain in short lines why it depends on the storefront technology, an
 
 ## 4. Site and SLAS client
 
-Tenant ID, short code, site ID, and SLAS client ID, from `b2c setup inspect` when configured; ask only for the ones missing. It needs the `sfcc.shopper-product-search` scope and the site in its channels; see the `b2c-slas` skill to find or create one. For a private client, the user sets `SFCC_SLAS_CLIENT_SECRET` in their shell; without a secret the command uses the client as a public one. A public client needs the redirect URI registered on it if it is not `http://localhost:3000/callback`.
+Tenant ID, short code, site ID, and SLAS client ID, from `b2c setup inspect` when configured; ask only for the ones missing. It needs the `sfcc.shopper-product-search` scope and the site in its channels; see the `b2c-cli:b2c-slas` skill to find or create one. For a private client, the user sets `SFCC_SLAS_CLIENT_SECRET` in their shell; without a secret the command uses the client as a public one. A public client needs the redirect URI registered on it if it is not `http://localhost:3000/callback`.
 
 ## 6. Search queries
 
@@ -39,7 +39,7 @@ Always ask for the list of searches to run on the storefront, and wait for the a
 2. **The user pastes a list or gives a file.** Ask for the searches that matter to them: top searches, zero-result searches, complaints, new products, seasonal terms.
 3. **Draft a list from the storefront.** Read the storefront's categories and products (below), and draft the list from them.
 
-Whichever they choose, check that the list covers the cases in the `b2c-search` skill, step 2: single words and product types, multi-word and attribute queries, descriptive or intent queries, synonyms, misspellings, brand and product names, and a nonsense control such as `xqzv` (the report uses it to confirm which engine served each phase). Aim for 15 to 30 queries, with at least two multi-word queries (the SCAPI status check needs them). Offer to fill any gaps. Then get the user's approval as [Approve the list](#approve-the-list) describes, before writing it to `queries.txt`.
+Whichever they choose, check that the list covers the cases in the `agentic-search-api-test` skill, step 2: single words and product types, multi-word and attribute queries, descriptive or intent queries, synonyms, misspellings, brand and product names, and a nonsense control such as `xqzv` (the report uses it to confirm which engine served each phase). Aim for 15 to 30 queries, with at least two multi-word queries (the SCAPI status check needs them). Offer to fill any gaps. Then get the user's approval as [Approve the list](#approve-the-list) describes, before writing it to `queries.txt`.
 
 ### 3. Draft a list from the storefront
 
@@ -96,8 +96,8 @@ Whichever way the list was made, show the whole list on screen before writing `q
 
 ## Build the command from the answers
 
-Nothing is written for the command: it takes the site, the SLAS client, and the instance from the toolkit configuration, and everything else as flags. Build the command from the answers: `--base-url`, `--search-path` (when not `/search`), `--queries-file queries.txt`, `--sample-query` per sample search, `--acs-sort-query` and `--native-sort-query` only when the user asked for other sort searches, and `--locale`, `--currency`, or `--redirect-uri` when given. Values that `b2c setup inspect` does not show go in as flags (`--tenant-id`, `--short-code`, `--site-id`, `--slas-client-id`, and `--slas-client-type private` or `public`), or the user adds them to their configuration (see the `b2c-config` skill). For a storefront-only run, add `--storefront-only`, so configured SCAPI settings do not turn SCAPI back on. Write the agreed queries to `queries.txt`, one per line. The command prints the numbered list of queries with the other inputs before it sends any request.
+Nothing is written for the command: it takes the site, the SLAS client, and the instance from the toolkit configuration, and everything else as flags. Build the command from the answers: `--base-url`, `--search-path` (when not `/search`), `--queries-file queries.txt`, `--sample-query` per sample search, `--acs-sort-query` and `--native-sort-query` only when the user asked for other sort searches, and `--locale`, `--currency`, or `--redirect-uri` when given. Values that `b2c setup inspect` does not show go in as flags (`--tenant-id`, `--short-code`, `--site-id`, `--slas-client-id`, and `--slas-client-type private` or `public`), or the user adds them to their configuration (see the `b2c-cli:b2c-config` skill). For a storefront-only run, add `--storefront-only`, so configured SCAPI settings do not turn SCAPI back on. Write the agreed queries to `queries.txt`, one per line. The command prints the numbered list of queries with the other inputs before it sends any request.
 
 ## Secrets
 
-The command takes secrets only from environment variables the user sets in their own shell: `SFCC_STOREFRONT_PASSWORD` (with `SFCC_STOREFRONT_USER` or `--storefront-user`), and `SFCC_SLAS_CLIENT_SECRET` for a private SLAS client. Name the variables the run needs and let the user set them the way they usually set secrets; see the `b2c-config` skill for how the toolkit reads `SFCC_*` variables. Variables reach only the commands started from that shell, so either the user runs the command there, or starts the agent session from that shell after setting them. The command stops if a login variable is set but empty.
+The command takes secrets only from environment variables the user sets in their own shell: `SFCC_STOREFRONT_PASSWORD` (with `SFCC_STOREFRONT_USER` or `--storefront-user`), and `SFCC_SLAS_CLIENT_SECRET` for a private SLAS client. Name the variables the run needs and let the user set them the way they usually set secrets; see the `b2c-cli:b2c-config` skill for how the toolkit reads `SFCC_*` variables. Variables reach only the commands started from that shell, so either the user runs the command there, or starts the agent session from that shell after setting them. The command stops if a login variable is set but empty.

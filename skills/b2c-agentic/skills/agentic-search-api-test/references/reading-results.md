@@ -1,6 +1,6 @@
 # Reading the results
 
-Details for steps 7 and 8 of the `b2c-search` skill: how to read `diff`, `analyze`, and the HTML report.
+Details for steps 7 and 8 of the `agentic-search-api-test` skill: how to read `diff`, `analyze`, and the HTML report.
 
 ## diff and analyze
 
@@ -31,7 +31,7 @@ Then describe the differences:
 b2c search report --dir . --output acs-report.html
 ```
 
-`--exclude <regex>` skips suffixes, for example `--exclude '^-24'` for the `-24` captures the `b2c-storefront-search` skill writes; `--title` replaces the default title. The page has two tables, each with an **Agentic Commerce Search** column, a **Native search** column, and a **Comparison** column of short pointers:
+`--exclude <regex>` skips suffixes, for example `--exclude '^-24'` for the `-24` captures the `agentic-search-storefront-test` skill writes; `--title` replaces the default title. The page has two tables, each with an **Agentic Commerce Search** column, a **Native search** column, and a **Comparison** column of short pointers:
 
 1. **Search results**: one row per query, with each engine's result count and first 5 products (the rest of the top 10 behind "Show more"). Products in both top 10 lists are green; the same name under another product ID is yellow. The comparison says how many of the top 10 are the same, whether the first product is the same, and flags zero results and large count gaps.
 2. **Sorting, filters, and category pages**: one row per variant, with zero results, whether each price sort is applied (and the queries it is not applied on), and the engine that answered; then the sort options and filters each engine offers, and the ones only one engine offers.

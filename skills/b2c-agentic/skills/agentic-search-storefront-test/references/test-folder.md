@@ -1,6 +1,6 @@
 # The test folder
 
-Details for step 1 of the `b2c-storefront-search` skill.
+Details for step 1 of the `agentic-search-storefront-test` skill.
 
 The user starts the agent in `~/acs-tests`, the parent folder for all tests. Each test gets its own new folder there, `~/acs-tests/<customer>-<YYYYMMDD>`, which this step creates. Check where the session started (`pwd`; `git rev-parse --show-toplevel 2>/dev/null` shows whether it is inside a repository):
 

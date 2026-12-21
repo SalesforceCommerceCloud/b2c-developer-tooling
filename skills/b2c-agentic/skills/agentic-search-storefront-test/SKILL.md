@@ -1,5 +1,5 @@
 ---
-name: b2c-storefront-search
+name: agentic-search-storefront-test
 description: Compare the B2C Commerce storefront search page with Agentic Commerce Search on and off, optionally next to the Shopper Search API, with `b2c search storefront run`, and build an HTML report. Use when the user wants to see what shoppers get before and after switching Agentic Commerce Search, check storefront sorting, facets, totals, variants, or prices against the API, or start the storefront ACS check.
 ---
 
@@ -60,7 +60,7 @@ Do not load storefront pages yourself (with `curl` or similar); when a choice de
 
 Read what is already set, from the test folder and without printing secrets: `b2c setup inspect --json` (secrets stay masked), and `[ -n "$SFCC_STOREFRONT_USER" ] && [ -n "$SFCC_STOREFRONT_PASSWORD" ] && echo storefront login set || echo storefront login missing; [ -n "$SFCC_SLAS_CLIENT_SECRET" ] && echo SLAS secret set || echo SLAS secret missing`. For the same customer, the values read from the earlier folder in step 1 are suggestions only.
 
-**Before the first question, check the [prerequisite](#prerequisite).** Ask whether the user can switch Agentic Commerce Search on and off in Business Manager for this site (Merchant Tools > Agentic Commerce Search > Search Dashboard > Go to Search Preferences, Enable Agentic Commerce Search). If they cannot, or the toggle is read-only, stop: tell them to ask a Business Manager administrator for write access to the Agentic Commerce Search module, or to have someone with that access switch it during the run, and wait. If the menu is not there, the feature is not available on the instance yet; follow the `b2c-search` skill, step 1.
+**Before the first question, check the [prerequisite](#prerequisite).** Ask whether the user can switch Agentic Commerce Search on and off in Business Manager for this site (Merchant Tools > Agentic Commerce Search > Search Dashboard > Go to Search Preferences, Enable Agentic Commerce Search). If they cannot, or the toggle is read-only, stop: tell them to ask a Business Manager administrator for write access to the Agentic Commerce Search module, or to have someone with that access switch it during the run, and wait. If the menu is not there, the feature is not available on the instance yet; follow the `agentic-search-api-test` skill, step 1.
 
 Then ask for what is missing **one question at a time**, in the order below:
 
@@ -111,14 +111,14 @@ The command never prints a password or secret. When it prints where to switch Ag
 
 It stops with a message when a check fails. Relay the message and the fix:
 
-| Stops at                             | Meaning and next step                                                                                                                 |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| ACS is not serving                   | ACS is off or not ready. Follow the `b2c-search` skill, step 1; the user turns it on in Business Manager, then runs the command again |
-| HTTP 401                             | Wrong or missing storefront login                                                                                                     |
-| No product tiles read                | Open the probe screenshot; for non-SFRA markup, read [references/page-probe.md](references/page-probe.md) for the selector options    |
-| b2c search status failed / Missing … | Wrong site, short code, or SLAS client, or a private client without a secret; check with `b2c setup inspect` and the `b2c-slas` skill |
-| ACS still serves after the wait      | The switch was not saved or has not taken effect; once status reports not serving, run with `--phase off`                             |
-| Sort menu still lists the ACS IDs    | The page does not show ACS off yet; wait a few minutes, then run with `--phase off`                                                   |
+| Stops at                             | Meaning and next step                                                                                                                              |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ACS is not serving                   | ACS is off or not ready. Follow the `agentic-search-api-test` skill, step 1; the user turns it on in Business Manager, then runs the command again |
+| HTTP 401                             | Wrong or missing storefront login                                                                                                                  |
+| No product tiles read                | Open the probe screenshot; for non-SFRA markup, read [references/page-probe.md](references/page-probe.md) for the selector options                 |
+| b2c search status failed / Missing … | Wrong site, short code, or SLAS client, or a private client without a secret; check with `b2c setup inspect` and the `b2c-cli:b2c-slas` skill      |
+| ACS still serves after the wait      | The switch was not saved or has not taken effect; once status reports not serving, run with `--phase off`                                          |
+| Sort menu still lists the ACS IDs    | The page does not show ACS off yet; wait a few minutes, then run with `--phase off`                                                                |
 
 When it finishes, check the "Failed searches per file" lists it printed, and have the user rerun the phase if searches failed. If the last wait ran out, remind the user to switch Agentic Commerce Search back on and check with `b2c search status`.
 
@@ -132,6 +132,6 @@ To redo one phase of this run, run the same command in the same folder with `--p
 
 ## Related Skills
 
-- `b2c-search` - Check that Agentic Commerce Search is serving; Shopper Search API captures, `status`, `diff`, and `analyze`
-- `b2c-slas` - Find or create the SLAS client
-- `b2c-config` - Resolved instance, site, and credential configuration
+- `agentic-search-api-test` - Check that Agentic Commerce Search is serving; Shopper Search API captures, `status`, `diff`, and `analyze`
+- `b2c-cli:b2c-slas` - Find or create the SLAS client
+- `b2c-cli:b2c-config` - Resolved instance, site, and credential configuration
