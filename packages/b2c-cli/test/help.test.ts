@@ -117,7 +117,6 @@ describe('B2CHelp', () => {
     const text = run.output.join('\n');
     expect(text).to.include('REQUIRED SCOPES');
     expect(text).to.include('- sfcc.jobs.rw');
-    expect(text).to.include('guide/authentication.html#scopes-by-command');
 
     const deploy = new TestHelp(config).setAgent({});
     await deploy.showHelp(['code', 'deploy']);

@@ -4,7 +4,6 @@
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
 import {Command, Help, type Interfaces} from '@oclif/core';
-import {REMEDIATION_DOCS} from '@salesforce/b2c-tooling-sdk/errors';
 import {getAgentContext, type AgentContext} from '@salesforce/b2c-tooling-sdk/ux';
 import {formatScopeAlternatives, scopesForCommand} from './lib/command-scopes.js';
 import {loadSkillCatalog, skillArgument, skillForCommand} from './lib/skills.js';
@@ -94,7 +93,6 @@ export default class B2CHelp extends Help {
         ? `- ${requirement.when}: ${formatScopeAlternatives(requirement.scopes)}`
         : `- ${formatScopeAlternatives(requirement.scopes)}`,
     );
-    lines.push(`See: ${REMEDIATION_DOCS.scopes.url}`);
     return this.section('REQUIRED SCOPES', lines.join('\n')) + '\n';
   }
 
