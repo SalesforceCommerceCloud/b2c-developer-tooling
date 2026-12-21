@@ -1,7 +1,7 @@
 {
   "name": "@salesforce/b2c-dx-mcp",
   "description": "MCP server for B2C Commerce developer experience tools",
-  "version": "3.19.0",
+  "version": "3.19.1",
   "author": "Salesforce",
   "license": "Apache-2.0",
   "homepage": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/mcp/",
@@ -102,6 +102,7 @@
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
     "@oclif/core": "catalog:",
+    "@opentelemetry/api": "1.9.1",
     "@salesforce/b2c-tooling-sdk": "workspace:*",
     "glob": "catalog:",
     "postcss": "8.5.34",

@@ -109,11 +109,17 @@ suite('explorer metrics source', () => {
       const deps = metricsDeps(failures);
       const source = new ExplorerMetricsSource(deps);
       const instance = fakeInstance();
-      await source.metrics(instance, 'controller', from, to);
+      // Two ranges a second apart within the same minute, whatever the clock reads.
+      const start = Math.floor(from / MIN) * MIN;
+      const end = start + HOUR;
+      await source.metrics(instance, 'controller', start + 1000, end + 1000);
       failures.controller = undefined;
       source.reset();
-      assert.strictEqual((await source.metrics(instance, 'controller', from, to)).status.state, 'available');
-      await source.metrics(instance, 'controller', from + 1000, to + 1000);
+      assert.strictEqual(
+        (await source.metrics(instance, 'controller', start + 1000, end + 1000)).status.state,
+        'available',
+      );
+      await source.metrics(instance, 'controller', start + 2000, end + 2000);
       assert.deepStrictEqual(deps.calls, ['controller', 'controller']);
     });
 

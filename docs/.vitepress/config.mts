@@ -208,6 +208,7 @@ const referenceSidebar = [
     items: [
       {text: 'Overview', link: '/cli/'},
       {text: 'Account Manager', link: '/cli/account-manager'},
+      {text: 'Agentic Search', link: '/cli/agentic-search'},
       {text: 'Auth', link: '/cli/auth'},
       {text: 'Business Manager', link: '/cli/bm'},
       {text: 'CIP', link: '/cli/cip'},

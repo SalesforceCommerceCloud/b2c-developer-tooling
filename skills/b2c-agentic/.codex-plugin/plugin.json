@@ -1,0 +1,40 @@
+{
+  "name": "b2c-agentic",
+  "version": "1.16.3",
+  "description": "Agentic Commerce Search (ACS) workflow skills for B2C Commerce customers and partners: prepare, check, and validate your site.",
+  "author": {
+    "name": "Salesforce"
+  },
+  "homepage": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/",
+  "repository": "https://github.com/SalesforceCommerceCloud/b2c-developer-tooling",
+  "license": "Apache-2.0",
+  "keywords": [
+    "salesforce",
+    "b2c-commerce",
+    "agentic",
+    "agentic-commerce",
+    "agentic-search",
+    "agentic-commerce-search",
+    "acs",
+    "onboarding",
+    "questionnaire"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "B2C Agentic",
+    "shortDescription": "Prepare your site for Agentic Commerce Search.",
+    "longDescription": "Agentic Commerce Search (ACS) workflow skills for B2C Commerce: from the discovery questionnaire to checking and validating your setup.",
+    "developerName": "Salesforce",
+    "category": "Productivity",
+    "capabilities": ["Read"],
+    "logo": "./assets/logo.svg",
+    "composerIcon": "./assets/logo.svg",
+    "brandColor": "#0D9DDA",
+    "websiteURL": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/",
+    "defaultPrompt": [
+      "Check my Agentic Commerce Search discovery questionnaire before I submit it",
+      "What is missing from my ACS questionnaire?",
+      "Write a completed copy of my discovery questionnaire"
+    ]
+  }
+}

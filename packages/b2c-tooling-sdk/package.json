@@ -65,6 +65,11 @@
       "types": "./dist/esm/security/index.d.ts",
       "default": "./dist/esm/security/index.js"
     },
+    "./agentic-search-questionnaire": {
+      "development": "./src/agentic-search-questionnaire/index.ts",
+      "types": "./dist/esm/agentic-search-questionnaire/index.d.ts",
+      "default": "./dist/esm/agentic-search-questionnaire/index.js"
+    },
     "./security/eslint-plugin": {
       "development": "./src/security/eslint-plugin.ts",
       "types": "./dist/esm/security/eslint-plugin.d.ts",

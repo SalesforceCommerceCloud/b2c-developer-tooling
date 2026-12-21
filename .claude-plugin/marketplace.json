@@ -47,6 +47,19 @@
       "version": "1.16.4"
     },
     {
+      "name": "b2c-agentic",
+      "displayName": "B2C Agentic",
+      "description": "Agentic Commerce Search (ACS) workflow skills for B2C Commerce customers and partners: prepare, check, and validate your site.",
+      "author": {
+        "name": "Salesforce"
+      },
+      "license": "Apache-2.0",
+      "source": "./skills/b2c-agentic",
+      "category": "productivity",
+      "strict": false,
+      "version": "1.16.3"
+    },
+    {
       "name": "b2c-dx-mcp",
       "displayName": "B2C DX MCP",
       "description": "Build, debug, and deploy Salesforce B2C Commerce with your AI assistant. Includes documentation, workflow skills, and Salesforce Commerce API tools.",
@@ -57,7 +70,7 @@
       "source": "./plugins/b2c-dx-mcp",
       "category": "productivity",
       "strict": false,
-      "version": "3.19.0"
+      "version": "3.19.1"
     },
     {
       "name": "storefront-next",

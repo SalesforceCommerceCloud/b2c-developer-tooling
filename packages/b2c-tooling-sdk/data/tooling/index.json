@@ -12,6 +12,15 @@
       "preview": "Commands for managing Account Manager resources including users, roles, organizations, and API clients."
     },
     {
+      "id": "cli-agentic-search",
+      "title": "Agentic Search Commands",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.md",
+      "headings": "Reading the form • Common flags • b2c agentic-search questionnaire read • Usage • Arguments • b2c agentic-search questionnaire check • Usage • Examples • b2c agentic-search questionnaire report • Usage • Flags • b2c agentic-search questionnaire complete • Usage • Flags",
+      "preview": "Check an Agentic Commerce Search discovery questionnaire, write a shareable report of what to fill in, and write a completed copy in Word and HTML with b2c agentic-search questionnaire."
+    },
+    {
       "id": "cli-auth",
       "title": "Auth Commands",
       "category": "tooling",
