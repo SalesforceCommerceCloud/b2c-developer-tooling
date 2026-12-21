@@ -296,6 +296,12 @@
           }
         }
       },
+      "search": {
+        "description": "Capture and compare storefront product search results\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html"
+      },
+      "search:storefront": {
+        "description": "[BETA] Test the storefront search results page with Agentic Commerce Search on and off: run the whole test, or capture the search page and build the report\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html#b2c-search-storefront-run"
+      },
       "security": {
         "description": "[PREVIEW] Scan cartridge code for security problems"
       },

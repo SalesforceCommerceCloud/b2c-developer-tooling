@@ -8,8 +8,10 @@ as the `b2c-agentic` plugin and bundled in the B2C MCP.
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `agentic-search-activity-readiness` | Check a customer's shopper activity data (a Google Analytics 4 export in BigQuery or an Adobe Analytics data feed) before onboarding: a report that rates freshness and history, search signal, required fields, and catalog match, and says what to ask the customer to fix. |
 | `agentic-search-questionnaire`      | Check your discovery questionnaire before you submit it: a report of what to fill in, why it matters, and whom to ask, then a completed copy in Word and HTML.                                                                                                                |
+| `agentic-search-api-test`           | Test Agentic Commerce Search against native search through the Shopper Search API: check that ACS is serving, capture both engines for the same queries, and compare overlap, sorts, facets, and empty results in a report.                                                   |
+| `agentic-search-storefront-test`    | Compare the storefront search page with Agentic Commerce Search on and off, optionally next to the Shopper Search API: totals, sorting, filters, variants, and prices in an HTML report.                                                                                      |
 
-The skills run `b2c` commands, such as `b2c agentic-search`, so install the
+The skills run `b2c` commands, such as `b2c agentic-search` and `b2c search`, so install the
 [B2C CLI](https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/)
 too. The `b2c-cli` plugin is recommended for its command reference skills. MCP
 users need no separate install. `agentic-search-activity-readiness` also needs

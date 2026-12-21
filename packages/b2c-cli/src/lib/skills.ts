@@ -36,6 +36,8 @@ export const SKILL_TOPIC_OVERRIDES: Readonly<Record<string, null | string>> = {
   preferences: null,
   scaffold: null,
   scapi: null,
+  search: 'b2c-agentic/agentic-search-api-test',
+  'search:storefront': 'b2c-agentic/agentic-search-storefront-test',
   setup: 'b2c-cli/b2c-config',
   sfnext: null,
   validate: 'b2c-cli/b2c-site-import-export',
