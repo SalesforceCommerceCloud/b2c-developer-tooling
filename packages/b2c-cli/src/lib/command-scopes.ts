@@ -49,8 +49,6 @@ export interface ScopeRequirement {
 
 export interface CommandScopes {
   requirements: readonly ScopeRequirement[];
-  /** Extra line shown after the scopes, such as how the command falls back to OCAPI. */
-  note?: string;
 }
 
 /** Scopes for read operations of a cascade. */
@@ -78,15 +76,18 @@ export function formatScopeAlternatives(alternatives: ScopeAlternatives): string
   return alternatives.map((set) => set.join(' + ')).join(' or ');
 }
 
-function always(scopes: ScopeAlternatives, note?: string): CommandScopes {
-  return {requirements: [{scopes}], note};
+function always(scopes: ScopeAlternatives): CommandScopes {
+  return {requirements: [{scopes}]};
+}
+
+const MRT_SCAPI = 'With --mrt-backend scapi';
+
+function mrt(scopes: ScopeAlternatives): CommandScopes {
+  return {requirements: [{when: MRT_SCAPI, scopes}]};
 }
 
 // Granular Replications has no read-only scope; the client always requests rw.
 const GRANULAR_REPLICATIONS_SCOPES = ['sfcc.granular-replications.rw'];
-
-const MRT_NOTE = 'Applies to the SCAPI backend (--mrt-backend scapi); the legacy backend uses an MRT API key.';
-const LOGS_API_NOTE = 'Applies to the Logs API (enabled with SFCC_LOGS_API); WebDAV reads need no scope.';
 
 const cdnRead = always(allOf(CDN_ZONES_READ_SCOPES));
 const cdnWrite: CommandScopes = {
@@ -101,40 +102,37 @@ const objectTypesRead = always(readScopes(OBJECT_DEFINITIONS_CASCADE));
 const objectTypesSearch = always(writeScopes(OBJECT_DEFINITIONS_CASCADE));
 const objectTypesWrite = always(writeScopes(OBJECT_DEFINITIONS_CASCADE));
 
-const storefrontsRead = always(readScopes(STOREFRONT_STOREFRONTS_CASCADE), MRT_NOTE);
-const storefrontsWrite = always(writeScopes(STOREFRONT_STOREFRONTS_CASCADE), MRT_NOTE);
-const environmentsRead = always(readScopes(STOREFRONT_ENVIRONMENTS_CASCADE), MRT_NOTE);
-const environmentsWrite = always(writeScopes(STOREFRONT_ENVIRONMENTS_CASCADE), MRT_NOTE);
-const deploymentsRead = always(readScopes(STOREFRONT_DEPLOYMENTS_CASCADE), MRT_NOTE);
-const deploymentsWrite = always(writeScopes(STOREFRONT_DEPLOYMENTS_CASCADE), MRT_NOTE);
-
-const OCAPI_NOTE = 'Uses OCAPI instead when SCAPI is not configured, or with --api-backend ocapi.';
+const storefrontsRead = mrt(readScopes(STOREFRONT_STOREFRONTS_CASCADE));
+const storefrontsWrite = mrt(writeScopes(STOREFRONT_STOREFRONTS_CASCADE));
+const environmentsRead = mrt(readScopes(STOREFRONT_ENVIRONMENTS_CASCADE));
+const environmentsWrite = mrt(writeScopes(STOREFRONT_ENVIRONMENTS_CASCADE));
+const deploymentsRead = mrt(readScopes(STOREFRONT_DEPLOYMENTS_CASCADE));
+const deploymentsWrite = mrt(writeScopes(STOREFRONT_DEPLOYMENTS_CASCADE));
 
 // Users, roles and scripts reads request rw first and drop to the read-only scope when it is refused.
-const usersRead = always(anyOf([...SCAPI_MERCHANT_USERS_RW_SCOPES], [...SCAPI_MERCHANT_USERS_READ_SCOPES]), OCAPI_NOTE);
-const usersWrite = always(allOf(SCAPI_MERCHANT_USERS_RW_SCOPES), OCAPI_NOTE);
-const rolesRead = always(anyOf([...SCAPI_MERCHANT_ROLES_RW_SCOPES], [...SCAPI_MERCHANT_ROLES_READ_SCOPES]), OCAPI_NOTE);
-const rolesWrite = always(allOf(SCAPI_MERCHANT_ROLES_RW_SCOPES), OCAPI_NOTE);
+const usersRead = always(anyOf([...SCAPI_MERCHANT_USERS_RW_SCOPES], [...SCAPI_MERCHANT_USERS_READ_SCOPES]));
+const usersWrite = always(allOf(SCAPI_MERCHANT_USERS_RW_SCOPES));
+const rolesRead = always(anyOf([...SCAPI_MERCHANT_ROLES_RW_SCOPES], [...SCAPI_MERCHANT_ROLES_READ_SCOPES]));
+const rolesWrite = always(allOf(SCAPI_MERCHANT_ROLES_RW_SCOPES));
 const scriptsReadScopes = anyOf([...SCAPI_SCRIPTS_RW_SCOPES], [...SCAPI_SCRIPTS_READ_SCOPES]);
-const scriptsWrite = always(allOf(SCAPI_SCRIPTS_RW_SCOPES), OCAPI_NOTE);
+const scriptsWrite = always(allOf(SCAPI_SCRIPTS_RW_SCOPES));
 const activeVersionLookup: ScopeRequirement = {
   when: 'Without a configured code version (to find the active one)',
   scopes: scriptsReadScopes,
 };
 
-const jobsRead = always(readScopes(SCAPI_JOBS_CASCADE), OCAPI_NOTE);
-const jobsWrite = always(writeScopes(SCAPI_JOBS_CASCADE), OCAPI_NOTE);
+const jobsRead = always(readScopes(SCAPI_JOBS_CASCADE));
+const jobsWrite = always(writeScopes(SCAPI_JOBS_CASCADE));
 const sitesLookup: ScopeRequirement = {
   when: 'Without --site-id (to find sites)',
   scopes: readScopes(SCAPI_SITES_CASCADE),
 };
-const sitesRead = always(readScopes(SCAPI_SITES_CASCADE), OCAPI_NOTE);
+const sitesRead = always(readScopes(SCAPI_SITES_CASCADE));
 const sitesWrite: CommandScopes = {
   requirements: [
     {scopes: writeScopes(SCAPI_SITES_CASCADE)},
     {when: 'If the direct update fails (site archive import fallback)', scopes: writeScopes(SCAPI_JOBS_CASCADE)},
   ],
-  note: OCAPI_NOTE,
 };
 
 const preferencesRead = always(allOf(PREFERENCES_READ_SCOPES));
@@ -156,15 +154,14 @@ export const COMMAND_SCOPES: Readonly<Record<string, CommandScopes | null>> = {
   'bm:roles:permissions:get': rolesRead,
 
   // Code versions; uploads and downloads use WebDAV
-  'code:list': always(scriptsReadScopes, OCAPI_NOTE),
+  'code:list': always(scriptsReadScopes),
   'code:activate': scriptsWrite,
   'code:delete': scriptsWrite,
   'code:deploy': {
     requirements: [{when: 'With --activate or --reload', scopes: allOf(SCAPI_SCRIPTS_RW_SCOPES)}, activeVersionLookup],
-    note: OCAPI_NOTE,
   },
-  'code:download': {requirements: [activeVersionLookup], note: OCAPI_NOTE},
-  'code:watch': {requirements: [activeVersionLookup], note: OCAPI_NOTE},
+  'code:download': {requirements: [activeVersionLookup]},
+  'code:watch': {requirements: [activeVersionLookup]},
 
   // Jobs (archive transfers also use WebDAV)
   job: jobsWrite,
@@ -176,11 +173,9 @@ export const COMMAND_SCOPES: Readonly<Record<string, CommandScopes | null>> = {
   // Content libraries are read through a site archive export job
   'content:export': {
     requirements: [{when: 'Without --library-file', scopes: writeScopes(SCAPI_JOBS_CASCADE)}],
-    note: OCAPI_NOTE,
   },
   'content:list': {
     requirements: [{when: 'Without --library-file', scopes: writeScopes(SCAPI_JOBS_CASCADE)}],
-    note: OCAPI_NOTE,
   },
 
   // Sites and cartridge paths
@@ -196,9 +191,8 @@ export const COMMAND_SCOPES: Readonly<Record<string, CommandScopes | null>> = {
   'cap:tasks': jobsWrite,
   'cap:list': {
     requirements: [{when: 'Without --local', scopes: writeScopes(SCAPI_JOBS_CASCADE)}, sitesLookup],
-    note: OCAPI_NOTE,
   },
-  'cap:pull': {requirements: [{scopes: writeScopes(SCAPI_JOBS_CASCADE)}, sitesLookup], note: OCAPI_NOTE},
+  'cap:pull': {requirements: [{scopes: writeScopes(SCAPI_JOBS_CASCADE)}, sitesLookup]},
 
   // IDE types with custom attributes read object definitions; enum values need rw
   'setup:ide:vscode-types': {
@@ -248,8 +242,8 @@ export const COMMAND_SCOPES: Readonly<Record<string, CommandScopes | null>> = {
   'metrics:list': null,
 
   // Logs API (WebDAV-backed logs commands need no scope)
-  'logs:get': {requirements: [{when: 'With the Logs API', scopes: allOf(LOGS_DEFAULT_SCOPES)}], note: LOGS_API_NOTE},
-  'logs:tail': {requirements: [{when: 'With the Logs API', scopes: allOf(LOGS_DEFAULT_SCOPES)}], note: LOGS_API_NOTE},
+  'logs:get': {requirements: [{when: 'With the Logs API', scopes: allOf(LOGS_DEFAULT_SCOPES)}]},
+  'logs:tail': {requirements: [{when: 'With the Logs API', scopes: allOf(LOGS_DEFAULT_SCOPES)}]},
   'logs:search': always(allOf(LOGS_DEFAULT_SCOPES)),
   'logs:entry': always(allOf(LOGS_DEFAULT_SCOPES)),
   'logs:stack-trace': always(allOf(LOGS_DEFAULT_SCOPES)),

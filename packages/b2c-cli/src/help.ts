@@ -94,7 +94,6 @@ export default class B2CHelp extends Help {
         ? `- ${requirement.when}: ${formatScopeAlternatives(requirement.scopes)}`
         : `- ${formatScopeAlternatives(requirement.scopes)}`,
     );
-    if (entry.note) lines.push(entry.note);
     lines.push(`See: ${REMEDIATION_DOCS.scopes.url}`);
     return this.section('REQUIRED SCOPES', lines.join('\n')) + '\n';
   }
