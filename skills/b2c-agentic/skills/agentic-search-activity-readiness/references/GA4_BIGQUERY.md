@@ -7,6 +7,7 @@ Before you start:
 - The dataset is the customer's own GA4 export, in the customer's Google Cloud project. It is usually named `analytics_<property-id>`, with one table per day (`events_YYYYMMDD`). Write it as `<project>.<dataset>` in the queries below, for example `my-project.analytics_123456`.
 - The queries and tables below use GA4's recommended event names (`view_search_results`, `view_item_list`, `select_item`, `view_item`, `add_to_cart`, `purchase`). Where the merchant named others in step 2, use those instead.
 - The storefront domain from step 2 goes in the `domain` parameter, for example `--parameter=domain::example.com`. It tells search result clicks on the site apart from visits that come from an outside search engine.
+- The search results path from step 2 goes in the `search_path` parameter, for example `--parameter=search_path::/search`. Don't leave it empty: an empty path matches every page. When the merchant doesn't know it, search once on the storefront and read the path from the address bar.
 - Queries run as jobs in a project the user can run jobs in, and that project pays for the bytes read: one of the customer's projects where the customer granted BigQuery Job User, or the user's own project. Pass it as `--project_id=<job-project>` on every `bq query` below; it's left out of the examples for length.
 - Save each query to a file, then pass it with `"$(cat <file>)"`. GA4 SQL mixes backticks and single quotes, which break when pasted inline in the shell.
 - Run every query with `--dry_run` first, tell the user how many bytes it reads, and wait for a yes. Then run it without `--dry_run`.
@@ -87,7 +88,7 @@ Set the window to the latest 7 daily tables. For example, if the last day is 202
 
 ## Checks 2 and 3: Search signal and required fields
 
-One query covers both, grouped by platform and event name. The search parameter in the patterns (`q|search`) comes from the merchant's answer; Google Analytics' own site search detection uses `q`, `s`, `search`, `query`, and `keyword`.
+One query covers both, grouped by platform and event name. A page is a search results page when its URL contains `search_path` or has the search parameter, so a site with the phrase in the path (for example `/search/jam`) is counted too. The search parameter in the patterns (`q|search`) comes from the merchant's answer; Google Analytics' own site search detection uses `q`, `s`, `search`, `query`, and `keyword`.
 
 This query reads most of each daily table, so it costs far more than the others: on a site with about 12 million events a day, about 18 GB per day. If the dry run shows more than 50 GB, offer one day first (set `start` and `end` to the same day), and run the full window only if the user agrees.
 
@@ -97,12 +98,12 @@ WITH e AS (
   SELECT
     platform,
     event_name,
-    user_pseudo_id IS NULL AS no_user,
-    (SELECT value.int_value FROM UNNEST(event_params) WHERE key = 'ga_session_id') IS NULL AS no_session,
+    event_timestamp,
+    user_pseudo_id,
+    (SELECT value.int_value FROM UNNEST(event_params) WHERE key = 'ga_session_id') AS session_id,
     ARRAY_LENGTH(items) = 0 AS no_items,
     (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'search_term') IS NOT NULL AS has_term,
-    REGEXP_CONTAINS(IFNULL((SELECT value.string_value FROM UNNEST(event_params)
-                            WHERE key = 'page_location'), ''), r'[?&](q|search)=[^&]') AS on_search_page,
+    IFNULL((SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_location'), '') AS location,
     IFNULL((SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_referrer'), '') AS referrer,
     LOWER(IFNULL((SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'item_list_name'),
                  (SELECT ANY_VALUE(item_list_name) FROM UNNEST(items)))) LIKE '%search%' AS search_list
@@ -111,29 +112,60 @@ WITH e AS (
 ),
 f AS (
   SELECT *,
+    REGEXP_CONTAINS(location, r'[?&](q|search)=[^&]') AS url_phrase,
+    STRPOS(location, @search_path) > 0
+      OR REGEXP_CONTAINS(location, r'[?&](q|search)=[^&]')
+      OR IFNULL(search_list, FALSE) AS on_search,
     ENDS_WITH(IFNULL(NET.HOST(referrer), ''), @domain)
-      AND REGEXP_CONTAINS(referrer, r'[?&](q|search)=[^&]') AS from_search
+      AND (STRPOS(referrer, @search_path) > 0
+           OR REGEXP_CONTAINS(referrer, r'[?&](q|search)=[^&]')) AS from_search
   FROM e
+),
+-- Product views from search at most 30 seconds after a search click with a product, same session
+dup AS (
+  SELECT platform, event_name,
+    COUNTIF(after_click)                  AS after_click,
+    COUNTIF(after_click AND NOT no_items) AS after_click_with_items
+  FROM (
+    SELECT platform, event_name, no_items,
+      COUNTIF(event_name = 'select_item') OVER (
+        PARTITION BY user_pseudo_id, session_id ORDER BY event_timestamp
+        RANGE BETWEEN 30000000 PRECEDING AND CURRENT ROW) > 0 AS after_click
+    FROM f
+    WHERE user_pseudo_id IS NOT NULL AND session_id IS NOT NULL
+      AND ((event_name = 'select_item' AND on_search AND NOT no_items)
+        OR (event_name = 'view_item' AND from_search))
+  )
+  WHERE event_name = 'view_item'
+  GROUP BY platform, event_name
+),
+a AS (
+  SELECT
+    platform,
+    event_name,
+    COUNT(*)                                              AS events,
+    COUNTIF(has_term OR url_phrase)                       AS with_phrase,
+    COUNTIF(on_search)                                    AS on_search,
+    COUNTIF(on_search AND NOT no_items)                   AS on_search_with_items,
+    COUNTIF(from_search)                                  AS from_search,
+    COUNTIF(from_search AND NOT no_items)                 AS from_search_with_items,
+    ROUND(100 * AVG(IF(user_pseudo_id IS NULL, 1, 0)), 1) AS pct_no_user,
+    ROUND(100 * AVG(IF(session_id IS NULL, 1, 0)), 1)     AS pct_no_session,
+    ROUND(100 * AVG(IF(no_items, 1, 0)), 1)               AS pct_no_items
+  FROM f
+  GROUP BY platform, event_name
 )
 SELECT
-  platform,
-  event_name,
-  COUNT(*)                                                    AS events,
-  COUNTIF(has_term OR on_search_page)                         AS with_phrase,
-  COUNTIF(on_search_page OR IFNULL(search_list, FALSE))       AS on_search,
-  COUNTIF((on_search_page OR IFNULL(search_list, FALSE)) AND NOT no_items) AS on_search_with_items,
-  COUNTIF(from_search)                                        AS from_search,
-  COUNTIF(from_search AND NOT no_items)                       AS from_search_with_items,
-  ROUND(100 * AVG(IF(no_user, 1, 0)), 1)                      AS pct_no_user,
-  ROUND(100 * AVG(IF(no_session, 1, 0)), 1)                   AS pct_no_session,
-  ROUND(100 * AVG(IF(no_items, 1, 0)), 1)                     AS pct_no_items
-FROM f
-GROUP BY platform, event_name
+  platform, event_name, events, with_phrase, on_search, on_search_with_items,
+  from_search - IFNULL(after_click, 0)                      AS from_search_no_click,
+  from_search_with_items - IFNULL(after_click_with_items, 0) AS from_search_no_click_with_items,
+  pct_no_user, pct_no_session, pct_no_items
+FROM a LEFT JOIN dup USING (platform, event_name)
 ORDER BY platform, events DESC
 SQL
 bq query --use_legacy_sql=false --dry_run --max_rows=1000 \
   --parameter=start::20261130 --parameter=end::20261206 --parameter=domain::example.com \
-  "$(cat q_events.sql)"
+  --parameter=search_path::/search "$(cat q_events.sql)"
 ```
 
 Read the results this way, per platform:
@@ -142,8 +174,8 @@ Read the results this way, per platform:
 |---|---|
 | Search events | `view_search_results`, or the site's own search event (for example `search`); scan the event names once to find it |
 | Keyword searches | `with_phrase` on the search event |
-| Search clicks | `on_search_with_items` on `select_item`, plus `from_search_with_items` on `view_item` |
-| Search clicks without a product | `on_search` minus `on_search_with_items` on `select_item`, plus `from_search` minus `from_search_with_items` on `view_item` |
+| Search clicks | `on_search_with_items` on `select_item`, plus `from_search_no_click_with_items` on `view_item` |
+| Search clicks without a product | `on_search` minus `on_search_with_items` on `select_item`, plus `from_search_no_click` minus `from_search_no_click_with_items` on `view_item` |
 | Add to cart, purchases | `events` on `add_to_cart` and `purchase` |
 | Search pages recorded as page views | `on_search` on `page_view`, when the site has no search event of any name |
 | Missing shopper or session | `pct_no_user`, `pct_no_session` on those events |
@@ -155,6 +187,7 @@ Read the results this way, per platform:
 How to read it:
 
 - `platform` is `WEB`, `IOS`, or `ANDROID`. One export often holds the website and the apps, and a healthy app can hide a broken website in the totals. Rate each platform with at least 10% of the product events, give each check the worst rating among them, and say which platform caused it.
+- One click on a search result usually sends `select_item` on the results page, then `view_item` on the product page with the results page as the referrer. So `from_search_no_click` leaves out product views that come at most 30 seconds after a search click with a product in the same session, and each click counts once. Events without a shopper or session ID can't be matched, so they all count.
 - App events have no page URL, so app search clicks show up only when the app names the list in `item_list_name` (for example "Search Results"). When `on_search` is 0 on an app's `select_item`, list that app's search clicks under "Not checked" rather than rating them red.
 - No search event of any name (neither `view_search_results` nor the site's own) but many `page_view` events on search pages means site search tracking is off. Ask the customer to turn on site search in Enhanced Measurement with their search parameter, or to send the event themselves. A site that sends its own search event with the phrase in `search_term` is fine.
 - Click and product view events without items carry no product. Over half missing usually means the ecommerce events aren't implemented on those pages. If the product page URL contains the product ID (ask the merchant, or look at the site), note it in the report: the onboarding team can sometimes read the ID from the URL. The rating stays the same.

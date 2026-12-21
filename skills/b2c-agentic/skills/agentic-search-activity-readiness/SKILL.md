@@ -140,7 +140,7 @@ Show the user each query's result as a short table before moving on.
 Terms used below:
 
 - **Keyword searches**: search events that carry a search phrase, in the event itself or in the page URL. Category pages often record a search event with no phrase; those are reported as context and don't count.
-- **Search clicks**: clicks on search results, plus product views whose referrer is a search results page on the site's own domain, counted only when they carry a product ID. Report the ones without a product ID separately; they carry no signal.
+- **Search clicks**: clicks on search results, plus product views whose referrer is a search results page on the site's own domain, counted only when they carry a product ID. When one click records both, it counts once. Report the ones without a product ID separately; they carry no signal.
 - **Product events**: search clicks, product views, add to cart, and purchases.
 - **Platforms**: when one source holds the website and the apps (GA4 `platform`), rate each platform with at least 10% of the product events, give each check the worst rating among them, and name the platform. A healthy app can hide a broken website in the totals.
 - **One-day checks**: when a source is checked on one day (an Adobe data feed), multiply its counts by 7 for the 7-day limits below.
@@ -214,3 +214,9 @@ Checked <date>. Source: <source> at <dataset or storage location> (Adobe: report
 ## Step 7: Wrap up
 
 Tell the user the red and yellow checks with their fixes, the checks not run, and what is in the working folder. Remind them that the folder holds customer data: keep it out of version control and delete it when the customer asks. For an Adobe data feed, check that the copied day is already deleted. When the instance was set up in the working folder, `dw.json` holds the API client's secret: delete it (or run `b2c setup instance remove <name>`) when the user no longer needs the instance.
+
+## Related Skills
+
+- `b2c-cli:b2c-config` - Set up and inspect the instance the CLI uses (step 2)
+- `b2c-cli:b2c-sites` - List the site IDs (step 2)
+- `b2c-cli:b2c-job` - Export the catalog from the instance (step 3)

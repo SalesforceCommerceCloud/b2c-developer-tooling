@@ -12,7 +12,9 @@ as the `b2c-agentic` plugin and bundled in the B2C MCP.
 The skills run `b2c` commands, such as `b2c agentic-search`, so install the
 [B2C CLI](https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/)
 too. The `b2c-cli` plugin is recommended for its command reference skills. MCP
-users need no separate install.
+users need no separate install. `agentic-search-activity-readiness` also needs
+[DuckDB](https://duckdb.org), plus the Google Cloud CLI (`bq`, `gcloud`) or the
+AWS CLI, depending on where the customer's activity data is.
 
 ## Installation
 
