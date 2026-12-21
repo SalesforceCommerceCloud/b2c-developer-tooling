@@ -94,10 +94,6 @@ export default class B2CHelp extends Help {
         ? `- ${requirement.when}: ${formatScopeAlternatives(requirement.scopes)}`
         : `- ${formatScopeAlternatives(requirement.scopes)}`,
     );
-    lines.push(
-      "Add them to the API client's Allowed Scopes in Account Manager. The client also needs the",
-      'Salesforce Commerce API role with the tenant in its tenant filter.',
-    );
     if (entry.note) lines.push(entry.note);
     lines.push(`See: ${REMEDIATION_DOCS.scopes.url}`);
     return this.section('REQUIRED SCOPES', lines.join('\n')) + '\n';
