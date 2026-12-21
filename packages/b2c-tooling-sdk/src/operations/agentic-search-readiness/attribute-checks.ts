@@ -13,11 +13,11 @@ import {validateEmails as nativeValidateEmails, type EmailAnswer} from './bm-ema
 import {validatePatterns as nativeValidatePatterns, type PatternAnswer} from './bm-regex.js';
 import {selectCustomAttributesBySite, hasConflictingValues} from './attribute-values.js';
 import {
-  SRC_ATTR_ALLOWED,
-  SRC_ATTR_BOUNDS,
-  SRC_ATTR_PATTERN,
-  SRC_ATTR_REQUIRED,
-  SRC_ATTR_TYPE,
+  ATTRIBUTE_VALUE_NOT_ALLOWED,
+  ATTRIBUTE_VALUE_OUT_OF_BOUNDS,
+  ATTRIBUTE_VALUE_PATTERN_MISMATCH,
+  ATTRIBUTE_REQUIRED_MISSING,
+  ATTRIBUTE_TYPE_MISMATCH,
 } from './check-definitions.js';
 import {getOrCreate, repr, sorted, sortedStrings, strip, unique} from './compat.js';
 import {compareDecimal, parseDecimal, type Decimal} from './decimal.js';
@@ -676,7 +676,7 @@ export function requiredCheck(
     );
   }
   return createResult(
-    SRC_ATTR_REQUIRED,
+    ATTRIBUTE_REQUIRED_MISSING,
     findings,
     gaps,
     resolvedAttributeDefinitions.size > 0,
@@ -914,7 +914,7 @@ export async function runAttributeChecks(
     attributeId: field,
   });
 
-  // ---- SRC_ATTR_TYPE
+  // ---- ATTRIBUTE_TYPE_MISMATCH
   const typeGaps = [...gaps];
   const invalidTypes: string[] = [];
   const typeMetrics = new ScopeMetrics({excluded, basis: basisFor('type')});
@@ -980,12 +980,12 @@ export async function runAttributeChecks(
       }
     }
   }
-  const typeCheck = createResult(SRC_ATTR_TYPE, invalidTypes, typeGaps, available, unknownAttributeIds, {
+  const typeCheck = createResult(ATTRIBUTE_TYPE_MISMATCH, invalidTypes, typeGaps, available, unknownAttributeIds, {
     metrics: typeMetrics,
     scopeNotes,
   });
 
-  // ---- SRC_ATTR_ALLOWED
+  // ---- ATTRIBUTE_VALUE_NOT_ALLOWED
   const enumGaps = [...gaps];
   const invalidEnums: string[] = [];
   const enumsWithoutChoices = new Set<string>();
@@ -1031,7 +1031,7 @@ export async function runAttributeChecks(
       `Enum membership was not compared for attributes with no configured choices in the export: ${sortedStrings(enumsWithoutChoices).join(', ')}. This does not establish an incomplete export.`,
     );
   }
-  let enumCheck = createResult(SRC_ATTR_ALLOWED, invalidEnums, enumGaps, available, unknownAttributeIds, {
+  let enumCheck = createResult(ATTRIBUTE_VALUE_NOT_ALLOWED, invalidEnums, enumGaps, available, unknownAttributeIds, {
     metrics: enumMetrics,
     scopeNotes: enumScopeNotes,
   });
@@ -1043,7 +1043,7 @@ export async function runAttributeChecks(
     });
   }
 
-  // ---- SRC_ATTR_BOUNDS
+  // ---- ATTRIBUTE_VALUE_OUT_OF_BOUNDS
   const boundGaps = [...gaps];
   const invalidBounds: string[] = [];
   const boundMetrics = new ScopeMetrics({excluded, basis: basisFor('bounds')});
@@ -1113,12 +1113,19 @@ export async function runAttributeChecks(
       }
     }
   }
-  const boundCheck = createResult(SRC_ATTR_BOUNDS, invalidBounds, boundGaps, available, unknownAttributeIds, {
-    metrics: boundMetrics,
-    scopeNotes,
-  });
+  const boundCheck = createResult(
+    ATTRIBUTE_VALUE_OUT_OF_BOUNDS,
+    invalidBounds,
+    boundGaps,
+    available,
+    unknownAttributeIds,
+    {
+      metrics: boundMetrics,
+      scopeNotes,
+    },
+  );
 
-  // ---- SRC_ATTR_PATTERN
+  // ---- ATTRIBUTE_VALUE_PATTERN_MISMATCH
   const patternGaps = [...gaps];
   const invalidPatterns: string[] = [];
   const patternMetrics = new ScopeMetrics({excluded, basis: basisFor('pattern')});
@@ -1162,12 +1169,19 @@ export async function runAttributeChecks(
       }
     }
   }
-  const patternCheck = createResult(SRC_ATTR_PATTERN, invalidPatterns, patternGaps, available, unknownAttributeIds, {
-    metrics: patternMetrics,
-    scopeNotes,
-  });
+  const patternCheck = createResult(
+    ATTRIBUTE_VALUE_PATTERN_MISMATCH,
+    invalidPatterns,
+    patternGaps,
+    available,
+    unknownAttributeIds,
+    {
+      metrics: patternMetrics,
+      scopeNotes,
+    },
+  );
 
-  // ---- SRC_ATTR_REQUIRED
+  // ---- ATTRIBUTE_REQUIRED_MISSING
   const required = requiredCheck(
     dataset,
     scope,

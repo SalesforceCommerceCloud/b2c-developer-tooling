@@ -13,7 +13,7 @@
  */
 
 import {repr, sortedStrings, stableStringify, strip} from './compat.js';
-import {SRC_CONFIG_REFINEMENT, SRC_CONFIG_SORT, SRC_CONFIG_SORT_REFERENCE} from './check-definitions.js';
+import {CONFIG_REFINEMENT_INVALID, CONFIG_SORT_INVALID, CONFIG_SORT_REFERENCE} from './check-definitions.js';
 import {
   CheckResult,
   createFinding,
@@ -77,7 +77,7 @@ export function runSearchConfigChecks(dataset: Dataset): CheckResult[] {
   const effectiveSiteId = siteId || (site ? site.siteId : '');
   const checks: CheckResult[] = [];
 
-  // SRC_CONFIG_REFINEMENT
+  // CONFIG_REFINEMENT_INVALID
   const catalogIds = dataset.selectedCatalogIds;
   let catalogs = dataset.catalogs;
   const refinementGaps: string[] = [];
@@ -123,14 +123,14 @@ export function runSearchConfigChecks(dataset: Dataset): CheckResult[] {
     }
   }
   checks.push(
-    createResult(SRC_CONFIG_REFINEMENT, refinementExamples, {
+    createResult(CONFIG_REFINEMENT_INVALID, refinementExamples, {
       available: catalogs.length > 0,
       missing: refinementGaps,
       applicable: refinementCount > 0,
     }),
   );
 
-  // SRC_CONFIG_SORT
+  // CONFIG_SORT_INVALID
   const sortingDefinitions = dataset.searchDefinitions.filter((definition) => definition.kind === 'sorting-rule');
   const sortGaps: string[] = [];
   const selectedRules: SearchDefinition[] = [];
@@ -161,7 +161,7 @@ export function runSearchConfigChecks(dataset: Dataset): CheckResult[] {
     }
   }
   checks.push(
-    createResult(SRC_CONFIG_SORT, sortExamples, {
+    createResult(CONFIG_SORT_INVALID, sortExamples, {
       available: sortingDefinitions.length > 0,
       missing: sortGaps,
       applicable: selectedRules.length > 0,
@@ -255,7 +255,7 @@ function sortingReferenceCheck(dataset: Dataset): CheckResult {
   if (examples.length > 0) status = 'failed';
   else if (gaps.length > 0) status = 'not_assessed';
   else status = references.length > 0 ? 'passed' : 'not_applicable';
-  const definition = SRC_CONFIG_SORT_REFERENCE;
+  const definition = CONFIG_SORT_REFERENCE;
   const description = {
     failed: definition.description,
     passed:

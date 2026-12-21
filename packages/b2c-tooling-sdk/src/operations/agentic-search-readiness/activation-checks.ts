@@ -22,12 +22,12 @@ import {
   type ParsedDateTime,
 } from './bm-datetime.js';
 import {
-  SRC_ACTIVATION_DATE,
-  SRC_ACTIVATION_ORDER,
-  SRC_ACTIVATION_TIMING,
-  SRC_PRICE_ACTIVATION_DATE,
-  SRC_PRICE_ACTIVATION_FLAG,
-  SRC_PRICE_ACTIVATION_ORDER,
+  ACTIVATION_DATE_INVALID,
+  ACTIVATION_ORDER_INVALID,
+  ACTIVATION_TIMING_EXCLUDED,
+  PRICE_ACTIVATION_DATE_INVALID,
+  PRICE_ACTIVATION_FLAG_INVALID,
+  PRICE_ACTIVATION_ORDER_INVALID,
 } from './check-definitions.js';
 import {CheckResult, scopeSite, type CheckDefinition, type CheckStatus, type Dataset, type Product} from './model.js';
 import {ScopeMetrics} from './scope-metrics.js';
@@ -36,16 +36,16 @@ import {buildSourceScope} from './source-scope.js';
 const TRUE_FLAGS = new Set(['true', '1']);
 const FALSE_FLAGS = new Set(['false', '0']);
 
-/** The activation checks' definitions, by validation ID. */
+/** The activation checks' definitions, by canonical error code. */
 export const GUIDANCE_ADDITIONS: ReadonlyMap<string, CheckDefinition> = new Map(
   [
-    SRC_ACTIVATION_DATE,
-    SRC_ACTIVATION_ORDER,
-    SRC_ACTIVATION_TIMING,
-    SRC_PRICE_ACTIVATION_FLAG,
-    SRC_PRICE_ACTIVATION_DATE,
-    SRC_PRICE_ACTIVATION_ORDER,
-  ].map((definition) => [definition.validationId, definition]),
+    ACTIVATION_DATE_INVALID,
+    ACTIVATION_ORDER_INVALID,
+    ACTIVATION_TIMING_EXCLUDED,
+    PRICE_ACTIVATION_FLAG_INVALID,
+    PRICE_ACTIVATION_DATE_INVALID,
+    PRICE_ACTIVATION_ORDER_INVALID,
+  ].map((definition) => [definition.errorCode, definition]),
 );
 
 const UNSUPPORTED_ACTIVATION_DATE = 'Activation dates outside the supported year or microsecond range need review.';
@@ -347,9 +347,9 @@ function productChecks(dataset: Dataset, assessmentTime: BmInstant): CheckResult
   }
   const applicable = selected.length > 0;
   return [
-    createResult(SRC_ACTIVATION_DATE, malformed, {missingInputs: dateMissing, applicable, metrics: metrics.date}),
-    createResult(SRC_ACTIVATION_ORDER, inverted, {missingInputs: orderMissing, applicable, metrics: metrics.order}),
-    createResult(SRC_ACTIVATION_TIMING, timing, {
+    createResult(ACTIVATION_DATE_INVALID, malformed, {missingInputs: dateMissing, applicable, metrics: metrics.date}),
+    createResult(ACTIVATION_ORDER_INVALID, inverted, {missingInputs: orderMissing, applicable, metrics: metrics.order}),
+    createResult(ACTIVATION_TIMING_EXCLUDED, timing, {
       missingInputs: timingMissing,
       applicable,
       metrics: metrics.timing,
@@ -397,17 +397,17 @@ function pricebookChecks(dataset: Dataset): CheckResult[] {
     orderMissing.push(...win.gaps);
   }
   return [
-    createResult(SRC_PRICE_ACTIVATION_FLAG, invalidFlags, {
+    createResult(PRICE_ACTIVATION_FLAG_INVALID, invalidFlags, {
       missingInputs: missing,
       applicable: metrics.flag.assessed.size > 0,
       metrics: metrics.flag,
     }),
-    createResult(SRC_PRICE_ACTIVATION_DATE, malformed, {
+    createResult(PRICE_ACTIVATION_DATE_INVALID, malformed, {
       missingInputs: dateMissing,
       applicable: metrics.date.assessed.size > 0,
       metrics: metrics.date,
     }),
-    createResult(SRC_PRICE_ACTIVATION_ORDER, inverted, {
+    createResult(PRICE_ACTIVATION_ORDER_INVALID, inverted, {
       missingInputs: orderMissing,
       applicable: metrics.order.assessed.size > 0,
       metrics: metrics.order,

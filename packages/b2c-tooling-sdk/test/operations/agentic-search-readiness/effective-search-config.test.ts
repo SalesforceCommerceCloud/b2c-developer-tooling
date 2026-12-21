@@ -7,7 +7,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {expect} from 'chai';
-import {CHECK_DEFINITIONS} from '../../../src/operations/agentic-search-readiness/check-definitions.js';
 import {prepareDataset} from '../../../src/operations/agentic-search-readiness/engine.js';
 import type {CheckResult} from '../../../src/operations/agentic-search-readiness/model.js';
 import {runSearchConfigChecks} from '../../../src/operations/agentic-search-readiness/search-config-checks.js';
@@ -50,13 +49,13 @@ async function assess(sorting: null | string, options: AssessOptions = {}): Prom
     const parsed = await loadInputs(paths);
     if (parsed.inputErrors.length > 0) throw new Error(JSON.stringify(parsed.inputErrors));
     const dataset = prepareDataset(parsed, {siteId: 'US', catalogIds: []});
-    return new Map(runSearchConfigChecks(dataset).map((result) => [result.validationId, result]));
+    return new Map(runSearchConfigChecks(dataset).map((result) => [result.errorCode, result]));
   } finally {
     fs.rmSync(directory, {recursive: true, force: true});
   }
 }
 
-const REFERENCE = 'SRC-CONFIG-SORT-REFERENCE';
+const REFERENCE = 'config_sort_reference';
 
 async function reference(sorting: null | string, options: AssessOptions = {}): Promise<CheckResult> {
   const result = (await assess(sorting, options)).get(REFERENCE);
@@ -66,14 +65,6 @@ async function reference(sorting: null | string, options: AssessOptions = {}): P
 
 describe('operations/agentic-search-readiness/effective-search-config', () => {
   describe('SortingReferenceTests', () => {
-    it('neither registers nor reports requirement-only checks', async () => {
-      const results = await assess(rule() + assignment());
-      for (const key of ['SRC-CONFIG-FACET-REQUIRED', 'SRC-CONFIG-SORT-REQUIRED']) {
-        expect(results.has(key)).to.equal(false);
-        expect(CHECK_DEFINITIONS.has(key)).to.equal(false);
-      }
-    });
-
     it('passes supplied references without completeness confirmation', async () => {
       const result = await reference(rule() + assignment());
       expect(result.status).to.equal('passed');

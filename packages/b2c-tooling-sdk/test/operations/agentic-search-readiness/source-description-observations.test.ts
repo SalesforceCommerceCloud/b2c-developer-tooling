@@ -12,9 +12,9 @@ import {analyze, InputError, type ReportCheck} from '../../../src/operations/age
 import {loadInputs} from '../../../src/operations/agentic-search-readiness/xml-inputs.js';
 import {buildZip} from './zip-test-helper.js';
 
-const REPEATED = 'SRC-CONTENT-REPEATED-NAME';
-const PLACEHOLDER = 'SRC-CONTENT-PLACEHOLDER';
-const MEDIA = 'SRC-CONTENT-MEDIA-ONLY';
+const REPEATED = 'description_equals_name';
+const PLACEHOLDER = 'content_placeholder';
+const MEDIA = 'content_media_only';
 const STARTED_AT = new Date(Date.UTC(2026, 10, 17));
 
 describe('search-readiness source description observations', () => {
@@ -35,7 +35,7 @@ describe('search-readiness source description observations', () => {
   }
 
   function byId(checks: ReportCheck[]): Record<string, ReportCheck> {
-    return Object.fromEntries(checks.map((check) => [check.validation_id, check]));
+    return Object.fromEntries(checks.map((check) => [check.error_code, check]));
   }
 
   async function assess(body: string): Promise<Record<string, ReportCheck>> {
@@ -59,8 +59,8 @@ describe('search-readiness source description observations', () => {
       expect(checks[key].description, key).to.equal(CHECK_DEFINITIONS.get(key)!.description);
     }
     expect(checks[PLACEHOLDER].findings[0].examples[0]).to.include('fr-fr');
-    expect(checks['SRC-CONTENT-NAME'].status).to.equal('failed');
-    expect(checks['SRC-CONTENT-NAME'].findings[0].examples).to.deep.equal(['draft', 'media']);
+    expect(checks['product_name_missing'].status).to.equal('failed');
+    expect(checks['product_name_missing'].findings[0].examples).to.deep.equal(['draft', 'media']);
   });
 
   it('never uses a different locale or fallback for the repeated name', async () => {
@@ -80,7 +80,7 @@ describe('search-readiness source description observations', () => {
       expect(checks[key].status, key).to.equal('not_applicable');
       expect(checks[key].findings, key).to.have.length(0);
     }
-    for (const key of ['SRC-CONTENT-SHORT', 'SRC-CONTENT-LONG']) {
+    for (const key of ['content_short_description_coverage', 'content_long_description_coverage']) {
       expect(checks[key].status, key).to.equal('failed');
       expect(checks[key].findings[0].examples, key).to.deep.equal(['p']);
     }
@@ -109,7 +109,7 @@ describe('search-readiness source description observations', () => {
     const examples = checks[PLACEHOLDER].findings[0].examples;
     expect(examples).to.have.length(1);
     expect(examples[0]).to.include('source/draft:');
-    expect(checks['SRC-CONTENT-SHORT'].findings).to.have.length(0);
+    expect(checks['content_short_description_coverage'].findings).to.have.length(0);
   });
 
   it('does not flag descriptive Unicode or text plus media', async () => {
@@ -149,7 +149,7 @@ describe('search-readiness source description observations', () => {
     expect(checks[PLACEHOLDER].status).to.equal('review');
     expect(checks[REPEATED].findings[0].examples[0]).to.include('second/shared:');
     expect(checks[PLACEHOLDER].findings[0].examples[0]).to.include('first/shared:');
-    expect(checks['SRC-CONTENT-NAME'].status).to.equal('not_assessed');
+    expect(checks['product_name_missing'].status).to.equal('not_assessed');
     expect(result.site_id).to.equal(null);
   });
 

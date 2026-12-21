@@ -100,58 +100,54 @@ describe('search-readiness content quality', () => {
       const result = checksById(
         dataset(product('p', {productType: 'standalone', shortDescriptions: {'en-us': value}})),
       );
-      expect(result['SRC-CONTENT-SHORT'].status, value).to.equal('passed');
-      expect(result['SRC-CONTENT-PLACEHOLDER'].status, value).to.equal('passed');
+      expect(result['content_short_description_coverage'].status, value).to.equal('passed');
+      expect(result['content_placeholder'].status, value).to.equal('passed');
     }
   });
 
   it('requests review for a media-only description instead of a missing-content correction', () => {
     const result = checksById(dataset(product('p', {shortDescriptions: {'en-us': '<img src="details.jpg">'}})));
-    expect(result['SRC-CONTENT-SHORT'].status).to.equal('passed');
-    expect(result['SRC-CONTENT-MEDIA-ONLY'].status).to.equal('review');
-    expect(result['SRC-CONTENT-MEDIA-ONLY'].definition.recommendation).to.include('intentional');
+    expect(result['content_short_description_coverage'].status).to.equal('passed');
+    expect(result['content_media_only'].status).to.equal('review');
+    expect(result['content_media_only'].definition.recommendation).to.include('intentional');
   });
 
   it('reviews a placeholder only and lets HTML wrap it', () => {
     const result = checksById(dataset(product('p', {shortDescriptions: {'en-us': '<p>TODO</p>'}})));
-    expect(result['SRC-CONTENT-SHORT'].status).to.equal('passed');
-    expect(result['SRC-CONTENT-PLACEHOLDER'].status).to.equal('review');
-    expect(result['SRC-CONTENT-PLACEHOLDER'].description).to.equal(
-      result['SRC-CONTENT-PLACEHOLDER'].definition.description,
-    );
+    expect(result['content_short_description_coverage'].status).to.equal('passed');
+    expect(result['content_placeholder'].status).to.equal('review');
+    expect(result['content_placeholder'].description).to.equal(result['content_placeholder'].definition.description);
   });
 
   it('does not flag a valid description that contains a placeholder word', () => {
     const result = checksById(
       dataset(product('p', {shortDescriptions: {'en-us': 'TODO notebook with checklist pages 👩‍💻'}})),
     );
-    expect(result['SRC-CONTENT-PLACEHOLDER'].status).to.equal('passed');
-    expect(result['SRC-CONTENT-MEDIA-ONLY'].status).to.equal('passed');
+    expect(result['content_placeholder'].status).to.equal('passed');
+    expect(result['content_media_only'].status).to.equal('passed');
   });
 
   it('does not treat media with useful text as media-only', () => {
     const result = checksById(
       dataset(product('p', {shortDescriptions: {'en-us': '<p>A warm coat</p><img src="coat.jpg">'}})),
     );
-    expect(result['SRC-CONTENT-MEDIA-ONLY'].status).to.equal('passed');
+    expect(result['content_media_only'].status).to.equal('passed');
   });
 
   it('reviews present values without a content policy and without claiming required content', () => {
     const result = checksById(dataset(product('p', {shortDescriptions: {'en-us': 'TODO'}})));
-    expect(result['SRC-CONTENT-PLACEHOLDER'].status).to.equal('review');
-    expect(result['SRC-CONTENT-PLACEHOLDER'].description).to.equal(
-      result['SRC-CONTENT-PLACEHOLDER'].definition.description,
-    );
-    expect(result['SRC-CONTENT-SHORT'].status).to.equal('passed');
-    expect(result['SRC-CONTENT-SHORT'].findings).to.deep.equal([]);
+    expect(result['content_placeholder'].status).to.equal('review');
+    expect(result['content_placeholder'].description).to.equal(result['content_placeholder'].definition.description);
+    expect(result['content_short_description_coverage'].status).to.equal('passed');
+    expect(result['content_short_description_coverage'].findings).to.deep.equal([]);
   });
 
   it('does not establish a locale fallback from blank HTML and default text', () => {
     const result = checksById(
       dataset(product('p', {shortDescriptions: {'en-us': '<p>&nbsp;</p>', default: 'Real details'}})),
     );
-    expect(result['SRC-CONTENT-SHORT'].status).to.equal('passed');
-    expect(result['SRC-CONTENT-PLACEHOLDER'].status).to.equal('passed');
+    expect(result['content_short_description_coverage'].status).to.equal('passed');
+    expect(result['content_placeholder'].status).to.equal('passed');
   });
 
   it('uses the master fallback for a group but reviews its own media', () => {
@@ -165,8 +161,8 @@ describe('search-readiness content quality', () => {
         product('variant'),
       );
       const result = checksById(data);
-      expect(result['SRC-CONTENT-SHORT'].status, description).to.equal('passed');
-      expect(result['SRC-CONTENT-MEDIA-ONLY'].status, description).to.equal(expected);
+      expect(result['content_short_description_coverage'].status, description).to.equal('passed');
+      expect(result['content_media_only'].status, description).to.equal(expected);
     }
   });
 
@@ -174,11 +170,11 @@ describe('search-readiness content quality', () => {
     let result = checksById(
       dataset(product('p', {names: {'en-us': 'Wool coat'}, shortDescriptions: {'en-us': '<p>Wool coat</p>'}})),
     );
-    expect(result['SRC-CONTENT-REPEATED-NAME'].status).to.equal('review');
+    expect(result['description_equals_name'].status).to.equal('review');
     result = checksById(
       dataset(product('p', {names: {'en-us': '<Size>'}, shortDescriptions: {'en-us': 'Actual details'}})),
     );
-    expect(result['SRC-CONTENT-REPEATED-NAME'].status).to.equal('passed');
+    expect(result['description_equals_name'].status).to.equal('passed');
   });
 
   it('does not turn conflicting definitions into quality actions', () => {
@@ -186,8 +182,8 @@ describe('search-readiness content quality', () => {
       product('p', {shortDescriptions: {'en-us': 'TODO'}, contentConflicts: ['short-description:en-us']}),
     );
     const result = checksById(data);
-    expect(result['SRC-CONTENT-PLACEHOLDER'].status).to.equal('not_assessed');
-    expect(result['SRC-CONTENT-PLACEHOLDER'].findings).to.deep.equal([]);
+    expect(result['content_placeholder'].status).to.equal('not_assessed');
+    expect(result['content_placeholder'].findings).to.deep.equal([]);
   });
 
   it('does not infer site activation from local source observations', () => {
@@ -210,14 +206,14 @@ describe('search-readiness content quality', () => {
       sites: [createSite({siteId: 'SiteUS', source: 'site.xml', catalogId: 'store'})],
     });
     let result = checksById(data, {siteId: 'SiteUS', catalogIds: ['master', 'store']});
-    expect(result['SRC-CONTENT-PLACEHOLDER'].status).to.equal('review');
+    expect(result['content_placeholder'].status).to.equal('review');
     result = checksById(dataset(product('p', {online: {default: 'false'}, shortDescriptions: {'en-us': 'TODO'}})));
-    expect(result['SRC-CONTENT-PLACEHOLDER'].status).to.equal('review');
+    expect(result['content_placeholder'].status).to.equal('review');
   });
 
   it('keeps quality rules unassessed for an empty dataset', () => {
     const result = checksById(createDataset());
-    for (const key of ['SRC-CONTENT-PLACEHOLDER', 'SRC-CONTENT-MEDIA-ONLY']) {
+    for (const key of ['content_placeholder', 'content_media_only']) {
       expect(result[key].status, key).to.equal('not_assessed');
     }
   });

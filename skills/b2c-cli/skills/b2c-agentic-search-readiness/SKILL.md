@@ -11,7 +11,7 @@ Agentic Commerce Search reads a site's products, categories, attributes, prices,
 |---|---|
 | `b2c agentic-search readiness inspect <paths...>` | Lists the catalogs, price books, inventory lists, and sites in the exports, and what a complete review still needs |
 | `b2c agentic-search readiness check <paths...>` | Runs the review (rules version 1.2.0) and writes the report folder |
-| `b2c agentic-search readiness show <report>` | Summarizes a report, or one check with `--check <validation ID>` |
+| `b2c agentic-search readiness show <report>` | Summarizes a report, or one check with `--check <error_code>` |
 
 > **Tip:** If `b2c` is not installed globally, use `npx @salesforce/b2c-cli` instead (for example, `npx @salesforce/b2c-cli search readiness inspect ./exports`).
 
@@ -137,7 +137,7 @@ Ask it even when nothing was flagged: the checks that weren't assessed still nee
 When the user says yes, go through the items in the order `show` lists them: the flagged checks (BLOCKING first), then the checks not assessed (the ones marked "required for this review" first). For each item, run:
 
 ```bash
-b2c agentic-search readiness show ./reports/<round> --check <validation-id>
+b2c agentic-search readiness show ./reports/<round> --check <error_code>
 ```
 
 Then:

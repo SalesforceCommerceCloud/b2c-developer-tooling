@@ -103,7 +103,7 @@ describe('operations/agentic-search-readiness/review', () => {
   }
 
   function checksOf(result: Result, id: string): Result['checks'][number] {
-    return result.checks.find((row) => row.validation_id === id)!;
+    return result.checks.find((row) => row.error_code === id)!;
   }
 
   describe('reviewExports', () => {
@@ -126,7 +126,7 @@ describe('operations/agentic-search-readiness/review', () => {
       bundle({catalog: CATALOG.replace('<online-flag>true', '<online-flag>wrong')});
       const output = report();
       await reviewExports([path.join(exports, 'catalog.xml')], {output, startedAt: STARTED_AT});
-      const check = checksOf(readResult(output), 'SRC-FLAG-ONLINE');
+      const check = checksOf(readResult(output), 'flag_online_invalid_bool');
       expect(check.status).to.equal('failed');
       expect(JSON.stringify(check.findings)).to.include('P');
     });
@@ -181,7 +181,7 @@ describe('operations/agentic-search-readiness/review', () => {
       bundle({sites: ['US', 'CA']});
       const output = report();
       const {report: result} = await reviewExports([exports], {output});
-      const content = result.checks.find((row) => row.validation_id === 'SRC-CONTENT-NAME')!;
+      const content = result.checks.find((row) => row.error_code === 'product_name_missing')!;
       expect(content.status).to.equal('not_assessed');
       expect(result).to.not.have.property('requirements');
       expect(result.site_id).to.equal(null);
@@ -211,7 +211,7 @@ describe('operations/agentic-search-readiness/review', () => {
       expect(result.site_id).to.equal('US');
       expect(result.measurements.catalogs).to.equal(1);
       expect(result.measurements.product_definitions).to.equal(1);
-      expect(checksOf(result, 'SRC-ID-WHITESPACE').affected_scope!.catalog_ids).to.deep.equal(['store']);
+      expect(checksOf(result, 'invalid_id_format').affected_scope!.catalog_ids).to.deep.equal(['store']);
     });
 
     it('rejects an internal wrapped catalog without customer data corrections', async () => {
@@ -303,11 +303,11 @@ describe('operations/agentic-search-readiness/review', () => {
       const catalog = path.join(exports, 'catalog.xml');
       const first = report('first');
       await reviewExports([catalog], {output: first});
-      expect(checksOf(readResult(first), 'SRC-FLAG-ONLINE').status).to.equal('failed');
+      expect(checksOf(readResult(first), 'flag_online_invalid_bool').status).to.equal('failed');
       fs.writeFileSync(catalog, CATALOG);
       const second = report('second');
       await reviewExports([catalog], {output: second});
-      expect(checksOf(readResult(second), 'SRC-FLAG-ONLINE').status).to.equal('passed');
+      expect(checksOf(readResult(second), 'flag_online_invalid_bool').status).to.equal('passed');
       expect(fs.statSync(path.join(first, 'results.json')).isFile()).to.equal(true);
     });
 
@@ -368,10 +368,52 @@ describe('operations/agentic-search-readiness/review', () => {
   });
 
   describe('readReport', () => {
+    for (const checks of [undefined, null, {}, 'invalid']) {
+      it(`rejects a malformed report with checks ${JSON.stringify(checks)}`, async () => {
+        const file = path.join(root, 'results.json');
+        fs.writeFileSync(file, JSON.stringify({schema_version: 2, checks}));
+
+        let raised: Error | undefined;
+        try {
+          await readReport(file);
+        } catch (error) {
+          raised = error as Error;
+        }
+        expect(raised?.message).to.equal('Malformed readiness report: "checks" must be an array.');
+      });
+    }
+
+    for (const version of [undefined, 0, 1]) {
+      it(`rejects schema version ${version} with guidance to rerun the readiness check`, async () => {
+        const file = path.join(root, 'results.json');
+        fs.writeFileSync(file, JSON.stringify({schema_version: version, checks: [{validation_id: 'old_check'}]}));
+
+        let raised: Error | undefined;
+        try {
+          await readReport(file);
+        } catch (error) {
+          raised = error as Error;
+        }
+        expect(raised?.message).to.equal(
+          'Failed to load report since it is earlier than the minimum supported. Run the readiness check again to generate a new report.',
+        );
+      });
+    }
+
+    for (const version of [2, 3, 10]) {
+      it(`accepts schema version ${version} without requiring error code registry membership`, async () => {
+        const file = path.join(root, 'results.json');
+        const value = {schema_version: version, checks: [{error_code: 'future_check'}]};
+        fs.writeFileSync(file, JSON.stringify(value));
+        expect(await readReport(file)).to.deep.equal(value);
+      });
+    }
+
     it('reads results.json from a report directory or the file itself', async () => {
       bundle();
       const output = report();
       const {report: written} = await reviewExports([exports], {output});
+      expect(written.schema_version).to.equal(2);
       expect(await readReport(output)).to.deep.equal(written);
       expect(await readReport(path.join(output, 'results.json'))).to.deep.equal(written);
     });
@@ -389,8 +431,6 @@ describe('operations/agentic-search-readiness/review', () => {
     it('rejects JSON that is not an export review report', async () => {
       const cases: Array<[string, string]> = [
         ['not-json.json', 'not json'],
-        ['wrong-schema.json', JSON.stringify({schema_version: 2, checks: []})],
-        ['no-checks.json', JSON.stringify({schema_version: 1})],
         ['null.json', 'null'],
       ];
       for (const [name, body] of cases) {

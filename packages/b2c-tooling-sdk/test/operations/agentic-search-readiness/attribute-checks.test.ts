@@ -48,7 +48,7 @@ const group = (groupId: string, ids: string[]): AttributeGroup => ({
   attributes: ids.map((attributeId) => ({attributeId, system: false})),
 });
 const byId = (checks: CheckResult[]): Record<string, CheckResult> =>
-  Object.fromEntries(checks.map((check) => [check.validationId, check]));
+  Object.fromEntries(checks.map((check) => [check.errorCode, check]));
 const defn = attributeDefinition;
 
 /** Writes the metadata and catalog XML to a temporary directory, loads them and runs the attribute checks. */
@@ -96,11 +96,11 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
   describe('AttributeChecksTest', () => {
     it('uses the definition for failed and review descriptions', () => {
       for (const key of [
-        'SRC-ATTR-TYPE',
-        'SRC-ATTR-ALLOWED',
-        'SRC-ATTR-BOUNDS',
-        'SRC-ATTR-PATTERN',
-        'SRC-ATTR-REQUIRED',
+        'attribute_type_mismatch',
+        'attribute_value_not_allowed',
+        'attribute_value_out_of_bounds',
+        'attribute_value_pattern_mismatch',
+        'attribute_required_missing',
       ]) {
         for (const review of [false, true]) {
           const definition = CHECK_DEFINITIONS.get(key)!;
@@ -151,8 +151,13 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           ],
         });
         const checks = byId(await runAttributeChecks(data));
-        for (const validationId of ['SRC-ATTR-TYPE', 'SRC-ATTR-ALLOWED', 'SRC-ATTR-BOUNDS', 'SRC-ATTR-PATTERN']) {
-          const check = checks[validationId];
+        for (const errorCode of [
+          'attribute_type_mismatch',
+          'attribute_value_not_allowed',
+          'attribute_value_out_of_bounds',
+          'attribute_value_pattern_mismatch',
+        ]) {
+          const check = checks[errorCode];
           if (excluded) {
             expect(check.findings).to.have.length(0);
             expect(check.affectedEntities).to.have.length(0);
@@ -165,7 +170,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           }
           expect(check.missingInputs).to.have.length(0);
         }
-        expect(checks['SRC-ATTR-REQUIRED'].missingInputs).to.have.length(0);
+        expect(checks['attribute_required_missing'].missingInputs).to.have.length(0);
       }
     });
 
@@ -251,7 +256,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         productAttributeGroups: [group('details', ['count'])],
       });
       for (const check of await runAttributeChecks(data)) {
-        expect(check.status, check.validationId).to.equal('passed');
+        expect(check.status, check.errorCode).to.equal('passed');
         expect(check.missingInputs).to.have.length(0);
         expect(check.affectedScope!.excludedCount).to.equal(1);
         expect(check.affectedScope!.scopeNotes.some((note) => note.includes('without confirmed'))).to.equal(true);
@@ -395,11 +400,11 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           productAttributeGroups: [group('details', ['material'])],
         });
         const checks = byId(await runAttributeChecks(data));
-        for (const [validationId, status] of [
-          ['SRC-ATTR-TYPE', 'failed'],
-          ['SRC-ATTR-REQUIRED', 'review'],
+        for (const [errorCode, status] of [
+          ['attribute_type_mismatch', 'failed'],
+          ['attribute_required_missing', 'review'],
         ]) {
-          const check = checks[validationId];
+          const check = checks[errorCode];
           expect(check.status).to.equal(status);
           expect(new Set(check.affectedEntities.map((entity) => entity.productId))).to.deep.equal(new Set(['shared']));
           expect(check.affectedScope!.assessedCount).to.equal(1);
@@ -438,7 +443,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         expect(check.findings).to.have.length(0);
         expect(check.affectedScope!.excludedCount).to.equal(1);
       }
-      const typeCheck = checks.find((check) => check.validationId === 'SRC-ATTR-TYPE')!;
+      const typeCheck = checks.find((check) => check.errorCode === 'attribute_type_mismatch')!;
       expect(typeCheck.status).to.equal('passed');
       expect(typeCheck.affectedScope!.assessedCount).to.equal(1);
     });
@@ -534,8 +539,8 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         productAttributeDefinitions: [defn({attribute_id: 'f', type: 'int'})],
       });
       const checks = byId(await runAttributeChecks(data));
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('passed');
-      expect(checks['SRC-ATTR-TYPE'].missingInputs).to.have.length(0);
+      expect(checks['attribute_type_mismatch'].status).to.equal('passed');
+      expect(checks['attribute_type_mismatch'].missingInputs).to.have.length(0);
     });
 
     it('handles absent records and an unknown site in site selection', () => {
@@ -577,8 +582,8 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
             '</custom-attribute-definitions></type-extension>',
         },
       );
-      expect(checks['SRC-ATTR-ALLOWED'].status).to.equal('passed');
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('passed');
+      expect(checks['attribute_value_not_allowed'].status).to.equal('passed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('passed');
     });
 
     it('fails invalid numeric and boolean types', async () => {
@@ -592,7 +597,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
       ];
       for (const [kind, value] of cases) {
         const checks = await assess(typeDefinition(kind), single(value));
-        expect(checks['SRC-ATTR-TYPE'].status, `${kind} ${value}`).to.equal('failed');
+        expect(checks['attribute_type_mismatch'].status, `${kind} ${value}`).to.equal('failed');
       }
     });
 
@@ -609,7 +614,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
       ];
       for (const [kind, value] of cases) {
         const checks = await assess(typeDefinition(kind), single(value));
-        expect(checks['SRC-ATTR-TYPE'].status, `${kind} ${value}`).to.equal('passed');
+        expect(checks['attribute_type_mismatch'].status, `${kind} ${value}`).to.equal('passed');
       }
     });
 
@@ -662,7 +667,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
 
     it('does not pass an unknown type', async () => {
       const checks = await assess(typeDefinition('new-type'), single('x'));
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('not_assessed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('not_assessed');
     });
 
     it('does not assess missing metadata', async () => {
@@ -690,8 +695,8 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         typeDefinition('string'),
         single('valid') + '<custom-attribute attribute-id="other">x</custom-attribute>',
       );
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('not_assessed');
-      expect(checks['SRC-ATTR-TYPE'].missingInputs.some((gap) => gap.includes('other'))).to.equal(true);
+      expect(checks['attribute_type_mismatch'].status).to.equal('not_assessed');
+      expect(checks['attribute_type_mismatch'].missingInputs.some((gap) => gap.includes('other'))).to.equal(true);
     });
 
     it('consolidates missing definitions across products and catalogs', async () => {
@@ -735,7 +740,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           productAttributeDefinitions: definitions.map((definition) => defn(definition)),
         });
         for (const check of await runAttributeChecks(data)) {
-          expect(check.missingInputs, check.validationId).to.deep.equal([expected]);
+          expect(check.missingInputs, check.errorCode).to.deep.equal([expected]);
           expect(check.status).to.equal('not_assessed');
           expect(check.findings).to.deep.equal([]);
         }
@@ -759,7 +764,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         ],
       });
       for (const check of await runAttributeChecks(data)) {
-        expect(check.missingInputs, check.validationId).to.deep.equal([
+        expect(check.missingInputs, check.errorCode).to.deep.equal([
           `${MISSING_METADATA} Missing definitions for the following attributes: lookup, record-only.`,
           'Product metadata defines multiple attribute definitions with different properties: conflicting',
         ]);
@@ -775,7 +780,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           '</value-definitions></attribute-definition>',
         single('Red'),
       );
-      expect(checks['SRC-ATTR-ALLOWED'].status).to.equal('failed');
+      expect(checks['attribute_value_not_allowed'].status).to.equal('failed');
     });
 
     it('compares numeric identity for enum-of-int', async () => {
@@ -784,7 +789,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           '<value-definition><value>1</value></value-definition></value-definitions></attribute-definition>',
         single('01'),
       );
-      expect(checks['SRC-ATTR-ALLOWED'].status).to.equal('passed');
+      expect(checks['attribute_value_not_allowed'].status).to.equal('passed');
     });
 
     it('previews at most five allowed values in an invalid enum message', async () => {
@@ -801,7 +806,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           `<attribute-definition attribute-id="f"><type>enum-of-string</type><value-definitions>${definitions}</value-definitions></attribute-definition>`,
           single('invalid'),
         );
-        const check = checks['SRC-ATTR-ALLOWED'];
+        const check = checks['attribute_value_not_allowed'];
         expect(check.status).to.equal('failed');
         expect(check.findings[0].examples[0].endsWith(`= 'invalid'; expected one of ${expected}`)).to.equal(true);
       }
@@ -813,7 +818,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           `<attribute-definition attribute-id="f"><type>enum-of-string</type>${choices}</attribute-definition>`,
           single('red'),
         );
-        const check = checks['SRC-ATTR-ALLOWED'];
+        const check = checks['attribute_value_not_allowed'];
         expect(check.status).to.equal('not_applicable');
         expect(check.findings).to.have.length(0);
         expect(check.missingInputs).to.have.length(0);
@@ -828,7 +833,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           '<value-definition><value>red</value></value-definition></value-definitions></attribute-definition>',
         single('anything') + '<custom-attribute attribute-id="g">blue</custom-attribute>',
       );
-      const check = checks['SRC-ATTR-ALLOWED'];
+      const check = checks['attribute_value_not_allowed'];
       expect(check.status).to.equal('failed');
       expect(check.findings[0].count).to.equal(1);
       expect(check.missingInputs).to.have.length(0);
@@ -840,8 +845,10 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         typeDefinition('double', '<min-value>0</min-value><max-value>10</max-value>'),
         single('11'),
       );
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('failed');
-      expect(checks['SRC-ATTR-BOUNDS'].description).to.equal(CHECK_DEFINITIONS.get('SRC-ATTR-BOUNDS')!.description);
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('failed');
+      expect(checks['attribute_value_out_of_bounds'].description).to.equal(
+        CHECK_DEFINITIONS.get('attribute_value_out_of_bounds')!.description,
+      );
     });
 
     it('treats zero as matching inclusive bounds', async () => {
@@ -849,7 +856,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         typeDefinition('double', '<min-value>0</min-value><max-value>10</max-value>'),
         single('0'),
       );
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('passed');
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('passed');
     });
 
     it('does not treat a bad metadata range as a customer value failure', async () => {
@@ -857,7 +864,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         typeDefinition('double', '<min-value>10</min-value><max-value>0</max-value>'),
         single('5'),
       );
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('not_assessed');
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('not_assessed');
     });
 
     it('checks string length constraints', async () => {
@@ -865,8 +872,10 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         typeDefinition('string', '<min-length>3</min-length><field-length>5</field-length>'),
         single('ab'),
       );
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('failed');
-      expect(checks['SRC-ATTR-BOUNDS'].description).to.equal(CHECK_DEFINITIONS.get('SRC-ATTR-BOUNDS')!.description);
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('failed');
+      expect(checks['attribute_value_out_of_bounds'].description).to.equal(
+        CHECK_DEFINITIONS.get('attribute_value_out_of_bounds')!.description,
+      );
     });
 
     it('treats field length as a Business Manager UI setting, not a universal data maximum', async () => {
@@ -874,17 +883,17 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         typeDefinition('string', '<field-length>2</field-length>'),
         single('longer product value'),
       );
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('passed');
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('passed');
     });
 
     it('treats scale as display formatting, not a numeric precision limit', async () => {
       const checks = await assess(typeDefinition('double', '<scale>2</scale>'), single('1.234567'));
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('passed');
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('passed');
     });
 
     it('measures minimum length in Java UTF-16 units', async () => {
       const checks = await assess(typeDefinition('string', '<min-length>2</min-length>'), single('😀'));
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('passed');
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('passed');
     });
 
     it('does not crash on a huge invalid minimum length', async () => {
@@ -892,13 +901,13 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         typeDefinition('string', `<min-length>${'9'.repeat(5000)}</min-length>`),
         single('ok'),
       );
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('not_assessed');
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('not_assessed');
     });
 
     it('leaves text minimum length unassessed under the fixed Business Manager policy', async () => {
       const checks = await assess(typeDefinition('text', '<min-length>4</min-length>'), single('abc'));
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('not_assessed');
-      expect(checks['SRC-ATTR-BOUNDS'].description).to.include('Business Manager policy');
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('not_assessed');
+      expect(checks['attribute_value_out_of_bounds'].description).to.include('Business Manager policy');
     });
 
     it('does not invent numeric bounds from the integer selection type', async () => {
@@ -907,7 +916,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           '<value-definitions><value-definition><value>2</value></value-definition></value-definitions></attribute-definition>',
         single('2'),
       );
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('passed');
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('passed');
     });
 
     it('treats image and password semantics as explicitly unknown', async () => {
@@ -916,7 +925,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         ['password', 'secret-password'],
       ]) {
         const checks = await assess(typeDefinition(kind), single(value));
-        expect(checks['SRC-ATTR-TYPE'].status).to.equal('not_assessed');
+        expect(checks['attribute_type_mismatch'].status).to.equal('not_assessed');
         expect(JSON.stringify(Object.values(checks))).to.not.include('secret-password');
       }
     });
@@ -925,7 +934,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
       const checks = await assess(typeDefinition('email'), single('not-an-email'), {
         validators: {validateEmails: () => [{valid: false, reason: ''}]},
       });
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('failed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('failed');
     });
 
     it('batches emails and does not leave a native success unknown', async () => {
@@ -947,21 +956,23 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
       );
       expect(batches).to.have.length(1);
       expect(batches[0]).to.have.length(2);
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('passed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('passed');
     });
 
     it('keeps an unknown international email setting as a coverage gap', async () => {
       const checks = await assess(typeDefinition('email'), single('üser@gmail.com'), {
         validators: {validateEmails: () => [{valid: null, reason: 'Confirm the International Email setting.'}]},
       });
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('not_assessed');
-      expect(checks['SRC-ATTR-TYPE'].findings).to.have.length(0);
-      expect(checks['SRC-ATTR-TYPE'].missingInputs.some((gap) => gap.includes('International Email'))).to.equal(true);
+      expect(checks['attribute_type_mismatch'].status).to.equal('not_assessed');
+      expect(checks['attribute_type_mismatch'].findings).to.have.length(0);
+      expect(
+        checks['attribute_type_mismatch'].missingInputs.some((gap) => gap.includes('International Email')),
+      ).to.equal(true);
     });
 
     it('treats an unavailable email runtime as a coverage gap, not a customer defect', async () => {
       const checks = await assess(typeDefinition('email'), single('mail@gmail.com'));
-      const check = checks['SRC-ATTR-TYPE'];
+      const check = checks['attribute_type_mismatch'];
       expect(check.status).to.equal('not_assessed');
       expect(check.findings).to.have.length(0);
       expect(check.missingInputs.some((gap) => gap.includes('BM') || gap.includes('Business Manager'))).to.equal(true);
@@ -971,7 +982,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
       const checks = await assess(typeDefinition('email'), single('private-address@example.com'), {
         validators: {validateEmails: () => [{valid: false, reason: ''}]},
       });
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('failed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('failed');
       expect(JSON.stringify(Object.values(checks))).to.not.include('private-address');
     });
 
@@ -994,13 +1005,13 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
       );
       expect(batches).to.have.length(1);
       expect(batches[0]).to.have.length(2);
-      expect(checks['SRC-ATTR-PATTERN'].status).to.equal('failed');
-      expect(JSON.stringify(checks['SRC-ATTR-PATTERN'])).to.not.include('sensitive text');
+      expect(checks['attribute_value_pattern_mismatch'].status).to.equal('failed');
+      expect(JSON.stringify(checks['attribute_value_pattern_mismatch'])).to.not.include('sensitive text');
     });
 
     it('does not guess OCAPI text pattern semantics', async () => {
       const checks = await assess(typeDefinition('text', '<regex>[A-Z]+</regex>'), single('abc'));
-      expect(checks['SRC-ATTR-PATTERN'].status).to.equal('not_assessed');
+      expect(checks['attribute_value_pattern_mismatch'].status).to.equal('not_assessed');
     });
 
     it('does not mistake password exports for confirmed plaintext', async () => {
@@ -1008,8 +1019,8 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         typeDefinition('password', '<regex>[A-Z]+</regex><min-length>30</min-length>'),
         single('secret-password'),
       );
-      expect(checks['SRC-ATTR-PATTERN'].status).to.equal('not_assessed');
-      expect(checks['SRC-ATTR-BOUNDS'].status).to.equal('not_assessed');
+      expect(checks['attribute_value_pattern_mismatch'].status).to.equal('not_assessed');
+      expect(checks['attribute_value_out_of_bounds'].status).to.equal('not_assessed');
       expect(JSON.stringify(Object.values(checks))).to.not.include('secret-password');
     });
 
@@ -1021,13 +1032,15 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           ],
         },
       });
-      expect(checks['SRC-ATTR-PATTERN'].status).to.equal('not_assessed');
-      expect(checks['SRC-ATTR-PATTERN'].missingInputs.some((gap) => gap.includes('Business Manager'))).to.equal(true);
+      expect(checks['attribute_value_pattern_mismatch'].status).to.equal('not_assessed');
+      expect(
+        checks['attribute_value_pattern_mismatch'].missingInputs.some((gap) => gap.includes('Business Manager')),
+      ).to.equal(true);
     });
 
     it('does not invent a mandatory requirement from an optional blank value', async () => {
       const checks = await assess(typeDefinition('int'), '<custom-attribute attribute-id="f"/>');
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('passed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('passed');
     });
 
     it('validates sets element by element', async () => {
@@ -1035,7 +1048,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         typeDefinition('set-of-int'),
         '<custom-attribute attribute-id="f"><value>1</value><value>2</value></custom-attribute>',
       );
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('passed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('passed');
     });
 
     it('treats multiple values for a single field as invalid', async () => {
@@ -1043,7 +1056,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         typeDefinition('int'),
         '<custom-attribute attribute-id="f"><value>1</value><value>2</value></custom-attribute>',
       );
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('failed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('failed');
     });
 
     it('uses the confirmed site for site-specific values', async () => {
@@ -1052,12 +1065,12 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         single('1', ' site-id="US"') + single('invalid', ' site-id="CA"'),
         {siteId: 'US'},
       );
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('passed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('passed');
     });
 
     it('treats unconfirmed site-specific values as unknown', async () => {
       const checks = await assess(typeDefinition('int'), single('invalid', ' site-id="CA"'));
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('not_assessed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('not_assessed');
     });
 
     it('does not block the selected site on other site conflicts', async () => {
@@ -1066,15 +1079,15 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         single('1', ' site-id="CA"') + single('2', ' site-id="CA"'),
         {siteId: 'US'},
       );
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('passed');
-      expect(checks['SRC-ATTR-TYPE'].missingInputs).to.have.length(0);
+      expect(checks['attribute_type_mismatch'].status).to.equal('passed');
+      expect(checks['attribute_type_mismatch'].missingInputs).to.have.length(0);
     });
 
     it('lets the selected site override win over the default', async () => {
       const checks = await assess(typeDefinition('int'), single('invalid') + single('1', ' site-id="US"'), {
         siteId: 'US',
       });
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('passed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('passed');
     });
 
     it('lets the selected site override win across partial definitions', async () => {
@@ -1090,7 +1103,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         productAttributeDefinitions: [defn({attribute_id: 'f', type: 'int', site_specific_flag: 'true'})],
       });
       data.selectedSiteId = 'US';
-      expect(byId(await runAttributeChecks(data))['SRC-ATTR-TYPE'].status).to.equal('passed');
+      expect(byId(await runAttributeChecks(data))['attribute_type_mismatch'].status).to.equal('passed');
     });
 
     it('uses the default context for a blank site scalar and an empty set', async () => {
@@ -1111,7 +1124,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           productAttributeDefinitions: [defn({attribute_id: 'f', type: kind, site_specific_flag: 'true'})],
         });
         data.selectedSiteId = 'US';
-        expect(byId(await runAttributeChecks(data))['SRC-ATTR-TYPE'].status, kind).to.equal(
+        expect(byId(await runAttributeChecks(data))['attribute_type_mismatch'].status, kind).to.equal(
           kind.includes('int') ? 'failed' : 'passed',
         );
       }
@@ -1127,7 +1140,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
           single('bad') + single(text, ' site-id="US"'),
           {siteId: 'US'},
         );
-        expect(checks['SRC-ATTR-TYPE'].status, kind).to.equal('passed');
+        expect(checks['attribute_type_mismatch'].status, kind).to.equal('passed');
       }
     });
 
@@ -1153,12 +1166,12 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
             productAttributeDefinitions: [defn({attribute_id: 'f', type: kind, site_specific_flag: 'true'})],
           });
           data.selectedSiteId = 'US';
-          const check = byId(await runAttributeChecks(data))['SRC-ATTR-TYPE'];
+          const check = byId(await runAttributeChecks(data))['attribute_type_mismatch'];
           expect(check.status).to.equal('not_assessed');
           expect(check.findings).to.deep.equal([]);
           expect(check.missingInputs.some((gap) => gap.includes('exported values conflict'))).to.equal(true);
           first.customAttributeRecords[1].values = ['3'];
-          expect(byId(await runAttributeChecks(data))['SRC-ATTR-TYPE'].status).to.equal('passed');
+          expect(byId(await runAttributeChecks(data))['attribute_type_mismatch'].status).to.equal('passed');
         }
       }
     });
@@ -1192,8 +1205,8 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         productAttributeDefinitions: [first, second],
       });
       const checks = byId(await runAttributeChecks(data));
-      expect(checks['SRC-ATTR-TYPE'].status).to.equal('passed');
-      expect(checks['SRC-ATTR-ALLOWED'].status).to.equal('passed');
+      expect(checks['attribute_type_mismatch'].status).to.equal('passed');
+      expect(checks['attribute_value_not_allowed'].status).to.equal('passed');
     });
 
     it('checks the whole value with the portable regex engine', async () => {
@@ -1204,7 +1217,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         ['abc', 'failed'],
       ]) {
         const checks = await assess(definition, single(value));
-        expect(checks['SRC-ATTR-PATTERN'].status, value).to.equal(status);
+        expect(checks['attribute_value_pattern_mismatch'].status, value).to.equal(status);
       }
     });
 
@@ -1221,7 +1234,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         );
         const data = await loadInputs([file]);
         const result = byId(await runAttributeChecks(data.dataset));
-        expect(result['SRC-ATTR-TYPE'].status).to.equal('failed');
+        expect(result['attribute_type_mismatch'].status).to.equal('failed');
       } finally {
         fs.rmSync(directory, {recursive: true, force: true});
       }

@@ -72,7 +72,7 @@ function dataset(products: Product[], paths: string[] = ['product.custom.rank'])
 }
 
 function check(data: Dataset): CheckResult {
-  return runCatalogChecks(data).find((result) => result.validationId === 'SRC-SORT-VALUES')!;
+  return runCatalogChecks(data).find((result) => result.errorCode === 'sort_attr_missing')!;
 }
 
 function productIds(result: CheckResult): Set<string> {

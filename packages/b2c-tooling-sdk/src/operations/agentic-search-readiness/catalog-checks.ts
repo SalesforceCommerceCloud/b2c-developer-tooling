@@ -13,34 +13,34 @@
  */
 import {hasConflictingValues, selectCustomAttributesBySite} from './attribute-values.js';
 import {
-  SRC_CATEGORY_DUPLICATE,
-  SRC_CATEGORY_PRODUCT_UNKNOWN,
-  SRC_CATEGORY_REQUIRED,
-  SRC_CATEGORY_UNKNOWN,
-  SRC_CONTENT_LONG,
-  SRC_CONTENT_MEDIA_ONLY,
-  SRC_CONTENT_NAME,
-  SRC_CONTENT_PLACEHOLDER,
-  SRC_CONTENT_REPEATED_NAME,
-  SRC_CONTENT_SHORT,
-  SRC_FLAG_ONLINE,
-  SRC_FLAG_SEARCHABLE,
-  SRC_ID_CONTROL,
-  SRC_ID_DUPLICATE,
-  SRC_ID_EMOJI,
-  SRC_ID_EMPTY,
-  SRC_ID_INTERNAL_WHITESPACE,
-  SRC_ID_NON_ASCII,
-  SRC_ID_WHITESPACE,
-  SRC_IMAGE_COMPATIBILITY,
-  SRC_IMAGE_PATH,
-  SRC_IMAGE_REQUIRED,
-  SRC_LINK_COMPONENT_MISSING,
-  SRC_LINK_CYCLE,
-  SRC_LINK_DUPLICATE,
-  SRC_LINK_SELF,
-  SRC_LINK_VARIANT_MISSING,
-  SRC_SORT_VALUES,
+  CATEGORY_DUPLICATE,
+  CATEGORY_PRODUCT_UNKNOWN,
+  CATEGORY_MISSING_UNKNOWN,
+  CATEGORY_UNKNOWN,
+  CONTENT_LONG_DESCRIPTION_COVERAGE,
+  CONTENT_MEDIA_ONLY,
+  PRODUCT_NAME_MISSING,
+  CONTENT_PLACEHOLDER,
+  DESCRIPTION_EQUALS_NAME,
+  CONTENT_SHORT_DESCRIPTION_COVERAGE,
+  FLAG_ONLINE_INVALID_BOOL,
+  FLAG_SEARCHABLE_INVALID_BOOL,
+  ID_CONTROL_CHAR,
+  ID_DUPLICATE,
+  ID_EMOJI,
+  MISSING_ID,
+  ID_WHITESPACE,
+  ID_NON_ASCII,
+  INVALID_ID_FORMAT,
+  IMAGE_MISSING_EXTENSION,
+  IMAGE_PATH_INVALID,
+  MISSING_IMAGE_URL,
+  LINK_COMPONENT_MISSING,
+  VARIATION_GRAPH_CYCLE,
+  LINK_DUPLICATE_REFERENCE,
+  LINK_SELF_REFERENCE,
+  VARIANT_DEFINITION_MISSING,
+  SORT_ATTR_MISSING,
 } from './check-definitions.js';
 import {getOrCreate, isSpace, repr, sorted, sortedStrings, strip, tupleKey, unique} from './compat.js';
 import {DESCRIPTION_FIELDS, descriptionContent, isPlaceholder} from './content-text.js';
@@ -153,9 +153,9 @@ function sourceDescriptionObservations(catalogs: Catalog[]): CheckResult[] {
     }
   }
   const reviews: Array<[CheckDefinition, Set<string>, Set<string>, number, ScopeMetrics]> = [
-    [SRC_CONTENT_REPEATED_NAME, repeatedExamples, repeatedGaps, repeatedApplicable, repeatedMetrics],
-    [SRC_CONTENT_PLACEHOLDER, placeholderExamples, placeholderGaps, placeholderApplicable, placeholderMetrics],
-    [SRC_CONTENT_MEDIA_ONLY, mediaExamples, mediaGaps, mediaApplicable, mediaMetrics],
+    [DESCRIPTION_EQUALS_NAME, repeatedExamples, repeatedGaps, repeatedApplicable, repeatedMetrics],
+    [CONTENT_PLACEHOLDER, placeholderExamples, placeholderGaps, placeholderApplicable, placeholderMetrics],
+    [CONTENT_MEDIA_ONLY, mediaExamples, mediaGaps, mediaApplicable, mediaMetrics],
   ];
   return reviews.map(([definition, exampleSet, gapSet, count, metrics]) => {
     const examples = sortedStrings(exampleSet);
@@ -299,15 +299,15 @@ const WHITESPACE_LABELS: Record<string, string> = {
 
 function identifierCompatibilityChecks(products: Product[]): CheckResult[] {
   const rules: Array<[CheckDefinition, CheckStatus]> = [
-    [SRC_ID_INTERNAL_WHITESPACE, 'review'],
-    [SRC_ID_EMOJI, 'failed'],
-    [SRC_ID_CONTROL, 'failed'],
-    [SRC_ID_NON_ASCII, 'review'],
+    [ID_WHITESPACE, 'review'],
+    [ID_EMOJI, 'failed'],
+    [ID_CONTROL_CHAR, 'failed'],
+    [ID_NON_ASCII, 'review'],
   ];
   const basis =
     'Unique nonempty product IDs inspected in the supplied catalog definitions; references are not definitions and repeated IDs are counted once. This is a source compatibility check, not a measured downstream join.';
-  const metrics = new Map(rules.map(([definition]) => [definition.validationId, new ScopeMetrics({basis})]));
-  const examplesByValidationId = new Map(rules.map(([definition]) => [definition.validationId, new Set<string>()]));
+  const metrics = new Map(rules.map(([definition]) => [definition.errorCode, new ScopeMetrics({basis})]));
+  const examplesByErrorCode = new Map(rules.map(([definition]) => [definition.errorCode, new Set<string>()]));
   const occurrences = new Map<string, number>();
   for (const product of products) {
     const raw = product.productId;
@@ -317,11 +317,11 @@ function identifierCompatibilityChecks(products: Product[]): CheckResult[] {
     const controls = new Set(characters.filter((c) => isControlCharacter(c)));
     const joiners = emoji.size > 0 ? '\u200d\ufe0e\ufe0f' : '';
     const found = new Map<string, Set<string>>([
-      ['SRC-ID-INTERNAL-WHITESPACE', new Set([...strip(raw)].filter((c) => ' \t\n\r'.includes(c)))],
-      ['SRC-ID-EMOJI', emoji],
-      ['SRC-ID-CONTROL', controls],
+      ['id_whitespace', new Set([...strip(raw)].filter((c) => ' \t\n\r'.includes(c)))],
+      ['id_emoji', emoji],
+      ['id_control_char', controls],
       [
-        'SRC-ID-NON-ASCII',
+        'id_non_ascii',
         new Set(
           characters.filter(
             (c) => c.codePointAt(0)! > 0x7f && !emoji.has(c) && !controls.has(c) && !(joiners && joiners.includes(c)),
@@ -340,12 +340,12 @@ function identifierCompatibilityChecks(products: Product[]): CheckResult[] {
       if (values.size === 0) continue;
       occurrences.set(key, (occurrences.get(key) ?? 0) + 1);
       let description: string;
-      if (key === 'SRC-ID-INTERNAL-WHITESPACE') {
+      if (key === 'id_whitespace') {
         description = `contains ${sortedStrings(values)
           .map((c) => WHITESPACE_LABELS[c])
           .join(', ')}`;
       } else {
-        const fallback = key === 'SRC-ID-CONTROL' ? 'control character' : 'unnamed character';
+        const fallback = key === 'id_control_char' ? 'control character' : 'unnamed character';
         description = sortedStrings(values)
           .map((c) => {
             const code = c.codePointAt(0)!;
@@ -353,13 +353,13 @@ function identifierCompatibilityChecks(products: Product[]): CheckResult[] {
           })
           .join(', ');
       }
-      examplesByValidationId.get(key)!.add(`${label(product)}: raw ID=${repr(raw)}; ${description}`);
+      examplesByErrorCode.get(key)!.add(`${label(product)}: raw ID=${repr(raw)}; ${description}`);
       metrics.get(key)!.flag(raw, context);
     }
   }
   return rules.map(([definition, findingState]) => {
-    const key = definition.validationId;
-    const examples = sortedStrings(examplesByValidationId.get(key)!);
+    const key = definition.errorCode;
+    const examples = sortedStrings(examplesByErrorCode.get(key)!);
     const state: CheckStatus =
       examples.length > 0 ? findingState : metrics.get(key)!.assessed.size > 0 ? 'passed' : 'not_applicable';
     const description =
@@ -776,7 +776,7 @@ function checkSortValues(dataset: Dataset): CheckResult {
     status = 'not_applicable';
   }
   const description = {
-    review: SRC_SORT_VALUES.description,
+    review: SORT_ATTR_MISSING.description,
     passed: 'No missing sorting-field values found in the assessed source scope.',
     not_applicable: 'No catalog-backed sorting fields apply to the explicit assignments.',
     not_assessed: `Not assessed: ${finalGaps.join('; ')}`,
@@ -784,7 +784,7 @@ function checkSortValues(dataset: Dataset): CheckResult {
   }[status];
   const exampleList = sortedStrings(examples);
   return new CheckResult({
-    definition: SRC_SORT_VALUES,
+    definition: SORT_ATTR_MISSING,
     status,
     description,
     findings: findingsFor(exampleList),
@@ -912,30 +912,30 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
       : [];
   };
 
-  // SRC_ID_EMPTY
+  // MISSING_ID
   const emptyIdProducts = products.filter((p) => !strip(p.productId));
   checks.push(
     create(
-      SRC_ID_EMPTY,
+      MISSING_ID,
       products.flatMap((p, index) => (strip(p.productId) ? [] : [`${label(p)} (source definition ${index + 1})`])),
       {metrics: definitionMetrics(products, emptyIdProducts, 'product-id')},
     ),
   );
 
-  // SRC_ID_WHITESPACE
+  // INVALID_ID_FORMAT
   const whitespaceProducts = products.filter((p) => p.productId && p.productId !== strip(p.productId));
   checks.push(
     create(
-      SRC_ID_WHITESPACE,
+      INVALID_ID_FORMAT,
       whitespaceProducts.map((p) => label(p)),
       {metrics: definitionMetrics(products, whitespaceProducts, 'product-id')},
     ),
   );
 
-  // SRC_ID_INTERNAL_WHITESPACE, SRC_ID_EMOJI, SRC_ID_CONTROL, SRC_ID_NON_ASCII
+  // ID_WHITESPACE, ID_EMOJI, ID_CONTROL_CHAR, ID_NON_ASCII
   checks.push(...identifierCompatibilityChecks(products).map((check) => blockResult(check, catalogGap)));
 
-  // SRC_ID_DUPLICATE
+  // ID_DUPLICATE
   const duplicates = new Map<string, {catalogId: string; productId: string; count: number}>();
   for (const p of products) {
     getOrCreate(duplicates, tupleKey([p.catalogId, p.productId]), () => ({
@@ -946,7 +946,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
   }
   checks.push(
     create(
-      SRC_ID_DUPLICATE,
+      ID_DUPLICATE,
       [...duplicates.values()]
         .filter(({count}) => count > 1)
         .map(({catalogId, productId, count}) => `${catalogId}/${productId} (${count} definitions)`),
@@ -960,10 +960,10 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     ),
   );
 
-  // SRC_FLAG_ONLINE and SRC_FLAG_SEARCHABLE
+  // FLAG_ONLINE_INVALID_BOOL and FLAG_SEARCHABLE_INVALID_BOOL
   for (const [definition, flagName, flags] of [
-    [SRC_FLAG_ONLINE, 'online', (p: Product) => p.online],
-    [SRC_FLAG_SEARCHABLE, 'searchable', (p: Product) => p.searchable],
+    [FLAG_ONLINE_INVALID_BOOL, 'online', (p: Product) => p.online],
+    [FLAG_SEARCHABLE_INVALID_BOOL, 'searchable', (p: Product) => p.searchable],
   ] as Array<[CheckDefinition, string, (p: Product) => Map<string, string>]>) {
     const eligible = products.filter((p) =>
       [...flags(p).keys()].some((setting) => !p.clearedFields.has(`${flagName}:${setting}`)),
@@ -991,11 +991,11 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     );
   }
 
-  // SRC_LINK_SELF
+  // LINK_SELF_REFERENCE
   const selfLinked = products.filter((p) => refs(p).some(([, target]) => target === p.productId));
   checks.push(
     create(
-      SRC_LINK_SELF,
+      LINK_SELF_REFERENCE,
       products.flatMap((p) =>
         refs(p)
           .filter(([, target]) => target === p.productId)
@@ -1010,7 +1010,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     ),
   );
 
-  // SRC_LINK_DUPLICATE
+  // LINK_DUPLICATE_REFERENCE
   const repeated: string[] = [];
   const repeatedProducts: Product[] = [];
   for (const p of products) {
@@ -1024,7 +1024,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     repeated.push(...multiple.map(({kind, target, count}) => `${label(p)}: ${kind} ${target} (${count} references)`));
   }
   checks.push(
-    create(SRC_LINK_DUPLICATE, repeated, {
+    create(LINK_DUPLICATE_REFERENCE, repeated, {
       metrics: definitionMetrics(
         products.filter((p) => p.variants.length > 0 || p.variationGroups.length > 0),
         repeatedProducts,
@@ -1032,11 +1032,11 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     }),
   );
 
-  // SRC_LINK_CYCLE
+  // VARIATION_GRAPH_CYCLE
   const relationshipGap = graphScopeGap(products);
   const cycleIds = new Set(cycles(products));
   checks.push(
-    create(SRC_LINK_CYCLE, sortedStrings(cycleIds), {
+    create(VARIATION_GRAPH_CYCLE, sortedStrings(cycleIds), {
       missingInputs: relationshipGap,
       blocking: [...catalogGap, ...scopeMissing],
       metrics: definitionMetrics(
@@ -1047,11 +1047,11 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     }),
   );
 
-  // SRC_LINK_VARIANT_MISSING and SRC_LINK_COMPONENT_MISSING
+  // VARIANT_DEFINITION_MISSING and LINK_COMPONENT_MISSING
   const allProductIds = new Set(products.map((p) => p.productId));
   for (const [definition, kinds] of [
-    [SRC_LINK_VARIANT_MISSING, VARIANT_KINDS],
-    [SRC_LINK_COMPONENT_MISSING, COMPONENT_KINDS],
+    [VARIANT_DEFINITION_MISSING, VARIANT_KINDS],
+    [LINK_COMPONENT_MISSING, COMPONENT_KINDS],
   ] as Array<[CheckDefinition, Set<string>]>) {
     const referenced = products.filter((p) => refs(p).some(([kind]) => kinds.has(kind)));
     const broken = referenced.filter((p) =>
@@ -1070,7 +1070,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     );
   }
 
-  // SRC_CATEGORY_DUPLICATE
+  // CATEGORY_DUPLICATE
   const duplicateCategories: string[] = [];
   for (const catalog of catalogs) {
     const counts = new Map<string, number>();
@@ -1079,9 +1079,9 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
       if (count > 1) duplicateCategories.push(`${catalog.catalogId}/${categoryId} (${count} definitions)`);
     }
   }
-  checks.push(create(SRC_CATEGORY_DUPLICATE, duplicateCategories));
+  checks.push(create(CATEGORY_DUPLICATE, duplicateCategories));
 
-  // SRC_CATEGORY_UNKNOWN
+  // CATEGORY_UNKNOWN
   const unknownCategories: string[] = [];
   const categoryAssignmentMetrics = new ScopeMetrics({
     unit: 'category_assignments',
@@ -1106,13 +1106,13 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     }
   }
   checks.push(
-    create(SRC_CATEGORY_UNKNOWN, unknownCategories, {
+    create(CATEGORY_UNKNOWN, unknownCategories, {
       blocking: [...catalogGap, ...scopeMissing],
       metrics: categoryAssignmentMetrics,
     }),
   );
 
-  // SRC_CATEGORY_PRODUCT_UNKNOWN
+  // CATEGORY_PRODUCT_UNKNOWN
   const productAssignmentMetrics = new ScopeMetrics({
     unit: 'category_assignments',
     basis:
@@ -1137,13 +1137,13 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     }
   }
   checks.push(
-    create(SRC_CATEGORY_PRODUCT_UNKNOWN, unknownProducts, {
+    create(CATEGORY_PRODUCT_UNKNOWN, unknownProducts, {
       blocking: [...catalogGap, ...scopeMissing],
       metrics: productAssignmentMetrics,
     }),
   );
 
-  // SRC_CATEGORY_REQUIRED
+  // CATEGORY_MISSING_UNKNOWN
   // Preserve activation context without restricting families to storefront membership.
   const categoryScope = buildSourceScope({...dataset, sites: [], selectedSiteId: siteId});
   const assigned = new Set(catalogs.flatMap((catalog) => catalog.assignments.map(([productId]) => productId)));
@@ -1166,13 +1166,13 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
       categoryMetrics.flag(anchor, {productId: anchor, catalogId: product.catalogId, source: product.source});
     }
   }
-  checks.push(create(SRC_CATEGORY_REQUIRED, unassignedFamilies, {metrics: categoryMetrics}));
+  checks.push(create(CATEGORY_MISSING_UNKNOWN, unassignedFamilies, {metrics: categoryMetrics}));
 
-  // SRC_CONTENT_NAME, SRC_CONTENT_SHORT, SRC_CONTENT_LONG
+  // PRODUCT_NAME_MISSING, CONTENT_SHORT_DESCRIPTION_COVERAGE, CONTENT_LONG_DESCRIPTION_COVERAGE
   for (const [definition, field] of [
-    [SRC_CONTENT_NAME, 'display-name'],
-    [SRC_CONTENT_SHORT, 'short-description'],
-    [SRC_CONTENT_LONG, 'long-description'],
+    [PRODUCT_NAME_MISSING, 'display-name'],
+    [CONTENT_SHORT_DESCRIPTION_COVERAGE, 'short-description'],
+    [CONTENT_LONG_DESCRIPTION_COVERAGE, 'long-description'],
   ] as Array<[CheckDefinition, string]>) {
     checks.push(
       checkContentField(sourceScope, definition, field, {
@@ -1188,12 +1188,12 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
   const fieldGap = ['This source review does not assess required source fields.'];
   const familyBasis = 'Source description policy is not assessed; explicit native values are reviewed separately.';
 
-  // SRC_CONTENT_REPEATED_NAME, SRC_CONTENT_PLACEHOLDER and SRC_CONTENT_MEDIA_ONLY. These are
+  // DESCRIPTION_EQUALS_NAME, CONTENT_PLACEHOLDER and CONTENT_MEDIA_ONLY. These are
   // replaced by the observations below whenever catalogs exist; without catalogs, they stay blocked.
   for (const [definition, fields] of [
-    [SRC_CONTENT_REPEATED_NAME, ['display-name', 'short-description', 'long-description']],
-    [SRC_CONTENT_PLACEHOLDER, ['short-description', 'long-description']],
-    [SRC_CONTENT_MEDIA_ONLY, ['short-description', 'long-description']],
+    [DESCRIPTION_EQUALS_NAME, ['display-name', 'short-description', 'long-description']],
+    [CONTENT_PLACEHOLDER, ['short-description', 'long-description']],
+    [CONTENT_MEDIA_ONLY, ['short-description', 'long-description']],
   ] as Array<[CheckDefinition, string[]]>) {
     checks.push(
       create(definition, [], {
@@ -1207,17 +1207,17 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
 
   if (sourceDescriptionObservationMode(dataset)) {
     const observations = new Map(
-      sourceDescriptionObservations(catalogs).map((check) => [check.validationId, blockResult(check, catalogGap)]),
+      sourceDescriptionObservations(catalogs).map((check) => [check.errorCode, blockResult(check, catalogGap)]),
     );
-    checks = checks.map((check) => observations.get(check.validationId) ?? check);
+    checks = checks.map((check) => observations.get(check.errorCode) ?? check);
   }
 
-  // SRC_IMAGE_REQUIRED
+  // MISSING_IMAGE_URL
   const imageExamples = [...productsById]
     .filter(([, definitions]) => !definitions.some((product) => product.images.length > 0))
     .map(([productId]) => productId);
   checks.push(
-    create(SRC_IMAGE_REQUIRED, imageExamples, {
+    create(MISSING_IMAGE_URL, imageExamples, {
       missingInputs: [...contentScopeGap, ...onlineScopeGap],
       blocking: [...catalogGap, ...scopeMissing],
       applicable: contentPopulation,
@@ -1229,7 +1229,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     }),
   );
 
-  // SRC_IMAGE_PATH
+  // IMAGE_PATH_INVALID
   const malformedPaths: string[] = [];
   const malformedImageProducts: Product[] = [];
   for (const p of products) {
@@ -1242,7 +1242,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     }
   }
   checks.push(
-    create(SRC_IMAGE_PATH, malformedPaths, {
+    create(IMAGE_PATH_INVALID, malformedPaths, {
       metrics: definitionMetrics(
         products.filter((p) => p.images.length > 0),
         malformedImageProducts,
@@ -1251,7 +1251,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     }),
   );
 
-  // SRC_IMAGE_COMPATIBILITY
+  // IMAGE_MISSING_EXTENSION
   const compatibilityExamples = new Set<string>();
   let imageOccurrences = 0;
   const imageMetrics = new ScopeMetrics({
@@ -1292,11 +1292,11 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
   checks.push(
     blockResult(
       new CheckResult({
-        definition: SRC_IMAGE_COMPATIBILITY,
+        definition: IMAGE_MISSING_EXTENSION,
         status: imageStatus,
         description:
           imageStatus === 'review'
-            ? SRC_IMAGE_COMPATIBILITY.description
+            ? IMAGE_MISSING_EXTENSION.description
             : 'No matching query/extension pattern found in inspected source image assignments.',
         findings: findingsFor(imageFindings),
         affectedScope: imageMetrics.summary(imageOccurrences),
@@ -1306,11 +1306,11 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     ),
   );
 
-  // SRC_SORT_VALUES
+  // SORT_ATTR_MISSING
   checks.push(blockResult(checkSortValues(dataset), [...catalogGap, ...scopeMissing]));
 
-  if (checks.length !== new Set(checks.map((check) => check.validationId)).size) {
-    throw new Error('Catalog checks produced duplicate validation IDs.');
+  if (checks.length !== new Set(checks.map((check) => check.errorCode)).size) {
+    throw new Error('Catalog checks produced duplicate error codes.');
   }
   return checks;
 }

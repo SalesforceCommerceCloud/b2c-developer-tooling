@@ -81,7 +81,7 @@ function checks(data: Dataset, options: {siteId?: string; catalogIds?: string[]}
   const catalogIds = options.catalogIds ?? [];
   const prepared =
     siteId || catalogIds.length > 0 ? prepareDataset(createParsingResult({dataset: data}), {siteId, catalogIds}) : data;
-  return Object.fromEntries(runVariationChecks(prepared).map((check) => [check.validationId, check]));
+  return Object.fromEntries(runVariationChecks(prepared).map((check) => [check.errorCode, check]));
 }
 
 /** A dataset with a connected family and a site whose storefront catalog may be missing. */
@@ -147,15 +147,15 @@ describe('search-readiness variation checks', () => {
       product('other-v', {color: 'red'}),
     ]);
     for (const check of Object.values(checks(data, {siteId: 'S'}))) {
-      const expected = check.validationId === 'SRC-VAR-GROUP-MISMATCH' ? 'not_applicable' : 'passed';
-      expect(check.status, check.validationId).to.equal(expected);
-      expect(check.missingInputs, check.validationId).to.deep.equal([]);
-      expect(check.affectedScope!.excludedCount, check.validationId).to.equal(1);
+      const expected = check.errorCode === 'variation_group_mismatch' ? 'not_applicable' : 'passed';
+      expect(check.status, check.errorCode).to.equal(expected);
+      expect(check.missingInputs, check.errorCode).to.deep.equal([]);
+      expect(check.affectedScope!.excludedCount, check.errorCode).to.equal(1);
       expect(
         check.affectedScope!.scopeNotes.some(
           (note) => note.includes('1 source-family anchor') && note.includes('additional catalogs'),
         ),
-        check.validationId,
+        check.errorCode,
       ).to.equal(true);
     }
   });
@@ -166,7 +166,7 @@ describe('search-readiness variation checks', () => {
       {connected: false},
     );
     for (const check of Object.values(checks(data, {siteId: 'S'}))) {
-      const key = check.validationId;
+      const key = check.errorCode;
       expect(check.status, key).to.equal('not_assessed');
       expect(
         check.missingInputs.some((gap) => gap.includes('site-connected')),
@@ -186,7 +186,7 @@ describe('search-readiness variation checks', () => {
   it('keeps a missing storefront export unassessed', () => {
     const data = siteDataset([], {storefront: false});
     for (const check of Object.values(checks(data, {siteId: 'S'}))) {
-      const key = check.validationId;
+      const key = check.errorCode;
       expect(check.status, key).to.equal('not_assessed');
       expect(
         check.missingInputs.some((gap) => gap.includes('storefront catalog') && gap.includes('store')),
@@ -217,7 +217,7 @@ describe('search-readiness variation checks', () => {
       product('standalone'),
     ]);
     for (const check of Object.values(checks(data, {siteId: 'S'}))) {
-      const key = check.validationId;
+      const key = check.errorCode;
       expect(['passed', 'not_applicable'], key).to.include(check.status);
       expect(check.affectedScope!.excludedCount, key).to.equal(4);
       expect(check.findings, key).to.deep.equal([]);
@@ -258,13 +258,19 @@ describe('search-readiness variation checks', () => {
         startedAt: new Date(Date.UTC(2026, 10, 30)),
       });
       const serialized = JSON.parse(JSON.stringify(output));
-      const results = serialized.checks.filter((check: {validation_id: string}) =>
-        check.validation_id.startsWith('SRC-VAR-'),
+      const results = serialized.checks.filter((check: {error_code: string}) =>
+        [
+          'variation_definition_invalid',
+          'variation_value_missing',
+          'variation_value_invalid',
+          'variation_combination_duplicate',
+          'variation_group_mismatch',
+        ].includes(check.error_code),
       );
       expect(results).to.have.length(5);
       for (const check of results) {
         const scope = check.affected_scope;
-        const label = `connected=${connected} storefront=${storefront} ${check.validation_id}`;
+        const label = `connected=${connected} storefront=${storefront} ${check.error_code}`;
         expect(scope.excluded_count, label).to.equal(1);
         expect(
           scope.scope_notes.some((note: string) => note.includes('source-family anchor')),
@@ -294,12 +300,12 @@ describe('search-readiness variation checks', () => {
       product('group', {color: 'blue'}, {variants: ['one']}),
     ]);
     const result = checks(data);
-    expect(result['SRC-VAR-DEFINITION'].status).to.equal('passed');
+    expect(result['variation_definition_invalid'].status).to.equal('passed');
     for (const [key, status] of [
-      ['SRC-VAR-VALUE-MISSING', 'failed'],
-      ['SRC-VAR-VALUE-INVALID', 'failed'],
-      ['SRC-VAR-COMBINATION-DUPLICATE', 'review'],
-      ['SRC-VAR-GROUP-MISMATCH', 'failed'],
+      ['variation_value_missing', 'failed'],
+      ['variation_value_invalid', 'failed'],
+      ['variation_combination_duplicate', 'review'],
+      ['variation_group_mismatch', 'failed'],
     ]) {
       const check = result[key];
       expect(check.status, key).to.equal(status);
@@ -313,8 +319,8 @@ describe('search-readiness variation checks', () => {
 
   it('counts many missing or invalid values as one family with all occurrences', () => {
     for (const [values, key] of [
-      [{}, 'SRC-VAR-VALUE-MISSING'],
-      [{color: 'green'}, 'SRC-VAR-VALUE-INVALID'],
+      [{}, 'variation_value_missing'],
+      [{color: 'green'}, 'variation_value_invalid'],
     ] as const) {
       const data = dataset([
         product('master', {}, {variants: identifiers, variationAttributes: [dimension()]}),
@@ -337,7 +343,7 @@ describe('search-readiness variation checks', () => {
       product('master', {}, {variants: identifiers, variationAttributes: [dimension()]}),
       ...identifiers.map((identifier) => product(identifier, {color: 'red'})),
     ]);
-    const result = checks(data)['SRC-VAR-COMBINATION-DUPLICATE'];
+    const result = checks(data)['variation_combination_duplicate'];
     expect(result.status).to.equal('review');
     expect(result.affectedScope!.affectedCount).to.equal(1);
     expect(result.affectedScope!.occurrenceCount).to.equal(1);
@@ -347,9 +353,9 @@ describe('search-readiness variation checks', () => {
   it('has stable unique IDs for empty input and does not pass', () => {
     const results = runVariationChecks(createDataset());
     expect(results).to.have.length(5);
-    expect(new Set(results.map((check) => check.validationId)).size).to.equal(5);
+    expect(new Set(results.map((check) => check.errorCode)).size).to.equal(5);
     expect(results.every((check) => check.status === 'not_assessed')).to.equal(true);
-    expect(new Set(GUIDANCE_ADDITIONS.keys())).to.deep.equal(new Set(results.map((check) => check.validationId)));
+    expect(new Set(GUIDANCE_ADDITIONS.keys())).to.deep.equal(new Set(results.map((check) => check.errorCode)));
   });
 
   it('finds no applicable variation family in a standalone catalog', () => {
@@ -365,15 +371,15 @@ describe('search-readiness variation checks', () => {
     ]);
     const result = checks(data);
     for (const key of [
-      'SRC-VAR-DEFINITION',
-      'SRC-VAR-VALUE-MISSING',
-      'SRC-VAR-VALUE-INVALID',
-      'SRC-VAR-COMBINATION-DUPLICATE',
+      'variation_definition_invalid',
+      'variation_value_missing',
+      'variation_value_invalid',
+      'variation_combination_duplicate',
     ]) {
       expect(result[key].status, key).to.equal('passed');
       expect(result[key].findings, key).to.deep.equal([]);
     }
-    expect(result['SRC-VAR-GROUP-MISMATCH'].status).to.equal('not_applicable');
+    expect(result['variation_group_mismatch'].status).to.equal('not_applicable');
   });
 
   it('compares complete tuples for valid multiple dimensions', () => {
@@ -386,7 +392,7 @@ describe('search-readiness variation checks', () => {
       product('small', {color: 'red', size: 'S'}),
       product('large', {color: 'red', size: 'L'}),
     ]);
-    expect(checks(data)['SRC-VAR-COMBINATION-DUPLICATE'].status).to.equal('passed');
+    expect(checks(data)['variation_combination_duplicate'].status).to.equal('passed');
   });
 
   it('reports a missing variant dimension as absent from the supplied exports', () => {
@@ -394,7 +400,7 @@ describe('search-readiness variation checks', () => {
       product('master', {}, {variants: ['v'], variationAttributes: [dimension(), dimension('size', ['S', 'L'])]}),
       product('v', {color: 'red'}),
     ]);
-    const check = checks(data)['SRC-VAR-VALUE-MISSING'];
+    const check = checks(data)['variation_value_missing'];
     expect(check.status).to.equal('failed');
     expect(check.findings[0].examples[0]).to.contain('size');
     expect(check.findings[0].examples[0]).to.contain('supplied exports');
@@ -405,7 +411,7 @@ describe('search-readiness variation checks', () => {
       product('master', {}, {variants: ['v'], variationAttributes: [dimension()]}),
       product('v', {color: 'green'}),
     ]);
-    const check = checks(data)['SRC-VAR-VALUE-INVALID'];
+    const check = checks(data)['variation_value_invalid'];
     expect(check.status).to.equal('failed');
     expect(check.findings[0].examples[0]).to.contain('green');
   });
@@ -416,7 +422,7 @@ describe('search-readiness variation checks', () => {
       product('one', {color: 'red'}),
       product('two', {color: 'red'}),
     ]);
-    const check = checks(data)['SRC-VAR-COMBINATION-DUPLICATE'];
+    const check = checks(data)['variation_combination_duplicate'];
     expect(check.status).to.equal('review');
     expect(check.findings[0].examples[0]).to.contain('one, two');
   });
@@ -427,9 +433,9 @@ describe('search-readiness variation checks', () => {
       product('one', {color: 'red'}),
       product('two', {color: 'red'}),
     ]);
-    expect(checks(data)['SRC-VAR-COMBINATION-DUPLICATE'].status).to.equal('not_assessed');
-    expect(checks(data)['SRC-VAR-VALUE-MISSING'].status).to.equal('failed');
-    expect(checks(data)['SRC-VAR-COMBINATION-DUPLICATE'].affectedScope!.assessedCount).to.equal(0);
+    expect(checks(data)['variation_combination_duplicate'].status).to.equal('not_assessed');
+    expect(checks(data)['variation_value_missing'].status).to.equal('failed');
+    expect(checks(data)['variation_combination_duplicate'].affectedScope!.assessedCount).to.equal(0);
   });
 
   it('accepts partial group restrictions', () => {
@@ -443,8 +449,8 @@ describe('search-readiness variation checks', () => {
       product('v', {color: 'red', size: 'S'}),
     ]);
     const result = checks(data);
-    expect(result['SRC-VAR-VALUE-MISSING'].status).to.equal('passed');
-    expect(result['SRC-VAR-GROUP-MISMATCH'].status).to.equal('passed');
+    expect(result['variation_value_missing'].status).to.equal('passed');
+    expect(result['variation_group_mismatch'].status).to.equal('passed');
   });
 
   it('does not let a group implicitly claim every master variant', () => {
@@ -453,7 +459,7 @@ describe('search-readiness variation checks', () => {
       product('red-group', {color: 'red'}),
       product('blue', {color: 'blue'}),
     ]);
-    expect(checks(data)['SRC-VAR-GROUP-MISMATCH'].status).to.equal('not_applicable');
+    expect(checks(data)['variation_group_mismatch'].status).to.equal('not_applicable');
   });
 
   it('has no applicable comparison for a group without restrictions', () => {
@@ -462,7 +468,7 @@ describe('search-readiness variation checks', () => {
       product('group', {}, {variants: ['v']}),
       product('v', {color: 'red'}),
     ]);
-    const check = checks(data)['SRC-VAR-GROUP-MISMATCH'];
+    const check = checks(data)['variation_group_mismatch'];
     expect(check.status).to.equal('not_applicable');
     expect(check.affectedScope!.assessedCount).to.equal(0);
   });
@@ -473,7 +479,7 @@ describe('search-readiness variation checks', () => {
       product('group', {color: 'red'}, {variants: ['v']}),
       product('v'),
     ]);
-    const check = checks(data)['SRC-VAR-GROUP-MISMATCH'];
+    const check = checks(data)['variation_group_mismatch'];
     expect(check.status).to.equal('not_assessed');
     expect(check.findings).to.deep.equal([]);
     expect(check.affectedScope!.assessedCount).to.equal(0);
@@ -484,7 +490,7 @@ describe('search-readiness variation checks', () => {
       product('base', {}, {variants: ['v'], variationAttributes: [dimension()]}),
       product('v', {}, {online: new Map([['default', 'false']])}),
     ]);
-    for (const key of ['SRC-VAR-VALUE-MISSING', 'SRC-VAR-VALUE-INVALID', 'SRC-VAR-COMBINATION-DUPLICATE']) {
+    for (const key of ['variation_value_missing', 'variation_value_invalid', 'variation_combination_duplicate']) {
       expect(checks(data)[key].status, key).to.equal('not_applicable');
       expect(checks(data)[key].affectedScope!.assessedCount, key).to.equal(0);
     }
@@ -497,7 +503,7 @@ describe('search-readiness variation checks', () => {
     const prepared = prepareDataset(createParsingResult({dataset: data}), {siteId: '', catalogIds: []});
     expect(prepared.selectedCatalogIds).to.deep.equal(['catalog', 'other']);
     for (const supplied of [data, prepared]) {
-      expect(checks(supplied)['SRC-VAR-VALUE-INVALID'].status).to.equal('failed');
+      expect(checks(supplied)['variation_value_invalid'].status).to.equal('failed');
     }
   });
 
@@ -524,7 +530,7 @@ describe('search-readiness variation checks', () => {
       product('red-group', {color: 'red'}, {variants: ['blue']}),
       product('blue', {color: 'blue'}),
     ]);
-    const check = checks(data)['SRC-VAR-GROUP-MISMATCH'];
+    const check = checks(data)['variation_group_mismatch'];
     expect(check.status).to.equal('failed');
     expect(check.findings[0].examples[0]).to.contain('linked variant blue');
   });
@@ -534,8 +540,8 @@ describe('search-readiness variation checks', () => {
       product('master', {}, {variationGroups: ['g'], variationAttributes: [dimension()]}),
       product('g', {color: 'purple'}),
     ]);
-    expect(checks(data)['SRC-VAR-VALUE-INVALID'].status).to.equal('failed');
-    expect(checks(data)['SRC-VAR-VALUE-MISSING'].status).to.equal('not_applicable');
+    expect(checks(data)['variation_value_invalid'].status).to.equal('failed');
+    expect(checks(data)['variation_value_missing'].status).to.equal('not_applicable');
   });
 
   it('detects empty and duplicate dimension identifiers', () => {
@@ -545,16 +551,16 @@ describe('search-readiness variation checks', () => {
       product('v', {color: 'red'}),
     ]);
     const result = checks(data);
-    expect(result['SRC-VAR-DEFINITION'].status).to.equal('failed');
-    expect(result['SRC-VAR-DEFINITION'].findings[0].examples.some((example) => example.includes('repeated'))).to.equal(
-      true,
-    );
-    expect(result['SRC-VAR-VALUE-MISSING'].status).to.equal('not_assessed');
+    expect(result['variation_definition_invalid'].status).to.equal('failed');
+    expect(
+      result['variation_definition_invalid'].findings[0].examples.some((example) => example.includes('repeated')),
+    ).to.equal(true);
+    expect(result['variation_value_missing'].status).to.equal('not_assessed');
   });
 
   it('reports duplicate allowed value IDs', () => {
     const data = dataset([product('master', {}, {variationAttributes: [dimension('color', ['red', 'red'])]})]);
-    expect(checks(data)['SRC-VAR-DEFINITION'].status).to.equal('failed');
+    expect(checks(data)['variation_definition_invalid'].status).to.equal('failed');
   });
 
   it('resolves shared definitions in the declaring catalog', () => {
@@ -563,7 +569,7 @@ describe('search-readiness variation checks', () => {
       [product('master', {}, {variants: ['v'], variationAttributes: [reference]}), product('v', {color: 'red'})],
       {variationAttributes: [dimension('color', undefined, {variation: 'shared-colors'})]},
     );
-    expect(checks(data)['SRC-VAR-VALUE-INVALID'].status).to.equal('passed');
+    expect(checks(data)['variation_value_invalid'].status).to.equal('passed');
   });
 
   it('leaves conflicting resolved shared definitions unassessed in either order', () => {
@@ -585,7 +591,7 @@ describe('search-readiness variation checks', () => {
       if (reverse) data.catalogs.reverse();
       const prepared = prepareDataset(createParsingResult({dataset: data}), {siteId: '', catalogIds: []});
       for (const check of Object.values(checks(prepared))) {
-        const label = `reverse=${reverse} ${check.validationId}`;
+        const label = `reverse=${reverse} ${check.errorCode}`;
         expect(check.status, label).to.equal('not_assessed');
         expect(check.missingInputs.length, label).to.be.greaterThan(0);
         expect(check.findings, label).to.deep.equal([]);
@@ -623,8 +629,8 @@ describe('search-readiness variation checks', () => {
       }),
     );
     const result = checks(data, {catalogIds: ['catalog', 'other']});
-    expect(result['SRC-VAR-DEFINITION'].status).to.equal('passed');
-    expect(result['SRC-VAR-VALUE-INVALID'].status).to.equal('passed');
+    expect(result['variation_definition_invalid'].status).to.equal('passed');
+    expect(result['variation_value_invalid'].status).to.equal('passed');
   });
 
   it('treats a missing shared definition as unknown, not an invalid variant', () => {
@@ -633,9 +639,9 @@ describe('search-readiness variation checks', () => {
       product('v'),
     ]);
     const result = checks(data);
-    expect(result['SRC-VAR-DEFINITION'].status).to.equal('not_assessed');
-    expect(result['SRC-VAR-VALUE-MISSING'].status).to.equal('not_assessed');
-    expect(result['SRC-VAR-VALUE-MISSING'].findings).to.deep.equal([]);
+    expect(result['variation_definition_invalid'].status).to.equal('not_assessed');
+    expect(result['variation_value_missing'].status).to.equal('not_assessed');
+    expect(result['variation_value_missing'].findings).to.deep.equal([]);
   });
 
   it('does not guess shared definitions from another catalog', () => {
@@ -644,14 +650,14 @@ describe('search-readiness variation checks', () => {
       product('v', {color: 'red'}),
     ]);
     data.catalogs.push(createCatalog({catalogId: 'other', source: 'other.xml', variationAttributes: [dimension()]}));
-    expect(checks(data, {catalogIds: ['catalog', 'other']})['SRC-VAR-VALUE-INVALID'].status).to.equal('not_assessed');
+    expect(checks(data, {catalogIds: ['catalog', 'other']})['variation_value_invalid'].status).to.equal('not_assessed');
   });
 
   it('does not count a missing referenced variant definition as a missing dimension value', () => {
     const data = dataset([product('master', {}, {variants: ['missing'], variationAttributes: [dimension()]})]);
     const result = checks(data);
-    expect(result['SRC-VAR-VALUE-MISSING'].status).to.equal('not_assessed');
-    expect(result['SRC-VAR-VALUE-MISSING'].findings).to.deep.equal([]);
+    expect(result['variation_value_missing'].status).to.equal('not_assessed');
+    expect(result['variation_value_missing'].findings).to.deep.equal([]);
   });
 
   it('reports a supplied missing value and keeps the missing product gap in a partial catalog', () => {
@@ -660,9 +666,9 @@ describe('search-readiness variation checks', () => {
       product('v'),
     ]);
     const result = checks(data);
-    expect(result['SRC-VAR-VALUE-MISSING'].status).to.equal('failed');
-    expect(result['SRC-VAR-VALUE-MISSING'].missingInputs.join(' ')).to.contain('omitted');
-    expect(result['SRC-VAR-VALUE-MISSING'].affectedEntities).to.have.length(1);
+    expect(result['variation_value_missing'].status).to.equal('failed');
+    expect(result['variation_value_missing'].missingInputs.join(' ')).to.contain('omitted');
+    expect(result['variation_value_missing'].affectedEntities).to.have.length(1);
   });
 
   it('leaves validity unassessed without explicit allowed values', () => {
@@ -671,8 +677,8 @@ describe('search-readiness variation checks', () => {
       product('v', {color: 'green'}),
     ]);
     const result = checks(data);
-    expect(result['SRC-VAR-VALUE-INVALID'].status).to.equal('not_assessed');
-    expect(result['SRC-VAR-VALUE-INVALID'].findings).to.deep.equal([]);
+    expect(result['variation_value_invalid'].status).to.equal('not_assessed');
+    expect(result['variation_value_invalid'].findings).to.deep.equal([]);
   });
 
   it('accepts a supplied base custom value as the variant fallback', () => {
@@ -681,8 +687,8 @@ describe('search-readiness variation checks', () => {
       product('v'),
     ]);
     const result = checks(data);
-    expect(result['SRC-VAR-VALUE-MISSING'].status).to.equal('passed');
-    expect(result['SRC-VAR-VALUE-INVALID'].status).to.equal('passed');
+    expect(result['variation_value_missing'].status).to.equal('passed');
+    expect(result['variation_value_invalid'].status).to.equal('passed');
   });
 
   it('lets the variant own value override the base fallback', () => {
@@ -690,7 +696,7 @@ describe('search-readiness variation checks', () => {
       product('master', {color: 'red'}, {variants: ['v'], variationAttributes: [dimension()]}),
       product('v', {color: 'blue'}),
     ]);
-    expect(checks(data)['SRC-VAR-VALUE-INVALID'].status).to.equal('passed');
+    expect(checks(data)['variation_value_invalid'].status).to.equal('passed');
   });
 
   it('needs type proof before advising on equivalent integer spellings', () => {
@@ -699,8 +705,8 @@ describe('search-readiness variation checks', () => {
       product('v', {size: '01'}),
     ]);
     const result = checks(data);
-    expect(result['SRC-VAR-VALUE-INVALID'].status).to.equal('not_assessed');
-    expect(result['SRC-VAR-VALUE-INVALID'].findings).to.deep.equal([]);
+    expect(result['variation_value_invalid'].status).to.equal('not_assessed');
+    expect(result['variation_value_invalid'].findings).to.deep.equal([]);
   });
 
   it('needs type proof for integer-equivalent group values without recording metrics', () => {
@@ -714,8 +720,8 @@ describe('search-readiness variation checks', () => {
         product('v', {size: member}),
       ]);
       const result = checks(data);
-      expect(result['SRC-VAR-VALUE-INVALID'].status).to.equal('passed');
-      const check = result['SRC-VAR-GROUP-MISMATCH'];
+      expect(result['variation_value_invalid'].status).to.equal('passed');
+      const check = result['variation_group_mismatch'];
       expect(check.status).to.equal('not_assessed');
       expect(check.missingInputs.length).to.be.greaterThan(0);
       expect(check.findings).to.deep.equal([]);
@@ -730,7 +736,7 @@ describe('search-readiness variation checks', () => {
       product('master', {}, {variants: ['v'], variationAttributes: [dimension('size', ['1'])]}),
       product('v', {size: `${'0'.repeat(5000)}1`}),
     ]);
-    expect(checks(data)['SRC-VAR-VALUE-INVALID'].status).to.equal('not_assessed');
+    expect(checks(data)['variation_value_invalid'].status).to.equal('not_assessed');
   });
 
   it('leaves conflicting repeated variant definitions unassessed', () => {
@@ -739,7 +745,7 @@ describe('search-readiness variation checks', () => {
       product('v', {color: 'red'}),
       product('v', {color: 'blue'}),
     ]);
-    expect(checks(data)['SRC-VAR-VALUE-INVALID'].status).to.equal('not_assessed');
+    expect(checks(data)['variation_value_invalid'].status).to.equal('not_assessed');
   });
 
   it('does not union conflicting group relationships into customer findings', () => {
@@ -763,7 +769,9 @@ describe('search-readiness variation checks', () => {
     ]);
     const overlay = product('v', {color: ''}, {catalogId: 'overlay'});
     data.catalogs.push(createCatalog({catalogId: 'overlay', source: 'overlay.xml', products: [overlay]}));
-    expect(checks(data, {catalogIds: ['catalog', 'overlay']})['SRC-VAR-VALUE-MISSING'].status).to.equal('not_assessed');
+    expect(checks(data, {catalogIds: ['catalog', 'overlay']})['variation_value_missing'].status).to.equal(
+      'not_assessed',
+    );
   });
 
   it('does not review duplicate combinations of explicitly offline variants', () => {
@@ -772,14 +780,14 @@ describe('search-readiness variation checks', () => {
       product('one', {color: 'red'}),
       product('two', {color: 'red'}, {online: new Map([['default', 'false']])}),
     ]);
-    expect(checks(data)['SRC-VAR-COMBINATION-DUPLICATE'].status).to.equal('not_applicable');
+    expect(checks(data)['variation_combination_duplicate'].status).to.equal('not_applicable');
   });
 
   it('does not take a metadata default as a runtime product selection', () => {
     const data = dataset([product('master', {}, {variants: ['v'], variationAttributes: [dimension()]}), product('v')], {
       attributeDefinitions: new Map([['color', {'default-value': 'red'} as unknown as SearchDefinition]]),
     });
-    expect(checks(data)['SRC-VAR-VALUE-MISSING'].status).to.equal('failed');
+    expect(checks(data)['variation_value_missing'].status).to.equal('failed');
     expect(data.catalogs[0].products[1].customAttributes.size).to.equal(0);
   });
 
@@ -793,7 +801,7 @@ describe('search-readiness variation checks', () => {
     data.sites.push(createSite({siteId: 'S', source: 'site.xml', catalogId: 'store'}));
     data.catalogs.push(createCatalog({catalogId: 'store', source: 'store.xml', assignments: [['good', 'category']]}));
     const result = checks(data, {siteId: 'S', catalogIds: ['catalog', 'store']});
-    expect(result['SRC-VAR-VALUE-MISSING'].status).to.not.equal('failed');
+    expect(result['variation_value_missing'].status).to.not.equal('failed');
     expect(Object.values(result).every((check) => check.findings.length === 0)).to.equal(true);
   });
 
@@ -806,7 +814,7 @@ describe('search-readiness variation checks', () => {
         </catalog>`;
     const data = await loadFiles({'catalog.xml': xml});
     expect(data.inputErrors).to.deep.equal([]);
-    expect(checks(data.dataset)['SRC-VAR-VALUE-MISSING'].status).to.equal('passed');
+    expect(checks(data.dataset)['variation_value_missing'].status).to.equal('passed');
     expect(data.dataset.catalogs[0].products[1].customAttributes.get('color')!.get('default')).to.deep.equal(['red']);
   });
 
@@ -831,11 +839,11 @@ describe('search-readiness variation checks', () => {
     expect(parsed.inputErrors).to.deep.equal([]);
     const result = checks(parsed.dataset);
     for (const [key, status] of [
-      ['SRC-VAR-DEFINITION', 'passed'],
-      ['SRC-VAR-VALUE-MISSING', 'failed'],
-      ['SRC-VAR-VALUE-INVALID', 'failed'],
-      ['SRC-VAR-COMBINATION-DUPLICATE', 'review'],
-      ['SRC-VAR-GROUP-MISMATCH', 'failed'],
+      ['variation_definition_invalid', 'passed'],
+      ['variation_value_missing', 'failed'],
+      ['variation_value_invalid', 'failed'],
+      ['variation_combination_duplicate', 'review'],
+      ['variation_group_mismatch', 'failed'],
     ]) {
       expect(result[key].status, key).to.equal(status);
     }
@@ -867,8 +875,8 @@ describe('search-readiness variation checks', () => {
       expect(data.inputErrors).to.deep.equal([]);
       expect(data.dataset.productAttributeDefinitions[0].value_definitions![0].default).to.equal('true');
       const result = checks(data.dataset);
-      expect(result['SRC-VAR-VALUE-MISSING'].status).to.equal('failed');
-      expect(result['SRC-VAR-VALUE-MISSING'].findings.length).to.be.greaterThan(0);
+      expect(result['variation_value_missing'].status).to.equal('failed');
+      expect(result['variation_value_missing'].findings.length).to.be.greaterThan(0);
       expect(data.dataset.catalogs[0].products[1].customAttributes.size).to.equal(0);
     });
 
@@ -878,14 +886,14 @@ describe('search-readiness variation checks', () => {
       expect(data.dataset.catalogs[0].attributeDefinitions.get('color')!.value_definitions![0].default).to.equal(
         'true',
       );
-      expect(checks(data.dataset)['SRC-VAR-VALUE-MISSING'].status).to.equal('failed');
+      expect(checks(data.dataset)['variation_value_missing'].status).to.equal('failed');
       expect(data.dataset.catalogs[0].products[1].customAttributes.size).to.equal(0);
     });
 
     it('does not let unrelated object metadata defaults hide a missing product value', async () => {
       const data = await withNativeEnumDefault({objectType: 'Customer'});
       expect(data.dataset.productAttributeDefinitions).to.deep.equal([]);
-      expect(checks(data.dataset)['SRC-VAR-VALUE-MISSING'].status).to.equal('failed');
+      expect(checks(data.dataset)['variation_value_missing'].status).to.equal('failed');
     });
   });
 });

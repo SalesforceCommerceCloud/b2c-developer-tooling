@@ -68,7 +68,7 @@ describe('agentic-search readiness show', () => {
     expect(text).to.include('Checks: 1 failed, 1 to review, 1 passed, 1 not assessed');
     expect(text).to.include('Files: 1 catalog, 1 site');
     expect(text).to.include('Flagged checks: 2');
-    expect(text.indexOf('SRC-IMAGE-REQUIRED')).to.be.lessThan(text.indexOf('SRC-ID-WHITESPACE'));
+    expect(text.indexOf('missing_image_url')).to.be.lessThan(text.indexOf('invalid_id_format'));
     expect(text).to.include('Product IDs with surrounding spaces (1 of 2 products checked (50%))');
     expect(text).to.include('Not assessed: 1');
     expect(text).to.include('      needs: Export the system object type extensions.');
@@ -76,13 +76,13 @@ describe('agentic-search readiness show', () => {
   });
 
   it('shows the details of one check', async () => {
-    const command = await createCommand(path.join(tmp, 'results.json'), {check: 'src-id-whitespace'});
+    const command = await createCommand(path.join(tmp, 'results.json'), {check: 'invalid_id_format'});
 
     const check = await command.run();
 
-    expect(check.validation_id).to.equal('SRC-ID-WHITESPACE');
+    expect(check.error_code).to.equal('invalid_id_format');
     const text = output();
-    expect(text).to.include('SRC-ID-WHITESPACE: Product IDs with surrounding spaces');
+    expect(text).to.include('invalid_id_format: Product IDs with surrounding spaces');
     expect(text).to.include('Status: failed · WARNING');
     expect(text).to.include('Affected: 1 of 2 products checked (50%)');
     expect(text).to.include('  - hat-2 ');
@@ -94,7 +94,7 @@ describe('agentic-search readiness show', () => {
     report.checks[0].missing_inputs = ['Supply the inventory list.'];
     report.checks.push(
       reportCheck({
-        validation_id: 'SRC-VAR-DEFINITION',
+        error_code: 'variation_definition_invalid',
         status: 'not_assessed',
         title: 'Variation definitions',
         missing_inputs: [
@@ -103,7 +103,7 @@ describe('agentic-search readiness show', () => {
         ],
       }),
     );
-    report.review_scope.required_check_ids.push('SRC-VAR-DEFINITION');
+    report.review_scope.required_check_ids.push('variation_definition_invalid');
     fs.writeFileSync(path.join(tmp, 'results.json'), JSON.stringify(report));
     const command = await createCommand(tmp);
 
@@ -117,14 +117,14 @@ describe('agentic-search readiness show', () => {
     expect(text).to.include(
       "needs: Review product 'shirt-1' and provide the variation attribute definitions. (and 1 more)",
     );
-    expect(text.indexOf('SRC-VAR-DEFINITION')).to.be.lessThan(text.indexOf('SRC-ATTR-TYPE'));
+    expect(text.indexOf('variation_definition_invalid')).to.be.lessThan(text.indexOf('attribute_type_mismatch'));
   });
 
   it('lists why a check was not assessed', async () => {
     const report = sampleReport();
     report.checks[3].missing_inputs = Array.from({length: 12}, (_, index) => `Review product 'p-${index}'.`);
     fs.writeFileSync(path.join(tmp, 'results.json'), JSON.stringify(report));
-    const command = await createCommand(tmp, {check: 'SRC-ATTR-TYPE'});
+    const command = await createCommand(tmp, {check: 'attribute_type_mismatch'});
 
     await command.run();
 
@@ -142,15 +142,43 @@ describe('agentic-search readiness show', () => {
     const report = await command.run();
 
     expect(report).to.deep.equal(sampleReport());
+    expect(report.checks[0]).to.have.property('error_code', 'invalid_id_format');
+    expect(JSON.stringify(report)).not.to.include('validation_id');
     expect(stdout.called).to.equal(false);
   });
 
-  it('exits 2 for a check the report does not contain', async () => {
-    const command = await createCommand(tmp, {check: 'SRC-NOPE'});
+  for (const errorCode of [
+    'missing_image_url',
+    'content_short_description_coverage',
+    'content_long_description_coverage',
+  ]) {
+    it(`selects canonical error code ${errorCode} in JSON mode`, async () => {
+      const report = sampleReport({checks: [reportCheck({error_code: errorCode})]});
+      fs.writeFileSync(path.join(tmp, 'results.json'), JSON.stringify(report));
+      const command = await createCommand(tmp, {check: errorCode}, true);
+
+      const check = await command.run();
+
+      expect(check.error_code).to.equal(errorCode);
+      expect(check).not.to.have.property('validation_id');
+      expect(stdout.called).to.equal(false);
+    });
+  }
+
+  it('rejects legacy validation IDs instead of treating them as aliases', async () => {
+    const command = await createCommand(tmp, {check: 'SRC-IMAGE-REQUIRED'});
 
     const failure = await runExpectingFailure(command);
 
-    expect(failure.message).to.equal('The report has no check SRC-NOPE.');
+    expect(failure.message).to.equal('The report has no check with error code SRC-IMAGE-REQUIRED.');
+  });
+
+  it('exits 2 for a check the report does not contain', async () => {
+    const command = await createCommand(tmp, {check: 'unknown_check'});
+
+    const failure = await runExpectingFailure(command);
+
+    expect(failure.message).to.equal('The report has no check with error code unknown_check.');
   });
 
   it('exits 2 when the directory holds no report', async () => {

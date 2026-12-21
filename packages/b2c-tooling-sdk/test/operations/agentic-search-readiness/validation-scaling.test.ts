@@ -57,11 +57,11 @@ describe('operations/agentic-search-readiness/validation-scaling', () => {
               return selectCustomAttributesBySite(...args);
             },
           })
-        ).map((check) => [check.validationId, check]),
+        ).map((check) => [check.errorCode, check]),
       );
-      expect(checks.get('SRC-ATTR-BOUNDS')!.status).to.equal('not_assessed');
+      expect(checks.get('attribute_value_out_of_bounds')!.status).to.equal('not_assessed');
       expect(
-        checks.get('SRC-ATTR-BOUNDS')!.missingInputs.filter((gap) => gap.includes('numeric bounds')),
+        checks.get('attribute_value_out_of_bounds')!.missingInputs.filter((gap) => gap.includes('numeric bounds')),
       ).to.have.length(80);
       expect(calls).to.be.at.most(products.length + definitions.length);
     });
@@ -100,8 +100,8 @@ describe('operations/agentic-search-readiness/validation-scaling', () => {
         catalogs: [createCatalog({catalogId: 'master', source: 'catalog.xml', products: [item]})],
         productAttributeDefinitions: fields.map((field) => attributeDefinition({attribute_id: field, type: 'int'})),
       });
-      const checks = new Map((await runAttributeChecks(data)).map((check) => [check.validationId, check]));
-      const typeCheck = checks.get('SRC-ATTR-TYPE')!;
+      const checks = new Map((await runAttributeChecks(data)).map((check) => [check.errorCode, check]));
+      const typeCheck = checks.get('attribute_type_mismatch')!;
       expect(typeCheck.status).to.equal('failed');
       expect(typeCheck.findings[0].count).to.equal(1);
       expect(typeCheck.findings[0].examples[0]).to.include('field0');
@@ -129,7 +129,7 @@ describe('operations/agentic-search-readiness/validation-scaling', () => {
           },
         ],
       });
-      const check = (await runAttributeChecks(data)).find((item) => item.validationId === 'SRC-ATTR-REQUIRED')!;
+      const check = (await runAttributeChecks(data)).find((item) => item.errorCode === 'attribute_required_missing')!;
       expect(check.status).to.equal('passed');
       expect(check.affectedScope!.assessedCount).to.equal(101);
       expect(counter.visits).to.be.at.most(count * 3);

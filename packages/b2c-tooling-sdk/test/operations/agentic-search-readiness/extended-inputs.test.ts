@@ -14,7 +14,7 @@ import type {CheckResult, Dataset} from '../../../src/operations/agentic-search-
 import {loadInputs} from '../../../src/operations/agentic-search-readiness/xml-inputs.js';
 
 function byId(checks: CheckResult[]): Map<string, CheckResult> {
-  return new Map(checks.map((check) => [check.validationId, check]));
+  return new Map(checks.map((check) => [check.errorCode, check]));
 }
 
 describe('operations/agentic-search-readiness/extended-inputs', () => {
@@ -53,13 +53,13 @@ describe('operations/agentic-search-readiness/extended-inputs', () => {
       expect(product.clearedFields.has('online_from:US')).to.equal(true);
       data.selectedSiteId = 'US';
       const checks = byId(runActivationChecks(data, {startedAt: new Date(Date.UTC(2026, 10, 17))}));
-      expect(checks.get('SRC-ACTIVATION-TIMING')!.status).to.equal('passed');
+      expect(checks.get('activation_timing_excluded')!.status).to.equal('passed');
     });
 
     it('a native empty date without nil is malformed', async () => {
       const data = await load('<catalog catalog-id="demo"><product product-id="p"><online-from/></product></catalog>');
       const checks = byId(runActivationChecks(data, {startedAt: new Date(Date.UTC(2026, 10, 17))}));
-      expect(checks.get('SRC-ACTIVATION-DATE')!.status).to.equal('failed');
+      expect(checks.get('activation_date_invalid')!.status).to.equal('failed');
     });
 
     it('native nil flags are not invalid booleans', async () => {
@@ -68,8 +68,8 @@ describe('operations/agentic-search-readiness/extended-inputs', () => {
           '<product product-id="p"><online-flag xsi:nil="true"/><searchable-flag xsi:nil="true"/></product></catalog>',
       );
       const checks = byId(runCatalogChecks(data));
-      expect(checks.get('SRC-FLAG-ONLINE')!.status).to.equal('passed');
-      expect(checks.get('SRC-FLAG-SEARCHABLE')!.status).to.equal('passed');
+      expect(checks.get('flag_online_invalid_bool')!.status).to.equal('passed');
+      expect(checks.get('flag_searchable_invalid_bool')!.status).to.equal('passed');
     });
 
     it('native shared and legacy variation definitions are preserved', async () => {

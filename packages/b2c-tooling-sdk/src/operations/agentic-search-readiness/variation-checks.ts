@@ -15,11 +15,11 @@
 import {getOrCreate, repr, sortedStrings, strip, tupleKey, unique} from './compat.js';
 import {
   CHECK_DEFINITIONS,
-  SRC_VAR_COMBINATION_DUPLICATE,
-  SRC_VAR_DEFINITION,
-  SRC_VAR_GROUP_MISMATCH,
-  SRC_VAR_VALUE_INVALID,
-  SRC_VAR_VALUE_MISSING,
+  VARIATION_COMBINATION_DUPLICATE,
+  VARIATION_DEFINITION_INVALID,
+  VARIATION_GROUP_MISMATCH,
+  VARIATION_VALUE_INVALID,
+  VARIATION_VALUE_MISSING,
 } from './check-definitions.js';
 import {
   CheckResult,
@@ -34,14 +34,14 @@ import {
 import {ScopeMetrics} from './scope-metrics.js';
 import {buildSourceScope, relationshipScopeGap} from './source-scope.js';
 
-/** The variation checks' definitions, by validation ID. */
+/** The variation checks' definitions, by canonical error code. */
 export const GUIDANCE_ADDITIONS: ReadonlyMap<string, CheckDefinition> = new Map(
   [
-    'SRC-VAR-DEFINITION',
-    'SRC-VAR-VALUE-MISSING',
-    'SRC-VAR-VALUE-INVALID',
-    'SRC-VAR-COMBINATION-DUPLICATE',
-    'SRC-VAR-GROUP-MISMATCH',
+    'variation_definition_invalid',
+    'variation_value_missing',
+    'variation_value_invalid',
+    'variation_combination_duplicate',
+    'variation_group_mismatch',
   ].map((key) => [key, CHECK_DEFINITIONS.get(key)!]),
 );
 
@@ -523,16 +523,18 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
     }
   }
   return [
-    createResult(SRC_VAR_DEFINITION, definitionFindings, definitionGaps, definitionMetrics, {scopeNotes}),
-    createResult(SRC_VAR_VALUE_MISSING, valueMissingFindings, valueMissingGaps, valueMissingMetrics, {scopeNotes}),
-    createResult(SRC_VAR_VALUE_INVALID, valueInvalidFindings, valueInvalidGaps, valueInvalidMetrics, {scopeNotes}),
+    createResult(VARIATION_DEFINITION_INVALID, definitionFindings, definitionGaps, definitionMetrics, {scopeNotes}),
+    createResult(VARIATION_VALUE_MISSING, valueMissingFindings, valueMissingGaps, valueMissingMetrics, {scopeNotes}),
+    createResult(VARIATION_VALUE_INVALID, valueInvalidFindings, valueInvalidGaps, valueInvalidMetrics, {scopeNotes}),
     createResult(
-      SRC_VAR_COMBINATION_DUPLICATE,
+      VARIATION_COMBINATION_DUPLICATE,
       combinationDuplicateFindings,
       combinationDuplicateGaps,
       combinationDuplicateMetrics,
       {findingStatus: 'review', scopeNotes},
     ),
-    createResult(SRC_VAR_GROUP_MISMATCH, groupMismatchFindings, groupMismatchGaps, groupMismatchMetrics, {scopeNotes}),
+    createResult(VARIATION_GROUP_MISMATCH, groupMismatchFindings, groupMismatchGaps, groupMismatchMetrics, {
+      scopeNotes,
+    }),
   ];
 }

@@ -124,6 +124,7 @@ export async function reviewExports(
 
 /** Reads `results.json` from a report directory (or the file itself). */
 export async function readReport(location: string): Promise<ReadinessReport> {
+  const MINIMUM_ALLOWED_SCHEMA_VERSION = 2;
   const file = (await isDirectory(location)) ? path.join(location, 'results.json') : location;
   let report: ReadinessReport;
   try {
@@ -131,8 +132,13 @@ export async function readReport(location: string): Promise<ReadinessReport> {
   } catch (error) {
     throw new Error(`No readable results.json at ${file}: ${(error as Error).message}`);
   }
-  if (report?.schema_version !== 1 || !Array.isArray(report.checks)) {
-    throw new Error(`${file} is not an export review report (schema version 1).`);
+  if (report?.schema_version === undefined || report.schema_version < MINIMUM_ALLOWED_SCHEMA_VERSION) {
+    throw new Error(
+      'Failed to load report since it is earlier than the minimum supported. Run the readiness check again to generate a new report.',
+    );
+  }
+  if (!Array.isArray(report.checks)) {
+    throw new Error('Malformed readiness report: "checks" must be an array.');
   }
   return report;
 }

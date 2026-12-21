@@ -42,7 +42,7 @@ function coverage(
 ): CheckResult {
   const dataset = createDataset({pricebooks: books, catalogs: options.catalogs ?? [], sites: options.sites ?? []});
   return runPricebookChecks(dataset, {startedAt: options.startedAt ?? NOW}).find(
-    (check) => check.validationId === 'SRC-PRICE-008',
+    (check) => check.errorCode === 'price_base_qty_one_missing',
   )!;
 }
 

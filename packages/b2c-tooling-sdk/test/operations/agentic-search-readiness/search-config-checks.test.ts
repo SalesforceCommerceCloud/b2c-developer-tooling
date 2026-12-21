@@ -27,7 +27,7 @@ function checkMap(dataset: Dataset, options: {siteId?: string; catalogIds?: stri
   if (siteId || catalogIds.length > 0) {
     scoped = prepareDataset(createParsingResult({dataset}), {siteId, catalogIds});
   }
-  return new Map(runSearchConfigChecks(scoped).map((check) => [check.validationId, check]));
+  return new Map(runSearchConfigChecks(scoped).map((check) => [check.errorCode, check]));
 }
 
 function get(map: Map<string, CheckResult>, id: string): CheckResult {
@@ -85,7 +85,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
       const results = checkMap(data);
       expect(results.size).to.equal(3);
       for (const result of results.values()) {
-        expect(result.status, result.validationId).to.equal('failed');
+        expect(result.status, result.errorCode).to.equal('failed');
         expect(result.description).to.equal(result.definition.description);
         expect(result.toJson().description).to.equal(result.definition.description);
       }
@@ -104,7 +104,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         const parsed = await loadInputs([file]);
         expect(parsed.inputErrors).to.deep.equal([]);
         const data = prepareDataset(parsed, {siteId: '', catalogIds: []});
-        const result = get(checkMap(data), 'SRC-CONFIG-REFINEMENT');
+        const result = get(checkMap(data), 'config_refinement_invalid');
         expect(result.status).to.equal('failed');
         expect(result.findings[0].count).to.equal(1);
         expect(result.findings[0].examples[0]).to.contain('store/');
@@ -115,7 +115,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
     it('has stable unassessed checks for an empty dataset', () => {
       const result = checkMap(createDataset());
       expect(new Set(result.keys())).to.deep.equal(
-        new Set(['SRC-CONFIG-REFINEMENT', 'SRC-CONFIG-SORT-REFERENCE', 'SRC-CONFIG-SORT']),
+        new Set(['config_refinement_invalid', 'config_sort_reference', 'config_sort_invalid']),
       );
       expect(new Set([...result.values()].map((check) => check.status))).to.deep.equal(new Set(['not_assessed']));
     });
@@ -125,13 +125,13 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         ...['category', 'price', 'promotion'].map((kind) => definition({type: kind, attribute_id: ''})),
         definition({attribute_id: 'brand', system: 'true'}),
       );
-      const result = get(checkMap(data), 'SRC-CONFIG-REFINEMENT');
+      const result = get(checkMap(data), 'config_refinement_invalid');
       expect(result.status).to.equal('passed');
       expect(result.findings).to.deep.equal([]);
     });
 
     it('needs an attribute ID for an attribute refinement', () => {
-      const result = get(checkMap(catalogData(definition({attribute_id: ''}))), 'SRC-CONFIG-REFINEMENT');
+      const result = get(checkMap(catalogData(definition({attribute_id: ''}))), 'config_refinement_invalid');
       expect(result.status).to.equal('failed');
       expect(result.findings[0].examples[0]).to.contain('no attribute ID');
     });
@@ -141,7 +141,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         definition({sort_mode: 'alphabetical', sort_direction: 'up'}),
         definition({type: 'string'}),
       );
-      const result = get(checkMap(data), 'SRC-CONFIG-REFINEMENT');
+      const result = get(checkMap(data), 'config_refinement_invalid');
       expect(result.status).to.equal('failed');
       expect(result.findings[0].count).to.equal(3);
       data = catalogData(
@@ -149,13 +149,13 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         definition({sort_mode: 'value-count', sort_direction: 'descending'}),
         definition({sort_mode: 'category-position'}),
       );
-      expect(get(checkMap(data), 'SRC-CONFIG-REFINEMENT').status).to.equal('passed');
+      expect(get(checkMap(data), 'config_refinement_invalid').status).to.equal('passed');
     });
 
     it('does not treat an empty explicit refinement setting as omitted', () => {
       const result = get(
         checkMap(catalogData(definition({sort_mode: '', sort_direction: ''}))),
-        'SRC-CONFIG-REFINEMENT',
+        'config_refinement_invalid',
       );
       expect(result.status).to.equal('failed');
       expect(result.findings[0].count).to.equal(2);
@@ -171,7 +171,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         ['hats', 'root'],
         ['outlet', 'root'],
       ]);
-      const result = get(checkMap(data), 'SRC-CONFIG-REFINEMENT');
+      const result = get(checkMap(data), 'config_refinement_invalid');
       expect(result.status).to.equal('passed');
       expect(result.description).to.contain('Required configuration, inheritance');
       // No rule declares an absent required facet to be a configuration defect.
@@ -179,7 +179,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
     });
 
     it('does not read missing exported refinements as a missing configuration claim', () => {
-      const result = get(checkMap(catalogData()), 'SRC-CONFIG-REFINEMENT');
+      const result = get(checkMap(catalogData()), 'config_refinement_invalid');
       expect(result.status).to.equal('not_applicable');
       expect(result.findings).to.deep.equal([]);
     });
@@ -200,7 +200,10 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         ],
         sites: [createSite({siteId: 'SiteUS', source: 'site.xml', catalogId: 'ours'})],
       });
-      const result = get(checkMap(data, {siteId: 'SiteUS', catalogIds: ['other', 'ours']}), 'SRC-CONFIG-REFINEMENT');
+      const result = get(
+        checkMap(data, {siteId: 'SiteUS', catalogIds: ['other', 'ours']}),
+        'config_refinement_invalid',
+      );
       expect(result.status).to.equal('passed');
     });
 
@@ -215,7 +218,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         ],
         sites: [createSite({siteId: 'SiteUS', source: 'site.xml', catalogId: 'ours'})],
       });
-      const result = get(checkMap(data, {siteId: 'SiteUS'}), 'SRC-CONFIG-REFINEMENT');
+      const result = get(checkMap(data, {siteId: 'SiteUS'}), 'config_refinement_invalid');
       expect(result.status).to.equal('not_assessed');
       expect(result.findings).to.deep.equal([]);
       data = createDataset({
@@ -228,7 +231,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
           createCatalog({catalogId: 'ours', source: 'ours.xml'}),
         ],
       });
-      expect(get(checkMap(data), 'SRC-CONFIG-REFINEMENT').status).to.equal('not_assessed');
+      expect(get(checkMap(data), 'config_refinement_invalid').status).to.equal('not_assessed');
     });
 
     it('reports an explicit invalid sort direction and an empty path', () => {
@@ -243,7 +246,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
           }),
         ],
       });
-      const result = get(checkMap(data, {siteId: 'SiteUS'}), 'SRC-CONFIG-SORT');
+      const result = get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_invalid');
       expect(result.status).to.equal('failed');
       expect(result.findings[0].count).to.equal(2);
     });
@@ -266,7 +269,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
           }),
         ],
       });
-      const result = get(checkMap(data, {siteId: 'SiteUS'}), 'SRC-CONFIG-SORT');
+      const result = get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_invalid');
       expect(result.status).to.equal('passed');
       expect(result.findings).to.deep.equal([]);
     });
@@ -284,19 +287,19 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
           }),
         ],
       });
-      expect(get(checkMap(data, {siteId: 'SiteUS'}), 'SRC-CONFIG-SORT').status).to.equal('passed');
+      expect(get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_invalid').status).to.equal('passed');
       data.searchDefinitions = data.searchDefinitions.slice(0, 1);
-      expect(get(checkMap(data, {siteId: 'SiteUS'}), 'SRC-CONFIG-SORT').status).to.equal('not_applicable');
+      expect(get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_invalid').status).to.equal('not_applicable');
     });
 
     it('creates no sorting corrections for an unknown site', () => {
       const data = createDataset({
         searchDefinitions: [raw({kind: 'sorting-rule', rule_id: 'r', directions: ['up']})],
       });
-      const result = get(checkMap(data), 'SRC-CONFIG-SORT');
+      const result = get(checkMap(data), 'config_sort_invalid');
       expect(result.status).to.equal('not_assessed');
       expect(result.findings).to.deep.equal([]);
-      expect(get(checkMap(data, {siteId: 'SiteUS'}), 'SRC-CONFIG-SORT').status).to.equal('failed');
+      expect(get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_invalid').status).to.equal('failed');
     });
 
     it('needs an explicit site for a standalone file even with unrelated site metadata', () => {
@@ -304,7 +307,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         sites: [createSite({siteId: 'SiteUS', source: 'site.xml'})],
         searchDefinitions: [raw({kind: 'sorting-rule', rule_id: 'r', directions: ['up']})],
       });
-      expect(get(checkMap(data), 'SRC-CONFIG-SORT').status).to.equal('not_assessed');
+      expect(get(checkMap(data), 'config_sort_invalid').status).to.equal('not_assessed');
     });
 
     it('keeps a site sorting defect visible next to global rules for an inferred site', () => {
@@ -315,7 +318,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
           raw({kind: 'sorting-rule', scope: 'global', rule_id: 'global-rule', directions: ['ascending']}),
         ],
       });
-      const result = get(checkMap(data), 'SRC-CONFIG-SORT');
+      const result = get(checkMap(data), 'config_sort_invalid');
       expect(result.status).to.equal('failed');
       expect(result.findings[0].count).to.equal(1);
       expect(result.findings[0].examples[0]).to.contain('site-rule');
@@ -336,7 +339,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
           raw({kind: 'sorting-rule', scope: 'global', rule_id: 'global-rule', directions: ['descending']}),
         ],
       });
-      const result = get(checkMap(data), 'SRC-CONFIG-SORT');
+      const result = get(checkMap(data), 'config_sort_invalid');
       expect(result.status).to.equal('passed');
       expect(result.findings).to.deep.equal([]);
       expect(result.missingInputs).to.deep.equal([]);
@@ -350,7 +353,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
           raw({kind: 'sorting-rule', scope: 'global', rule_id: 'global-rule', directions: ['ascending']}),
         ],
       });
-      const result = get(checkMap(data), 'SRC-CONFIG-SORT');
+      const result = get(checkMap(data), 'config_sort_invalid');
       expect(result.status).to.equal('not_assessed');
       expect(result.findings).to.deep.equal([]);
       expect(result.missingInputs.some((gap) => gap.includes('standalone'))).to.equal(true);
@@ -375,7 +378,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         expect(data.inputErrors).to.deep.equal([]);
         expect(data.dataset.sites.map((site) => site.siteId)).to.deep.equal(['SiteUS']);
         expect(data.dataset.searchDefinitions.some((rule) => rule.scope === 'global')).to.equal(true);
-        const result = get(checkMap(data.dataset), 'SRC-CONFIG-SORT');
+        const result = get(checkMap(data.dataset), 'config_sort_invalid');
         expect(result.status).to.equal('failed');
         expect(result.findings[0].count).to.equal(1);
         expect(result.findings[0].examples[0]).to.contain('site-rule');
@@ -395,7 +398,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         const data = await loadInputs([file]);
         expect(data.inputErrors).to.deep.equal([]);
         expect(data.dataset.catalogs[0].refinements).to.have.length(2);
-        const result = get(checkMap(data.dataset), 'SRC-CONFIG-REFINEMENT');
+        const result = get(checkMap(data.dataset), 'config_refinement_invalid');
         expect(result.status).to.equal('failed');
         expect(result.findings[0].count).to.equal(1);
       });
@@ -414,7 +417,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         expect(data.inputErrors).to.deep.equal([]);
         expect(data.dataset.searchDefinitions[0].site_id).to.equal('SiteUS');
         expect(data.dataset.searchDefinitions[0].attribute_paths).to.deep.equal(['']);
-        const result = get(checkMap(data.dataset, {siteId: 'SiteUS'}), 'SRC-CONFIG-SORT');
+        const result = get(checkMap(data.dataset, {siteId: 'SiteUS'}), 'config_sort_invalid');
         expect(result.status).to.equal('failed');
         expect(result.findings[0].count).to.equal(2);
       });

@@ -40,7 +40,7 @@ function checks(dataset: Dataset, options: {siteId?: string; catalogIds?: string
   if (siteId || catalogIds.length > 0) {
     prepared = prepareDataset(createParsingResult({dataset}), {siteId, catalogIds});
   }
-  return Object.fromEntries(runCatalogChecks(prepared).map((check) => [check.validationId, check]));
+  return Object.fromEntries(runCatalogChecks(prepared).map((check) => [check.errorCode, check]));
 }
 
 function categoryDataset(): Dataset {
@@ -96,18 +96,18 @@ describe('search-readiness source scope', () => {
     const parsed = await loadInputs([file]);
     expect(parsed.inputErrors).to.deep.equal([]);
     const result = checks(parsed.dataset);
-    expect(result['SRC-SORT-VALUES'].status).to.equal('not_assessed');
-    expect(result['SRC-SORT-VALUES'].findings).to.deep.equal([]);
-    expect(result['SRC-SORT-VALUES'].missingInputs).to.include('No catalogs available to validate.');
+    expect(result['sort_attr_missing'].status).to.equal('not_assessed');
+    expect(result['sort_attr_missing'].findings).to.deep.equal([]);
+    expect(result['sort_attr_missing'].missingInputs).to.include('No catalogs available to validate.');
   });
 
   it('cannot establish missing product field values from a category-only catalog', () => {
     const dataset = data();
     dataset.catalogs[0].categoryIds = ['shoes'];
     const result = checks(dataset);
-    expect(result['SRC-SORT-VALUES'].status).to.equal('not_assessed');
-    expect(result['SRC-SORT-VALUES'].findings).to.deep.equal([]);
-    expect(result['SRC-SORT-VALUES'].missingInputs).to.include(
+    expect(result['sort_attr_missing'].status).to.equal('not_assessed');
+    expect(result['sort_attr_missing'].findings).to.deep.equal([]);
+    expect(result['sort_attr_missing'].missingInputs).to.include(
       'No product definitions found in the supplied catalogs.',
     );
   });
@@ -123,9 +123,9 @@ describe('search-readiness source scope', () => {
       product('v'),
     );
     const result = checks(dataset);
-    expect(result['SRC-CONTENT-NAME'].status).to.equal('failed');
-    expect(result['SRC-CONTENT-NAME'].findings[0].examples).to.deep.equal(['m']);
-    expect(result['SRC-IMAGE-REQUIRED'].status).to.equal('passed');
+    expect(result['product_name_missing'].status).to.equal('failed');
+    expect(result['product_name_missing'].findings[0].examples).to.deep.equal(['m']);
+    expect(result['missing_image_url'].status).to.equal('passed');
     const scope = buildSourceScope(dataset);
     expect(scope.anchors).to.deep.equal(['g']);
     expect(scope.members.get('g')).to.deep.equal(new Set(['g', 'v']));
@@ -137,7 +137,7 @@ describe('search-readiness source scope', () => {
       product('g', {variants: ['v']}),
       product('v'),
     );
-    expect(checks(dataset)['SRC-CONTENT-NAME'].status).to.equal('passed');
+    expect(checks(dataset)['product_name_missing'].status).to.equal('passed');
     const measurement = analyzeSourceScope(dataset);
     const name = measurement.field_coverage.find((row) => row.field === 'display-name')!;
     expect(name.nonempty).to.equal(1);
@@ -150,7 +150,7 @@ describe('search-readiness source scope', () => {
       product('g', {variants: ['v'], names: {default: 'Group'}}),
       product('v'),
     );
-    expect(checks(dataset)['SRC-CONTENT-REPEATED-NAME'].status).to.equal('review');
+    expect(checks(dataset)['description_equals_name'].status).to.equal('review');
   });
 
   it('keeps the master anchor for mixed group and uncovered variants', () => {
@@ -193,7 +193,7 @@ describe('search-readiness source scope', () => {
     );
     dataset.catalogs[0].categoryIds = ['shoes'];
     dataset.catalogs[0].assignments = [['m', 'shoes']];
-    expect(checks(dataset)['SRC-CATEGORY-REQUIRED'].status).to.equal('passed');
+    expect(checks(dataset)['category_missing_unknown'].status).to.equal('passed');
   });
 
   it('needs activation confirmation for a group with an offline master before a content action', () => {
@@ -203,8 +203,8 @@ describe('search-readiness source scope', () => {
       product('v'),
     );
     const result = checks(dataset);
-    expect(result['SRC-CONTENT-NAME'].status).to.equal('not_assessed');
-    expect(result['SRC-CONTENT-NAME'].findings).to.deep.equal([]);
+    expect(result['product_name_missing'].status).to.equal('not_assessed');
+    expect(result['product_name_missing'].findings).to.deep.equal([]);
   });
 
   it('does not pass content for a group with conflicting master fallbacks', () => {
@@ -214,14 +214,14 @@ describe('search-readiness source scope', () => {
       product('g', {variants: ['v']}),
       product('v'),
     );
-    expect(checks(dataset)['SRC-CONTENT-NAME'].status).to.equal('not_assessed');
+    expect(checks(dataset)['product_name_missing'].status).to.equal('not_assessed');
   });
 
   it('uses category subtree values for a scoped sort', () => {
     const dataset = categoryDataset();
     dataset.catalogs[0].products[0].customAttributes = new Map([['rank', new Map([['default', ['1']]])]]);
     const result = checks(dataset);
-    expect(result['SRC-SORT-VALUES'].status).to.equal('not_assessed');
+    expect(result['sort_attr_missing'].status).to.equal('not_assessed');
     const measurement = analyzeSourceScope(dataset);
     const shoes = measurement.category_coverage.find((row) => row.category_id === 'shoes')!;
     expect(shoes.family_count).to.equal(1);
@@ -257,8 +257,8 @@ describe('search-readiness source scope', () => {
       ],
     });
     const result = checks(dataset, {catalogIds: ['a', 'b']});
-    expect(result['SRC-CONTENT-NAME'].status).to.equal('not_assessed');
-    expect(result['SRC-CONTENT-NAME'].findings).to.deep.equal([]);
+    expect(result['product_name_missing'].status).to.equal('not_assessed');
+    expect(result['product_name_missing'].findings).to.deep.equal([]);
   });
 
   it('creates no customer actions for a union family from conflicting relationships', () => {
@@ -282,12 +282,12 @@ describe('search-readiness source scope', () => {
     });
     const result = checks(dataset, {catalogIds: ['a', 'b']});
     for (const key of [
-      'SRC-LINK-CYCLE',
-      'SRC-CONTENT-NAME',
-      'SRC-CONTENT-SHORT',
-      'SRC-CONTENT-LONG',
-      'SRC-IMAGE-REQUIRED',
-      'SRC-SORT-VALUES',
+      'variation_graph_cycle',
+      'product_name_missing',
+      'content_short_description_coverage',
+      'content_long_description_coverage',
+      'missing_image_url',
+      'sort_attr_missing',
     ]) {
       expect(result[key].status, key).to.equal('not_assessed');
       expect(result[key].findings, key).to.deep.equal([]);
@@ -316,7 +316,7 @@ describe('search-readiness source scope', () => {
         }),
       ],
     });
-    expect(checks(dataset, {catalogIds: ['a', 'b']})['SRC-CONTENT-NAME'].status).to.equal('passed');
+    expect(checks(dataset, {catalogIds: ['a', 'b']})['product_name_missing'].status).to.equal('passed');
   });
 
   it('retains category parents, attribute definitions and repeated field conflicts from the native reader', async () => {
@@ -331,6 +331,6 @@ describe('search-readiness source scope', () => {
     expect(parsed.inputErrors).to.deep.equal([]);
     expect(parsed.dataset.catalogs[0].categoryParents).to.deep.equal(new Map([['boots', 'shoes']]));
     expect(parsed.dataset.catalogs[0].attributeDefinitions.get('color')!.localizable_flag).to.equal('true');
-    expect(checks(parsed.dataset)['SRC-CONTENT-NAME'].status).to.equal('not_assessed');
+    expect(checks(parsed.dataset)['product_name_missing'].status).to.equal('not_assessed');
   });
 });

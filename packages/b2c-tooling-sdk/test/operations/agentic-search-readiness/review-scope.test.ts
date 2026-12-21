@@ -43,7 +43,7 @@ describe('operations/agentic-search-readiness/review-scope', () => {
   type Result = Awaited<ReturnType<typeof review>>;
 
   function checkById(result: Result, id: string) {
-    return result.checks.find((check) => check.validation_id === id)!;
+    return result.checks.find((check) => check.error_code === id)!;
   }
 
   describe('ReviewScopeTests', () => {
@@ -54,8 +54,8 @@ describe('operations/agentic-search-readiness/review-scope', () => {
       );
       const result = await review([file]);
       expect(result.assessment_complete, JSON.stringify(result.review_scope)).to.equal(true);
-      expect(result.review_scope.required_check_ids).to.not.include('SRC-LINK-VARIANT-MISSING');
-      const check = checkById(result, 'SRC-LINK-VARIANT-MISSING');
+      expect(result.review_scope.required_check_ids).to.not.include('variant_definition_missing');
+      const check = checkById(result, 'variant_definition_missing');
       expect(check.status).to.equal('failed');
       expect(check.findings[0].examples).to.deep.equal(['store/sku: variant omitted']);
       expect(check.missing_inputs).to.deep.equal([]);
@@ -78,7 +78,7 @@ describe('operations/agentic-search-readiness/review-scope', () => {
       expect(result.all_registered_checks_assessed).to.equal(false);
       expect(result.review_scope.optional_unassessed_count).to.be.greaterThan(0);
       expect(result.review_scope.incomplete_check_ids).to.deep.equal([]);
-      const missingName = checkById(result, 'SRC-CONTENT-NAME');
+      const missingName = checkById(result, 'product_name_missing');
       expect(missingName.status).to.equal('failed');
       expect(missingName.findings[0].examples).to.deep.equal(['sku']);
     });
@@ -87,7 +87,7 @@ describe('operations/agentic-search-readiness/review-scope', () => {
       const file = write('catalog.xml', '<catalog catalog-id="store"><product product-id=" padded "/></catalog>');
       const result = await review([file]);
       expect(result.assessment_complete).to.equal(true);
-      const check = checkById(result, 'SRC-ID-WHITESPACE');
+      const check = checkById(result, 'invalid_id_format');
       expect([check.status, check.priority]).to.deep.equal(['failed', 'BLOCKING']);
     });
 
@@ -115,7 +115,7 @@ describe('operations/agentic-search-readiness/review-scope', () => {
       const result = await review([file]);
       expect(result.assessment_complete, JSON.stringify(result.review_scope)).to.equal(true);
       expect(result.review_scope.scope_gaps).to.deep.equal([]);
-      expect(result.review_scope.required_check_ids).to.not.include('SRC-PRICE-006');
+      expect(result.review_scope.required_check_ids).to.not.include('price_parent_missing');
     });
 
     it('a missing price book parent does not prevent the source review', async () => {
@@ -125,8 +125,8 @@ describe('operations/agentic-search-readiness/review-scope', () => {
       );
       const result = await review([file]);
       expect(result.assessment_complete, JSON.stringify(result.review_scope)).to.equal(true);
-      expect(result.review_scope.required_check_ids).to.not.include('SRC-PRICE-006');
-      const check = checkById(result, 'SRC-PRICE-006');
+      expect(result.review_scope.required_check_ids).to.not.include('price_parent_missing');
+      const check = checkById(result, 'price_parent_missing');
       expect(check.status).to.equal('failed');
       expect(check.priority).to.equal('WARNING');
       expect(check.findings[0].examples).to.deep.equal(['usd: parent omitted']);
@@ -141,12 +141,12 @@ describe('operations/agentic-search-readiness/review-scope', () => {
         </catalog>`,
       );
       const result = await review([file]);
-      const check = checkById(result, 'SRC-CONTENT-PLACEHOLDER');
+      const check = checkById(result, 'content_placeholder');
       expect(check.status).to.equal('review');
       expect(check.findings).to.not.be.empty;
       expect(check.missing_inputs).to.not.be.empty;
       expect(result.assessment_complete).to.equal(true);
-      expect(result.review_scope.required_check_ids).to.not.include(check.validation_id);
+      expect(result.review_scope.required_check_ids).to.not.include(check.error_code);
     });
 
     it('the default multi-catalog scope can complete', async () => {
@@ -176,16 +176,11 @@ describe('operations/agentic-search-readiness/review-scope', () => {
     it('only established failed identity rules are blocking', () => {
       const priority = (id: string, status: 'failed' | 'not_assessed') =>
         new CheckResult({definition: CHECK_DEFINITIONS.get(id)!, status, description: 'Observed'}).toJson().priority;
-      for (const key of [
-        'SRC-ID-INTERNAL-WHITESPACE',
-        'SRC-ID-NON-ASCII',
-        'SRC-IMAGE-COMPATIBILITY',
-        'SRC-ID-DUPLICATE',
-      ]) {
+      for (const key of ['id_whitespace', 'id_non_ascii', 'image_missing_extension', 'id_duplicate']) {
         expect(priority(key, 'failed'), key).to.equal('WARNING');
       }
-      expect(priority('SRC-ID-EMPTY', 'failed')).to.equal('BLOCKING');
-      expect(priority('SRC-ID-EMPTY', 'not_assessed')).to.equal('WARNING');
+      expect(priority('missing_id', 'failed')).to.equal('BLOCKING');
+      expect(priority('missing_id', 'not_assessed')).to.equal('WARNING');
     });
   });
 });

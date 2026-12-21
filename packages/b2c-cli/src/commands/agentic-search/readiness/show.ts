@@ -50,14 +50,14 @@ export default class AgenticSearchReadinessShow extends BaseCommand<typeof Agent
 
   static examples = [
     '<%= config.bin %> <%= command.id %> ./exports/reports/20260115-120000-1a2b3c',
-    '<%= config.bin %> <%= command.id %> ./readiness-report --check SRC-IMAGE-REQUIRED',
+    '<%= config.bin %> <%= command.id %> ./readiness-report --check missing_image_url',
     '<%= config.bin %> <%= command.id %> ./readiness-report --json',
   ];
 
   static flags = {
     ...BaseCommand.baseFlags,
     check: Flags.string({
-      description: 'Show the details of this check (validation ID, for example SRC-IMAGE-REQUIRED)',
+      description: 'Show the details of this check (error code, for example missing_image_url)',
     }),
   };
 
@@ -74,9 +74,9 @@ export default class AgenticSearchReadinessShow extends BaseCommand<typeof Agent
     const directory =
       fs.existsSync(location) && fs.statSync(location).isDirectory() ? location : path.dirname(location);
     if (this.flags.check) {
-      const id = this.flags.check.toUpperCase();
-      const check = report.checks.find((item) => item.validation_id === id);
-      if (!check) throw reviewFailure(`The report has no check ${safe(this.flags.check)}.`);
+      const errorCode = this.flags.check.toLowerCase();
+      const check = report.checks.find((item) => item.error_code === errorCode);
+      if (!check) throw reviewFailure(`The report has no check with error code ${safe(this.flags.check)}.`);
       if (!this.jsonEnabled()) this.printCheck(report, check, directory);
       return check;
     }
@@ -85,9 +85,9 @@ export default class AgenticSearchReadinessShow extends BaseCommand<typeof Agent
   }
 
   private printCheck(report: ReadinessReport, check: ReportCheck, directory: string): void {
-    const row = findingRows(report).find((item) => item.validation_id === check.validation_id);
+    const row = findingRows(report).find((item) => item.error_code === check.error_code);
     const scope = check.affected_scope;
-    ux.stdout(`${safe(check.validation_id)}: ${safe(check.title)}`);
+    ux.stdout(`${safe(check.error_code)}: ${safe(check.title)}`);
     ux.stdout(`Status: ${STATUS_LABELS[check.status] ?? safe(check.status)} · ${safe(check.priority)}`);
     if (check.customer_advice.importance) ux.stdout(`Importance: ${safe(check.customer_advice.importance)}`);
     ux.stdout(`\n${safe(check.description)}`);
@@ -144,7 +144,7 @@ export default class AgenticSearchReadinessShow extends BaseCommand<typeof Agent
     }
     if (check.affected_identifiers_available && report.affected_entities_file) {
       const file = path.join(directory, path.basename(report.affected_entities_file));
-      ux.stdout(`\nEvery affected item (rows with validation_id ${safe(check.validation_id)}): ${file}`);
+      ux.stdout(`\nEvery affected item (rows with error_code ${safe(check.error_code)}): ${file}`);
     }
   }
 
@@ -171,31 +171,31 @@ export default class AgenticSearchReadinessShow extends BaseCommand<typeof Agent
     }
 
     const rows = findingRows(report);
-    const missingInputs = new Map(report.checks.map((check) => [check.validation_id, check.missing_inputs.length]));
+    const missingInputs = new Map(report.checks.map((check) => [check.error_code, check.missing_inputs.length]));
     ux.stdout(`\nFlagged checks: ${rows.length > 0 ? rows.length : 'none'}`);
     for (const row of rows) {
-      const gaps = missingInputs.get(row.validation_id) ?? 0;
+      const gaps = missingInputs.get(row.error_code) ?? 0;
       const also = gaps > 0 ? ` [also ${plural(gaps, 'missing input')}; the rest was not verified]` : '';
       ux.stdout(
-        `  ${row.priority.padEnd(8)} ${row.validation_id.padEnd(28)} ${safe(row.title)} (${safe(affectedExtent(row)[0])})${also}`,
+        `  ${row.priority.padEnd(8)} ${row.error_code.padEnd(37)} ${safe(row.title)} (${safe(affectedExtent(row)[0])})${also}`,
       );
     }
 
     const required = new Set(report.review_scope.required_check_ids);
     const unassessed = report.checks
       .filter((check) => check.status === 'not_assessed')
-      .sort((a, b) => Number(!required.has(a.validation_id)) - Number(!required.has(b.validation_id)));
+      .sort((a, b) => Number(!required.has(a.error_code)) - Number(!required.has(b.error_code)));
     if (unassessed.length > 0) {
       ux.stdout(`\nNot assessed: ${unassessed.length}`);
       for (const check of unassessed) {
         const markers: string[] = [];
-        if (required.has(check.validation_id)) markers.push('required for this review');
+        if (required.has(check.error_code)) markers.push('required for this review');
         const named = check.missing_inputs.filter((input) => NAMED_ITEM.test(input)).length;
         if (named > 0) {
           markers.push(`stopped by ${plural(named, 'named item')}; how much else was compared is not reported`);
         }
         const marker = markers.length > 0 ? ` [${markers.join('; ')}]` : '';
-        ux.stdout(`  ${check.validation_id.padEnd(37)} ${safe(check.title)}${marker}`);
+        ux.stdout(`  ${check.error_code.padEnd(37)} ${safe(check.title)}${marker}`);
         const [reason, ...others] = check.missing_inputs;
         if (reason) {
           const more = others.length > 0 ? ` (and ${others.length} more)` : '';
@@ -204,7 +204,7 @@ export default class AgenticSearchReadinessShow extends BaseCommand<typeof Agent
       }
     }
     ux.stdout(
-      `\nDetails of one check: ${this.config.bin} agentic-search readiness show ${directory} --check <validation ID>`,
+      `\nDetails of one check: ${this.config.bin} agentic-search readiness show ${directory} --check <error code>`,
     );
     ux.stdout(`Full report: ${path.join(directory, 'results.html')}`);
   }

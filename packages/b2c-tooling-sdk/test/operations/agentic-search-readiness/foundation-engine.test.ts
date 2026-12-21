@@ -33,14 +33,14 @@ describe('operations/agentic-search-readiness/foundation-engine', () => {
   }
 
   function checkById(result: Awaited<ReturnType<typeof assess>>, id: string) {
-    return result.checks.find((check) => check.validation_id === id)!;
+    return result.checks.find((check) => check.error_code === id)!;
   }
 
   describe('FoundationEngineTests', () => {
     it('catalog registration retains the existing contract and unique IDs', async () => {
       const result = await assess('<catalog catalog-id="master"><product product-id="p"/></catalog>');
-      const ids = result.checks.map((check) => check.validation_id);
-      expect(ids).to.include('SRC-ID-EMPTY');
+      const ids = result.checks.map((check) => check.error_code);
+      expect(ids).to.include('missing_id');
       expect(ids).to.not.include('INPUT-001');
       expect(ids).to.have.length(new Set(ids).size);
       expect(runCatalogChecks(createDataset())).to.have.length(28);
@@ -51,7 +51,7 @@ describe('operations/agentic-search-readiness/foundation-engine', () => {
         '<catalog catalog-id="master"><product/><product product-id=""/>' +
           '<product product-id="  "/><product product-id="valid"/></catalog>',
       );
-      const check = checkById(result, 'SRC-ID-EMPTY');
+      const check = checkById(result, 'missing_id');
       expect(check.title).to.equal('Missing Product ID');
       expect(check.status).to.equal('failed');
       expect(check.priority).to.equal('BLOCKING');
@@ -67,13 +67,13 @@ describe('operations/agentic-search-readiness/foundation-engine', () => {
           '<product product-id="色-é"/><product product-id="p😀"/></catalog>',
       );
       expect(result).to.not.have.property('input_errors');
-      expect(checkById(result, 'SRC-ID-EMPTY').status).to.equal('passed');
+      expect(checkById(result, 'missing_id').status).to.equal('passed');
       expect(result.assessment_complete).to.equal(true);
     });
 
     it('an empty native catalog retains the existing no-empty-ID finding behavior', async () => {
       const result = await assess('<catalog catalog-id="master"/>');
-      const empty = checkById(result, 'SRC-ID-EMPTY');
+      const empty = checkById(result, 'missing_id');
       expect(empty.status).to.equal('not_assessed');
       expect(empty.findings).to.be.empty;
     });
@@ -83,7 +83,7 @@ describe('operations/agentic-search-readiness/foundation-engine', () => {
         '<catalog xmlns="urn:sfcc:catalog" catalog-id="master">' +
           '<product product-id="set"><set-products><product/></set-products></product></catalog>',
       );
-      expect(checkById(result, 'SRC-ID-EMPTY').status).to.equal('passed');
+      expect(checkById(result, 'missing_id').status).to.equal('passed');
       expect(result.measurements.product_definitions).to.equal(1);
     });
 
@@ -101,7 +101,7 @@ describe('operations/agentic-search-readiness/foundation-engine', () => {
     it('the source hash and tool and schema versions are preserved', async () => {
       const content = '<catalog catalog-id="master"><product product-id="p"/></catalog>';
       const result = await assess(content);
-      expect(result.schema_version).to.equal(1);
+      expect(result.schema_version).to.equal(2);
       expect(result.tool_version).to.equal(RULES_VERSION);
       expect(result.sources).to.have.length(1);
       expect(result.sources[0].sha256).to.equal(createHash('sha256').update(content).digest('hex'));

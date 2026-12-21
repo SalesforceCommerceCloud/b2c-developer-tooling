@@ -18,14 +18,14 @@ import {
 import {runSearchConfigChecks} from '../../../src/operations/agentic-search-readiness/search-config-checks.js';
 
 const ADVANCED_IDS = new Set([
-  'SRC-ATTR-TYPE',
-  'SRC-ATTR-ALLOWED',
-  'SRC-ATTR-BOUNDS',
-  'SRC-ATTR-PATTERN',
-  'SRC-ATTR-REQUIRED',
-  'SRC-CONFIG-REFINEMENT',
-  'SRC-CONFIG-SORT',
-  'SRC-CONFIG-SORT-REFERENCE',
+  'attribute_type_mismatch',
+  'attribute_value_not_allowed',
+  'attribute_value_out_of_bounds',
+  'attribute_value_pattern_mismatch',
+  'attribute_required_missing',
+  'config_refinement_invalid',
+  'config_sort_invalid',
+  'config_sort_reference',
 ]);
 
 function dataset() {
@@ -47,9 +47,9 @@ describe('operations/agentic-search-readiness/advanced-definition-contract', () 
     it('uses the canonical definition for every advanced result', async () => {
       const data = dataset();
       const results = [...(await runAttributeChecks(data)), ...runSearchConfigChecks(data)];
-      expect(new Set(results.map((result) => result.definition.validationId))).to.deep.equal(ADVANCED_IDS);
+      expect(new Set(results.map((result) => result.definition.errorCode))).to.deep.equal(ADVANCED_IDS);
       for (const result of results) {
-        const id = result.definition.validationId;
+        const id = result.definition.errorCode;
         expect(result, id).to.be.instanceOf(CheckResult);
         expect(result.definition, id).to.equal(CHECK_DEFINITIONS.get(id));
         expect(result.definition.description, id).to.not.equal('');
@@ -63,14 +63,14 @@ describe('operations/agentic-search-readiness/advanced-definition-contract', () 
 
     it('keeps the partner error codes and Business Manager steps of the advanced definitions', () => {
       const expectedCodes: Record<string, string> = {
-        'SRC-ATTR-TYPE': 'attribute_type_mismatch',
-        'SRC-ATTR-ALLOWED': 'attribute_enum_value_invalid',
-        'SRC-ATTR-BOUNDS': 'attribute_constraint_mismatch',
-        'SRC-ATTR-PATTERN': 'attribute_pattern_mismatch',
-        'SRC-ATTR-REQUIRED': 'required_attribute_value_missing',
-        'SRC-CONFIG-REFINEMENT': 'refinement_settings_invalid',
-        'SRC-CONFIG-SORT': 'sorting_settings_invalid',
-        'SRC-CONFIG-SORT-REFERENCE': 'sorting_reference_missing',
+        attribute_type_mismatch: 'attribute_type_mismatch',
+        attribute_value_not_allowed: 'attribute_value_not_allowed',
+        attribute_value_out_of_bounds: 'attribute_value_out_of_bounds',
+        attribute_value_pattern_mismatch: 'attribute_value_pattern_mismatch',
+        attribute_required_missing: 'attribute_required_missing',
+        config_refinement_invalid: 'config_refinement_invalid',
+        config_sort_invalid: 'config_sort_invalid',
+        config_sort_reference: 'config_sort_reference',
       };
       expect(new Set(Object.keys(expectedCodes))).to.deep.equal(ADVANCED_IDS);
       for (const [id, code] of Object.entries(expectedCodes)) {
@@ -78,8 +78,10 @@ describe('operations/agentic-search-readiness/advanced-definition-contract', () 
         expect(definition.errorCode, id).to.equal(code);
         expect(definition.steps.length, id).to.be.at.least(2);
       }
-      expect(CHECK_DEFINITIONS.get('SRC-ATTR-ALLOWED')!.steps[1]).to.contain('translated display labels');
-      expect(CHECK_DEFINITIONS.get('SRC-CONFIG-REFINEMENT')!.steps[1]).to.contain('inherited and blocked refinements');
+      expect(CHECK_DEFINITIONS.get('attribute_value_not_allowed')!.steps[1]).to.contain('translated display labels');
+      expect(CHECK_DEFINITIONS.get('config_refinement_invalid')!.steps[1]).to.contain(
+        'inherited and blocked refinements',
+      );
     });
 
     it('registers the advanced checks once in the engine without changing the output schema', async () => {
@@ -89,12 +91,12 @@ describe('operations/agentic-search-readiness/advanced-definition-contract', () 
         siteId: '',
       });
       const {checks} = result;
-      const ids = checks.map((check) => check.validation_id);
+      const ids = checks.map((check) => check.error_code);
       expect(ids).to.have.length(new Set(ids).size);
       for (const id of ADVANCED_IDS) expect(ids).to.include(id);
       expect(new Set(ids)).to.deep.equal(new Set(CHECK_DEFINITIONS.keys()));
-      expect(result.schema_version).to.equal(1);
-      const invalid = checks.find((check) => check.validation_id === 'SRC-ATTR-TYPE')!;
+      expect(result.schema_version).to.equal(2);
+      const invalid = checks.find((check) => check.error_code === 'attribute_type_mismatch')!;
       expect(invalid.status).to.equal('failed');
       expect(invalid.findings[0].count).to.equal(1);
       expect(invalid.findings[0].examples[0]).to.contain('count');

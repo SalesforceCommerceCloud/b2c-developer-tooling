@@ -93,7 +93,7 @@ describe('agentic-search readiness check', () => {
       assessment_complete: false,
       review_scope: {
         ...sampleReport().review_scope,
-        incomplete_check_ids: ['SRC-INV-001'],
+        incomplete_check_ids: ['inventory_duplicate_records'],
         scope_gaps: ['Select one site from the site-export archive', 'Line\u001Bbreak'],
       },
     });
@@ -109,7 +109,7 @@ describe('agentic-search readiness check', () => {
   });
 
   it('returns the report directory and report in JSON mode', async () => {
-    const report = sampleReport({checks: [reportCheck({validation_id: 'SRC-ID-EMPTY'})], counts: {passed: 1}});
+    const report = sampleReport({checks: [reportCheck({error_code: 'missing_id'})], counts: {passed: 1}});
     const command = await createCommand(['exports'], {}, true);
     sinon.stub(command.operations, 'reviewExports').resolves({reportDirectory: 'out', report});
 
@@ -163,7 +163,12 @@ describe('agentic-search readiness check', () => {
     expect(written).to.deep.equal(result.report);
     expect(written.site_id).to.equal('RefArch');
     expect(written.checks).to.have.length(59);
-    const whitespace = written.checks.find((check: any) => check.validation_id === 'SRC-ID-WHITESPACE');
+    expect(JSON.stringify(written)).not.to.include('validation_id');
+    expect(written.checks.every((check: any) => typeof check.error_code === 'string')).to.equal(true);
+    const csvHeader = fs.readFileSync(path.join(reportDirectory, 'checks.csv'), 'utf8').split('\n')[0].split(',');
+    expect(csvHeader).to.include('error_code');
+    expect(csvHeader).not.to.include('validation_id');
+    const whitespace = written.checks.find((check: any) => check.error_code === 'invalid_id_format');
     expect(whitespace.status).to.equal('failed');
     expect(process.exitCode).to.equal(1);
   });

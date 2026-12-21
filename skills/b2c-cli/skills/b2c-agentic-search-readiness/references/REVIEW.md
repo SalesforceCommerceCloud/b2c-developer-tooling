@@ -54,14 +54,14 @@ Printed under "Warnings" by `show`, and listed in the HTML report. They are abou
 
 ## Checks not assessed
 
-Each check not assessed lists its missing inputs (`missing_inputs`, shown as "needs" in the `show` summary and in full with `show --check <ID>`). Sort it into one of these, and say which:
+Each check not assessed lists its missing inputs (`missing_inputs`, shown as "needs" in the `show` summary and in full with `show --check <error_code>`). Sort it into one of these, and say which:
 
 1. **An export is missing.** The missing input names an export or a setting that one holds: "Supply the site's Business Manager sorting-rule export", "The supplied site export does not identify its assigned inventory list". Getting that export and running again can complete the check. Name the export, and point to [EXPORTS.md](EXPORTS.md).
 2. **The data doesn't record it.** The missing input is a business decision: launch languages, content fallback, required attributes, which products must be in stock, the intended inventory list, the primary price book, expected currencies. Exports can't establish customer intent, so running again won't change it. Note it as a question for the merchant or the onboarding team, and don't guess the answer from the settings.
 3. **Specific products stopped the check.** The missing inputs name products or values in quotes, for example "Review product 'X' and provide the variation attribute definitions". The summary marks these "stopped by N named items". The check ran across the supplied data, and these items kept it from completing.
    - Say plainly that the check ran and these items stopped it, and name them (`--check` lists the first 10 and how many more there are).
    - The report doesn't say how much else the check compared, or what it found there. Don't call the rest passed, and don't estimate a count.
-   - The cause can be worth a look in itself. A common one: base products that list variants but have no variation attributes. That stops all five variation checks (`SRC-VAR-*`) at once. The checker doesn't raise it as a finding, so present it as something to review with the site owner, not as a defect.
+   - The cause can be worth a look in itself. A common one: base products that list variants but have no variation attributes. That stops all five variation checks (`variation_definition_invalid`, `variation_value_missing`, `variation_value_invalid`, `variation_combination_duplicate`, and `variation_group_mismatch`) at once. The checker doesn't raise it as a finding, so present it as something to review with the site owner, not as a defect.
 
 A finding can also carry missing inputs. The summary marks it "also N missing inputs; the rest was not verified", and `--check` lists them under "Not verified; still needs": the finding is real, but it covers only the part of the data the check could compare.
 
@@ -78,9 +78,11 @@ From the checker's own coverage notes:
 
 ## Files in the report folder
 
+Reports use schema version 2. If `show` rejects a report generated with an earlier version, rerun `b2c agentic-search readiness check` with the original exports to generate a new report.
+
 | File | Use |
 |---|---|
 | `results.html` | The report for people: findings by area, evidence, next steps, and checks not completed. Open it in a browser. |
 | `results.json` | Everything, for tools. Read it with `b2c agentic-search readiness show` (add `--json` for the data), not by printing it. |
 | `checks.csv` | One row per check: status, severity, counts. Good for the onboarding team. |
-| `affected-products.csv` | Every affected product per check (`validation_id` column). Point the user to it; don't print it. Present only when a check has affected products. |
+| `affected-products.csv` | Every affected product per check (`error_code` column). Point the user to it; don't print it. Present only when a check has affected products. |

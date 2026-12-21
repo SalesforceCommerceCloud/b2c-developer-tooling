@@ -50,7 +50,7 @@ const details = (...ids: string[]): AttributeGroup => ({
   attributes: ids.map((attributeId) => ({attributeId, system: false})),
 });
 const byId = (checks: CheckResult[]): Record<string, CheckResult> =>
-  Object.fromEntries(checks.map((check) => [check.validationId, check]));
+  Object.fromEntries(checks.map((check) => [check.errorCode, check]));
 const entityIds = (check: CheckResult): Set<string> =>
   new Set(check.affectedEntities.map((entity) => entity.productId));
 const mandatoryMaterial = (): ReturnType<typeof defn> =>
@@ -187,7 +187,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           productAttributeDefinitions: [mandatoryMaterial()],
           productAttributeGroups: [details('material')],
         });
-        const check = byId(await runAttributeChecks(data))['SRC-ATTR-REQUIRED'];
+        const check = byId(await runAttributeChecks(data))['attribute_required_missing'];
         expect(check.status).to.equal(excluded ? 'passed' : 'review');
         expect(entityIds(check)).to.deep.equal(excluded ? new Set() : new Set(['missing']));
         expect(check.affectedScope!.assessedCount).to.equal(excluded ? 1 : 3);
@@ -219,7 +219,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           productAttributeDefinitions: [mandatoryMaterial()],
           productAttributeGroups: [details('material')],
         });
-        const check = byId(await runAttributeChecks(data))['SRC-ATTR-REQUIRED'];
+        const check = byId(await runAttributeChecks(data))['attribute_required_missing'];
         expect(check.status, source).to.equal('passed');
         expect(check.affectedScope!.assessedCount).to.equal(1);
         expect(check.findings).to.have.length(0);
@@ -237,8 +237,8 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         productAttributeGroups: [details('material')],
       });
       const checks = byId(await runAttributeChecks(data));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('review');
-      expect(checks['SRC-ATTR-REQUIRED'].findings.length).to.be.greaterThan(0);
+      expect(checks['attribute_required_missing'].status).to.equal('review');
+      expect(checks['attribute_required_missing'].findings.length).to.be.greaterThan(0);
     });
 
     it('keeps explicit groups separate from base owners in prepared relationships', () => {
@@ -378,7 +378,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
     it('treats absent and blank values as source review observations', async () => {
       for (const body of ['', value(''), value('   ')]) {
         const [, checks] = await assess(product('p', body));
-        const check = checks['SRC-ATTR-REQUIRED'];
+        const check = checks['attribute_required_missing'];
         expect(check.status).to.equal('review');
         expect(check.findings[0].count).to.equal(1);
         expect(check.findings[0].examples[0]).to.include(
@@ -395,20 +395,20 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
     it('assesses an applicable empty mandatory field', async () => {
       const [data, checks] = await assess(product('p'));
       expect(data.productAttributeGroups[0].groupId).to.equal('details');
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('review');
       expect(check.findings.length).to.be.greaterThan(0);
     });
 
     it('does not apply a mandatory flag without a group to every product', async () => {
       const [, checks] = await assess(product('p'), {groups: ''});
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('not_assessed');
-      expect(checks['SRC-ATTR-REQUIRED'].findings).to.have.length(0);
+      expect(checks['attribute_required_missing'].status).to.equal('not_assessed');
+      expect(checks['attribute_required_missing'].findings).to.have.length(0);
     });
 
     it('applies a global group when there is no classification', async () => {
       const [, checks] = await assess(product('p', value('cotton')));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
     });
 
     it('lets a category group replace a global group of the same ID', async () => {
@@ -418,7 +418,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         definitions:
           definition() + '<attribute-definition attribute-id="other"><type>string</type></attribute-definition>',
       });
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
       expect(mandatoryFor(data)).to.deep.equal([new Set(), [], new Set()]);
     });
 
@@ -430,7 +430,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         groups: '',
         categories,
       });
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
       expect(mandatoryFor(data)).to.deep.equal([new Set(), [], new Set()]);
     });
 
@@ -440,7 +440,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         '<category-assignment product-id="p" category-id="store"><primary-flag>true</primary-flag></category-assignment>';
       const [data, checks] = await assess(product('p'), {categories});
       expect(data.catalogs[0].products[0].classificationCategoryId).to.equal('');
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('review');
+      expect(checks['attribute_required_missing'].status).to.equal('review');
       expect(mandatoryFor(data)).to.deep.equal([new Set(['material']), [], new Set()]);
     });
 
@@ -448,7 +448,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       const [, checks] = await assess(
         product('p', '<classification-category catalog-id="other">leaf</classification-category>'),
       );
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('not_assessed');
       expect(check.missingInputs).to.deep.equal([
         'Export catalog "other" from Business Manager and include it in the data set. Products reference this missing catalog: p',
@@ -478,25 +478,35 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           groups: group('global-only') + group('material', 'known'),
           categories,
         });
-        const required = checks['SRC-ATTR-REQUIRED'];
+        const required = checks['attribute_required_missing'];
         const expected = !definitions
           ? 'a-group, global-only, material, shared, value-only, z-group.'
           : 'a-group, global-only, shared, value-only, z-group.';
         expect(required.missingInputs).to.deep.equal([prefix + expected]);
         expect(required.status).to.equal(definitions ? 'review' : 'not_assessed');
         if (definitions) expect(entityIds(required)).to.deep.equal(new Set(['one', 'two', 'global']));
-        for (const validationId of ['SRC-ATTR-TYPE', 'SRC-ATTR-ALLOWED', 'SRC-ATTR-BOUNDS', 'SRC-ATTR-PATTERN']) {
-          expect(checks[validationId].missingInputs).to.deep.equal([`${prefix}shared, value-only.`]);
+        for (const errorCode of [
+          'attribute_type_mismatch',
+          'attribute_value_not_allowed',
+          'attribute_value_out_of_bounds',
+          'attribute_value_pattern_mismatch',
+        ]) {
+          expect(checks[errorCode].missingInputs).to.deep.equal([`${prefix}shared, value-only.`]);
         }
       }
     });
 
     it('does not let group-only unknown definitions affect value checks', async () => {
       const [, checks] = await assess(product('p'), {groups: group() + group('unknown', 'other')});
-      expect(checks['SRC-ATTR-REQUIRED'].missingInputs).to.deep.equal([`${MISSING_SITE_METADATA}unknown.`]);
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('review');
-      for (const validationId of ['SRC-ATTR-TYPE', 'SRC-ATTR-ALLOWED', 'SRC-ATTR-BOUNDS', 'SRC-ATTR-PATTERN']) {
-        expect(checks[validationId].missingInputs).to.have.length(0);
+      expect(checks['attribute_required_missing'].missingInputs).to.deep.equal([`${MISSING_SITE_METADATA}unknown.`]);
+      expect(checks['attribute_required_missing'].status).to.equal('review');
+      for (const errorCode of [
+        'attribute_type_mismatch',
+        'attribute_value_not_allowed',
+        'attribute_value_out_of_bounds',
+        'attribute_value_pattern_mismatch',
+      ]) {
+        expect(checks[errorCode].missingInputs).to.have.length(0);
       }
     });
 
@@ -509,7 +519,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           definition() + definition('conflict') + definition('conflict', '<localizable-flag>true</localizable-flag>'),
         groups: group() + group('conflict', 'conflict') + group('group-only', 'unknown'),
       });
-      const required = checks['SRC-ATTR-REQUIRED'];
+      const required = checks['attribute_required_missing'];
       expect(required.missingInputs).to.deep.equal([
         "The site metadata doesn't contain definitions for these product custom attributes: group-only, value-only.",
         'Product metadata defines multiple attribute definitions with different properties: conflict',
@@ -574,8 +584,8 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         productAttributeDefinitions: [defn({attribute_id: 'known', type: 'string'})],
       });
       for (const check of await runAttributeChecks(data)) {
-        const expected = check.validationId === 'SRC-ATTR-REQUIRED' ? 'group-only, value-only.' : 'value-only.';
-        expect(check.missingInputs, check.validationId).to.deep.equal([MISSING_SITE_METADATA + expected]);
+        const expected = check.errorCode === 'attribute_required_missing' ? 'group-only, value-only.' : 'value-only.';
+        expect(check.missingInputs, check.errorCode).to.deep.equal([MISSING_SITE_METADATA + expected]);
         expect(check.affectedScope!.excludedCount).to.equal(2);
       }
     });
@@ -586,7 +596,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         product('a', '<classification-category catalog-id="other">leaf</classification-category>') +
         product('b', '<classification-category catalog-id="another">leaf</classification-category>');
       const [, checks] = await assess(body);
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('not_assessed');
       expect(check.findings).to.deep.equal([]);
       expect(check.missingInputs).to.deep.equal([
@@ -603,7 +613,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         '<classification-category>no-details</classification-category><variations><variants><variant product-id="sku"/></variants></variations>',
       );
       const [, checks] = await assess(master + product('sku'), {categories});
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
     });
 
     it('keeps the own classification of a variation group instead of the master category', async () => {
@@ -614,7 +624,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         '<classification-category>no-details</classification-category><variations><variation-groups><variation-group product-id="g"/></variation-groups></variations>',
       );
       const [, checks] = await assess(master + product('g'), {categories});
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('review');
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['g']);
     });
@@ -635,12 +645,16 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         productAttributeGroups: [details('material')],
       });
       let checks = byId(await runAttributeChecks(data));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
-      expect(checks['SRC-ATTR-REQUIRED'].missingInputs.some((gap) => gap.includes('conflicting'))).to.equal(false);
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].missingInputs.some((gap) => gap.includes('conflicting'))).to.equal(
+        false,
+      );
       row.classificationCategoryId = 'other';
       checks = byId(await runAttributeChecks(data));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('not_assessed');
-      expect(checks['SRC-ATTR-REQUIRED'].missingInputs.some((gap) => gap.includes('conflicting'))).to.equal(true);
+      expect(checks['attribute_required_missing'].status).to.equal('not_assessed');
+      expect(checks['attribute_required_missing'].missingInputs.some((gap) => gap.includes('conflicting'))).to.equal(
+        true,
+      );
     });
 
     it('lets a variant inherit a master value', async () => {
@@ -649,7 +663,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         value('cotton') + '<variations><variants><variant product-id="sku"/></variants></variations>',
       );
       const [, checks] = await assess(master + product('sku'));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
     });
 
     it('lets variation groups supply only their own variants', async () => {
@@ -663,7 +677,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         value('silk') + '<variations><variants><variant product-id="sku"/></variants></variations>',
       );
       const [, checks] = await assess(master + grouped + product('sku'));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
     });
 
     it('does not treat a master variation attribute as a missing selected value', async () => {
@@ -672,7 +686,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         '<variations><attributes><variation-attribute attribute-id="material" variation-attribute-id="texture"><variation-attribute-values><variation-attribute-value value="cotton"/></variation-attribute-values></variation-attribute></attributes><variants><variant product-id="sku"/></variants></variations>',
       );
       const [, checks] = await assess(master + product('sku', value('cotton')));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
     });
 
     it('lets a group-only master also define dimensions without selected values', async () => {
@@ -681,7 +695,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         '<variations><attributes><variation-attribute attribute-id="material" variation-attribute-id="texture"/></attributes><variation-groups><variation-group product-id="g"/></variation-groups></variations>',
       );
       const [, checks] = await assess(master + product('g', value('cotton')));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
     });
 
     it('does not let a native metadata default fill a product value', async () => {
@@ -689,7 +703,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       const [data, checks] = await assess(product('p'), {
         definitions: definition('material', '<default-value>cotton</default-value>'),
       });
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('review');
+      expect(checks['attribute_required_missing'].status).to.equal('review');
       expect(data.catalogs[0].products[0].customAttributes).to.deep.equal(new Map());
     });
 
@@ -697,7 +711,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       const enumeration =
         '<attribute-definition attribute-id="material"><type>enum-of-string</type><mandatory-flag>true</mandatory-flag><value-definitions><value-definition default="true"><value>cotton</value></value-definition></value-definitions></attribute-definition>';
       const [data, checks] = await assess(product('p'), {definitions: enumeration});
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('review');
+      expect(checks['attribute_required_missing'].status).to.equal('review');
       expect(data.catalogs[0].products[0].customAttributes).to.deep.equal(new Map());
     });
 
@@ -705,7 +719,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       const [, checks] = await assess(product('p'), {
         definitions: definition('material', '<localizable-flag>true</localizable-flag>'),
       });
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('not_assessed');
+      expect(checks['attribute_required_missing'].status).to.equal('not_assessed');
     });
 
     it('does not assess a localized value with a confirmed locale or default fallback', async () => {
@@ -713,7 +727,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         const [, checks] = await assess(product('p', value('cotton', 'material', attributes)), {
           definitions: definition('material', '<localizable-flag>true</localizable-flag>'),
         });
-        expect(checks['SRC-ATTR-REQUIRED'].status, attributes).to.equal('not_assessed');
+        expect(checks['attribute_required_missing'].status, attributes).to.equal('not_assessed');
       }
     });
 
@@ -721,8 +735,8 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       const [, missing] = await assess(product('p', value('cotton', 'material', 'xml:lang="en"')), {
         definitions: definition('material', '<localizable-flag>true</localizable-flag>'),
       });
-      expect(missing['SRC-ATTR-REQUIRED'].status).to.equal('not_assessed');
-      expect(missing['SRC-ATTR-REQUIRED'].missingInputs.some((gap) => gap.includes('locale'))).to.equal(true);
+      expect(missing['attribute_required_missing'].status).to.equal('not_assessed');
+      expect(missing['attribute_required_missing'].missingInputs.some((gap) => gap.includes('locale'))).to.equal(true);
     });
 
     it('uses the selected site default fallback and override', async () => {
@@ -730,7 +744,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         definitions: definition('material', '<site-specific-flag>true</site-specific-flag>'),
         siteId: 'US',
       });
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
     });
 
     it('removes an empty site string and uses the default context', async () => {
@@ -752,7 +766,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       });
       data.selectedSiteId = 'US';
       const checks = byId(await runAttributeChecks(data));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
     });
 
     it('does not let an optional type limit change the mandatory presence result', async () => {
@@ -775,8 +789,8 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           });
           const checks = byId(await runAttributeChecks(data));
           const label = `${kind} ${present}`;
-          expect(checks['SRC-ATTR-TYPE'].status, label).to.equal('not_assessed');
-          const required = checks['SRC-ATTR-REQUIRED'];
+          expect(checks['attribute_type_mismatch'].status, label).to.equal('not_assessed');
+          const required = checks['attribute_required_missing'];
           expect(required.status, label).to.equal(present ? 'passed' : 'review');
           expect(required.missingInputs, label).to.have.length(0);
           expect(required.findings.length > 0, label).to.equal(!present);
@@ -786,15 +800,17 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
 
     it('does not let a partial export observation claim live absence', async () => {
       const [, checks] = await assess(product('p'));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('review');
-      expect(checks['SRC-ATTR-REQUIRED'].missingInputs.some((gap) => gap.includes('completeness'))).to.equal(false);
+      expect(checks['attribute_required_missing'].status).to.equal('review');
+      expect(checks['attribute_required_missing'].missingInputs.some((gap) => gap.includes('completeness'))).to.equal(
+        false,
+      );
     });
 
     it('cannot claim a site-specific missing value without a site', async () => {
       const [, checks] = await assess(product('p'), {
         definitions: definition('material', '<site-specific-flag>true</site-specific-flag>'),
       });
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('not_assessed');
+      expect(checks['attribute_required_missing'].status).to.equal('not_assessed');
     });
 
     it('does not assess a classification cycle', async () => {
@@ -803,7 +819,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       const [, checks] = await assess(product('p', '<classification-category>a</classification-category>'), {
         categories,
       });
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('not_assessed');
+      expect(checks['attribute_required_missing'].status).to.equal('not_assessed');
     });
 
     it('lets a missing literal root hide an attribute group override', async () => {
@@ -811,7 +827,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       const [, checks] = await assess(product('p', '<classification-category>leaf</classification-category>'), {
         categories,
       });
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('not_assessed');
       expect(check.missingInputs.some((gap) => gap.includes('category root'))).to.equal(true);
       expect(check.findings).to.have.length(0);
@@ -826,7 +842,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         ),
         {categories},
       );
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('not_assessed');
+      expect(checks['attribute_required_missing'].status).to.equal('not_assessed');
     });
 
     it('does not let an ambiguous group fallback hide unknown applicability', async () => {
@@ -835,7 +851,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         '<variations><variants><variant product-id="sku"/></variants><variation-groups><variation-group product-id="g"/></variation-groups></variations>',
       );
       const [, checks] = await assess(master + product('g', value('cotton')) + product('sku'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.missingInputs.some((gap) => gap.includes('variation-group'))).to.equal(true);
       expect(check.findings.some((finding) => finding.examples.some((example) => example.includes('sku:')))).to.equal(
         false,
@@ -845,7 +861,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
     it('does not apply metadata groups of other objects', async () => {
       const extra = `<type-extension type-id="Customer"><group-definitions>${group()}</group-definitions></type-extension>`;
       const [, checks] = await assess(product('p'), {groups: '', extra});
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('not_assessed');
+      expect(checks['attribute_required_missing'].status).to.equal('not_assessed');
     });
 
     it('preserves known observations when unrelated attribute and product gaps exist', async () => {
@@ -862,7 +878,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           categories,
         },
       );
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('review');
       expect(check.affectedEntities.map((entity) => [entity.productId, entity.attributeId])).to.deep.equal([
         ['known', 'material'],
@@ -877,7 +893,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         definitions: definition() + definition('other'),
         groups: group() + group('material', 'uncertain') + group('other', 'uncertain'),
       });
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('review');
       expect(check.affectedEntities.map((entity) => entity.attributeId)).to.deep.equal(['material']);
       expect(check.missingInputs).to.include('Multiple attribute-group assignments have the same name: uncertain');
@@ -896,7 +912,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           defaultLocale: 'en-US',
         }),
       ];
-      const check = byId(await runAttributeChecks(data))['SRC-ATTR-REQUIRED'];
+      const check = byId(await runAttributeChecks(data))['attribute_required_missing'];
       expect(check.status).to.equal('not_assessed');
       expect(check.findings).to.have.length(0);
       expect(check.affectedScope!.assessedCount).to.equal(0);
@@ -913,7 +929,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         value('cotton') + '<variations><variants><variant product-id="member"/></variants></variations>',
       );
       const [, checks] = await assess(master + grouped + product('member') + product('other'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('review');
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['base']);
       expect(check.missingInputs.some((gap) => gap.includes('other') && gap.includes('variation-group'))).to.equal(
@@ -928,7 +944,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         '<variations><variants><variant product-id="sku"/></variants><variation-groups><variation-group product-id="absent"/></variation-groups></variations>',
       );
       const [, checks] = await assess(master + product('sku'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('review');
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['base']);
       expect(check.missingInputs.some((gap) => gap.includes('absent'))).to.equal(true);
@@ -936,7 +952,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
 
     it('does not turn conflicting source values into missing values', async () => {
       const [, checks] = await assess(product('p', value('') + value('cotton')) + product('known'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('review');
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['known']);
       expect(
@@ -949,7 +965,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
     it('does not let multiple base owners prove applicability', async () => {
       const links = '<variations><variants><variant product-id="sku"/></variants></variations>';
       const [, checks] = await assess(product('one', links) + product('two', links) + product('sku'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['one', 'two']);
       expect(check.missingInputs.some((gap) => gap.includes('sku') && gap.includes('base'))).to.equal(true);
     });
@@ -961,7 +977,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       );
       const two = product('two', '<variations><variants><variant product-id="one"/></variants></variations>');
       const [, checks] = await assess(one + two + product('g'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('not_assessed');
       expect(check.findings).to.have.length(0);
       expect(check.missingInputs.some((gap) => gap.includes('cycl'))).to.equal(true);
@@ -971,7 +987,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       const first = product('base', '<variations><variants><variant product-id="sku"/></variants></variations>');
       const second = product('base', '<variations><variants><variant product-id="other"/></variants></variations>');
       const [, checks] = await assess(first + second + product('sku') + product('other') + product('known'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['known']);
       expect(check.missingInputs.some((gap) => gap.includes('relationship'))).to.equal(true);
     });
@@ -983,12 +999,12 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           '<variations><variants><variant product-id="sku"/></variants><variation-groups><variation-group product-id="absent"/></variation-groups></variations>',
       );
       const [, checks] = await assess(master + product('sku', value('silk')));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('passed');
+      expect(checks['attribute_required_missing'].status).to.equal('passed');
     });
 
     it('does not treat a foreign locale of a non-localized attribute as a default value', async () => {
       const [, checks] = await assess(product('p', value('cotton', 'material', 'xml:lang="fr"')));
-      expect(checks['SRC-ATTR-REQUIRED'].status).to.equal('review');
+      expect(checks['attribute_required_missing'].status).to.equal('review');
     });
 
     it('leaves only the product with duplicate conflicting rows unassessed', async () => {
@@ -1008,7 +1024,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           ],
         }),
       );
-      const check = byId(await runAttributeChecks(data))['SRC-ATTR-REQUIRED'];
+      const check = byId(await runAttributeChecks(data))['attribute_required_missing'];
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['known']);
       expect(
         check.missingInputs.some((gap) =>
@@ -1031,7 +1047,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           product('sku') +
           product('known'),
       );
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['known']);
       expect(check.affectedScope!.assessedCount).to.equal(4);
       expect(check.missingInputs.some((gap) => gap.includes('group') && gap.includes('sku/material'))).to.equal(true);
@@ -1039,7 +1055,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
 
     it('does not infer a group from the product type for attribute applicability', async () => {
       const [, checks] = await assess(product('g', '<product-type>variation-group</product-type>') + product('known'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['g', 'known']);
       expect(check.missingInputs).to.have.length(0);
     });
@@ -1052,7 +1068,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       );
       const two = product('two', '<variations><variants><variant product-id="one"/></variants></variations>');
       const [, checks] = await assess(one + two + product('g') + product('known'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['known']);
       expect(check.affectedScope!.assessedCount).to.equal(1);
       expect(check.missingInputs.some((gap) => gap.includes('cycl'))).to.equal(true);
@@ -1064,7 +1080,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         '<variations><variation-groups><variation-group product-id="missing"/><variation-group product-id="populated"/></variation-groups></variations>',
       );
       const [, checks] = await assess(base + product('missing') + product('populated', value('cotton')));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(['base', 'missing']);
       expect(check.missingInputs).to.have.length(0);
     });
@@ -1074,7 +1090,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         const [, checks] = await assess(
           product('orphan', '<product-type>variant</product-type>' + body) + product('known'),
         );
-        const check = checks['SRC-ATTR-REQUIRED'];
+        const check = checks['attribute_required_missing'];
         expect(check.affectedEntities.map((entity) => entity.productId)).to.deep.equal(
           body ? ['known'] : ['known', 'orphan'],
         );
@@ -1095,7 +1111,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         value('silk') + '<variations><variants><variant product-id="sku"/></variants></variations>',
       );
       const [, checks] = await assess(base + grouped + product('sku'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('not_assessed'); // Only the base remains unresolved.
       expect(check.affectedScope!.assessedCount).to.equal(2);
       expect(check.findings).to.have.length(0);
@@ -1114,7 +1130,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
       );
       const grouped = product('g', '<variations><variants><variant product-id="sku"/></variants></variations>');
       const [, checks] = await assess(base + grouped + product('sku'));
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.status).to.equal('passed');
       expect(check.affectedScope!.assessedCount).to.equal(3);
     });
@@ -1132,7 +1148,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
           product('g2', value('linen') + value('cotton') + membership) +
           product('sku'),
       );
-      const check = checks['SRC-ATTR-REQUIRED'];
+      const check = checks['attribute_required_missing'];
       expect(check.affectedScope!.assessedCount).to.equal(2);
       expect(
         check.missingInputs.some((gap) =>

@@ -25,7 +25,7 @@ function product(identifier: string, init: ProductInit = {}): Product {
 
 function results(...products: Product[]): Record<string, CheckResult> {
   const data = createDataset({catalogs: [createCatalog({catalogId: 'master', source: 'catalog.xml', products})]});
-  return Object.fromEntries(runCatalogChecks(data).map((check) => [check.validationId, check]));
+  return Object.fromEntries(runCatalogChecks(data).map((check) => [check.errorCode, check]));
 }
 
 function withTempDirectory<T>(action: (directory: string) => Promise<T> | T): Promise<T> | T {
@@ -44,7 +44,7 @@ function withTempDirectory<T>(action: (directory: string) => Promise<T> | T): Pr
 
 describe('search-readiness identifier compatibility signals', () => {
   it('reviews internal spaces without an automatic rename', () => {
-    const check = results(product('STYLE RED'))['SRC-ID-INTERNAL-WHITESPACE'];
+    const check = results(product('STYLE RED'))['id_whitespace'];
     expect(check.status).to.equal('review');
     expect(check.priority).to.equal('WARNING');
     expect(check.definition.recommendation).to.include('does not require renaming');
@@ -53,7 +53,7 @@ describe('search-readiness identifier compatibility signals', () => {
   });
 
   it('does not count surrounding spaces as internal spaces', () => {
-    expect(results(product(' STYLE '))['SRC-ID-INTERNAL-WHITESPACE'].status).to.equal('passed');
+    expect(results(product(' STYLE '))['id_whitespace'].status).to.equal('passed');
   });
 
   it('uses readable labels in internal whitespace examples', () => {
@@ -65,7 +65,7 @@ describe('search-readiness identifier compatibility signals', () => {
     ];
     for (const [character, label] of cases) {
       const identifier = `STYLE${character}RED`;
-      const check = results(product(identifier))['SRC-ID-INTERNAL-WHITESPACE'];
+      const check = results(product(identifier))['id_whitespace'];
       expect(check.findings[0].examples[0].endsWith(`contains ${label}`), label).to.equal(true);
       expect(check.findings[0].examples[0], label).to.include(repr(identifier));
     }
@@ -73,11 +73,11 @@ describe('search-readiness identifier compatibility signals', () => {
 
   it('names other identifier characters and preserves their code points', () => {
     const cases: Array<[string, string, string]> = [
-      ['\u{1F600}', 'SRC-ID-EMOJI', 'grinning face (U+1F600)'],
-      ['é', 'SRC-ID-NON-ASCII', 'latin small letter e with acute (U+00E9)'],
-      ['​', 'SRC-ID-NON-ASCII', 'zero width space (U+200B)'],
-      ['\x7f', 'SRC-ID-CONTROL', 'control character (U+007F)'],
-      ['͸', 'SRC-ID-NON-ASCII', 'unnamed character (U+0378)'],
+      ['\u{1F600}', 'id_emoji', 'grinning face (U+1F600)'],
+      ['é', 'id_non_ascii', 'latin small letter e with acute (U+00E9)'],
+      ['​', 'id_non_ascii', 'zero width space (U+200B)'],
+      ['\x7f', 'id_control_char', 'control character (U+007F)'],
+      ['͸', 'id_non_ascii', 'unnamed character (U+0378)'],
     ];
     for (const [character, key, description] of cases) {
       const check = results(product(`STYLE${character}`))[key];
@@ -87,24 +87,24 @@ describe('search-readiness identifier compatibility signals', () => {
 
   it('keeps international IDs warning-only', () => {
     const checks = results(product('色-é'));
-    expect(checks['SRC-ID-NON-ASCII'].status).to.equal('review');
-    expect(checks['SRC-ID-NON-ASCII'].priority).to.equal('WARNING');
-    expect(checks['SRC-ID-EMOJI'].status).to.equal('passed');
-    expect(checks['SRC-ID-NON-ASCII'].definition.recommendation).to.include('Preserve legitimate international');
+    expect(checks['id_non_ascii'].status).to.equal('review');
+    expect(checks['id_non_ascii'].priority).to.equal('WARNING');
+    expect(checks['id_emoji'].status).to.equal('passed');
+    expect(checks['id_non_ascii'].definition.recommendation).to.include('Preserve legitimate international');
   });
 
   it('does not treat Unicode symbols as blanket emoji blockers', () => {
     for (const identifier of ['©-STYLE', '™-STYLE', 'STYLE→RED', 'STYLE♩']) {
       const checks = results(product(identifier));
-      expect(checks['SRC-ID-EMOJI'].status, identifier).to.equal('passed');
-      expect(checks['SRC-ID-NON-ASCII'].status, identifier).to.equal('review');
+      expect(checks['id_emoji'].status, identifier).to.equal('passed');
+      expect(checks['id_non_ascii'].status, identifier).to.equal('review');
     }
   });
 
   it('preserves raw code points for emoji and control signals', () => {
     const cases: Array<[string, string, string]> = [
-      ['STYLE\u{1F600}', 'SRC-ID-EMOJI', 'U+1F600'],
-      ['STYLE\x7f', 'SRC-ID-CONTROL', 'U+007F'],
+      ['STYLE\u{1F600}', 'id_emoji', 'U+1F600'],
+      ['STYLE\x7f', 'id_control_char', 'U+007F'],
     ];
     for (const [identifier, key, point] of cases) {
       const checks = results(product(identifier));
@@ -114,25 +114,25 @@ describe('search-readiness identifier compatibility signals', () => {
       expect(check.findings[0].examples[0], key).to.include(point);
       expect(check.findings[0].examples[0], key).to.include(repr(identifier));
       expect(check.definition.recommendation, key).to.include('do not rename IDs in isolation');
-      expect(checks['SRC-ID-NON-ASCII'].status, key).to.equal('passed');
+      expect(checks['id_non_ascii'].status, key).to.equal('passed');
     }
   });
 
   it('detects mixed risks independently', () => {
     const checks = results(product('STYLE RED\u{1F600}\x7f-é'));
-    for (const key of ['SRC-ID-INTERNAL-WHITESPACE', 'SRC-ID-EMOJI', 'SRC-ID-CONTROL', 'SRC-ID-NON-ASCII']) {
+    for (const key of ['id_whitespace', 'id_emoji', 'id_control_char', 'id_non_ascii']) {
       expect(checks[key].affectedScope!.affectedCount, key).to.equal(1);
     }
   });
 
   it('does not repeat the non-ASCII warning for emoji sequence joiners and variation selectors', () => {
     const checks = results(product('STYLE\u{1F3F3}️‍\u{1F308}'));
-    expect(checks['SRC-ID-EMOJI'].status).to.equal('failed');
-    expect(checks['SRC-ID-NON-ASCII'].status).to.equal('passed');
+    expect(checks['id_emoji'].status).to.equal('failed');
+    expect(checks['id_non_ascii'].status).to.equal('passed');
   });
 
   it('preserves occurrences for repeated identical rows without double counting IDs', () => {
-    const check = results(product('STYLE RED'), product('STYLE RED'))['SRC-ID-INTERNAL-WHITESPACE'];
+    const check = results(product('STYLE RED'), product('STYLE RED'))['id_whitespace'];
     expect(check.findings[0].count).to.equal(1);
     expect(check.findings[0].examples).to.have.length(1);
     expect(check.affectedScope!.affectedCount).to.equal(1);
@@ -154,7 +154,7 @@ describe('search-readiness identifier compatibility signals', () => {
         }),
       ],
     });
-    const check = runCatalogChecks(data).find((result) => result.validationId === 'SRC-ID-INTERNAL-WHITESPACE')!;
+    const check = runCatalogChecks(data).find((result) => result.errorCode === 'id_whitespace')!;
     expect(check.affectedScope!.affectedCount).to.equal(1);
     expect(check.affectedScope!.assessedCount).to.equal(1);
     expect(check.affectedScope!.occurrenceCount).to.equal(2);
@@ -174,7 +174,7 @@ describe('search-readiness identifier compatibility signals', () => {
       const data = await loadInputs([source]);
       expect(data.inputErrors).to.deep.equal([]);
       expect(data.dataset.catalogs[0].products).to.have.length(2);
-      const check = runCatalogChecks(data.dataset).find((result) => result.validationId === 'SRC-ID-EMOJI')!;
+      const check = runCatalogChecks(data.dataset).find((result) => result.errorCode === 'id_emoji')!;
       expect(check.findings[0].count).to.equal(1);
       expect(check.affectedScope!.affectedCount).to.equal(1);
       expect(check.affectedScope!.assessedCount).to.equal(2);
@@ -182,8 +182,8 @@ describe('search-readiness identifier compatibility signals', () => {
   });
 
   it('keeps the new ID signals unassessed when the catalog is missing', () => {
-    const checks = Object.fromEntries(runCatalogChecks(createDataset()).map((check) => [check.validationId, check]));
-    for (const key of ['SRC-ID-INTERNAL-WHITESPACE', 'SRC-ID-EMOJI', 'SRC-ID-CONTROL', 'SRC-ID-NON-ASCII']) {
+    const checks = Object.fromEntries(runCatalogChecks(createDataset()).map((check) => [check.errorCode, check]));
+    for (const key of ['id_whitespace', 'id_emoji', 'id_control_char', 'id_non_ascii']) {
       expect(checks[key].status, key).to.equal('not_assessed');
     }
   });
@@ -197,7 +197,7 @@ describe('search-readiness image compatibility signals', () => {
         searchable: {default: 'false'},
         images: [img({path: 'swatch/p?$small$', view_type: 'swatch', locale: 'en-us'})],
       }),
-    )['SRC-IMAGE-COMPATIBILITY'];
+    )['image_missing_extension'];
     expect(check.status).to.equal('review');
     expect(check.priority).to.equal('WARNING');
     expect(check.findings[0].examples[0]).to.include('view=swatch');
@@ -209,7 +209,7 @@ describe('search-readiness image compatibility signals', () => {
   it('accepts supported extensions with query parameters', () => {
     for (const extension of ['jpg', 'JPEG', 'png', 'webp', 'gif', 'avif']) {
       const check = results(product('p', {images: [img({path: `large/p.${extension}?width=800`})]}))[
-        'SRC-IMAGE-COMPATIBILITY'
+        'image_missing_extension'
       ];
       expect(check.status, extension).to.equal('passed');
     }
@@ -217,15 +217,15 @@ describe('search-readiness image compatibility signals', () => {
 
   it('does not treat a question mark in a fragment as a query', () => {
     const check = results(product('p', {images: [img({path: 'large/p#fragment?width=800'})]}))[
-      'SRC-IMAGE-COMPATIBILITY'
+      'image_missing_extension'
     ];
     expect(check.status).to.equal('passed');
   });
 
   it('does not report a path without a query or a malformed path as a compatibility finding', () => {
     const checks = results(product('p', {images: [img({path: 'large/p'}), img({path: 'javascript:p?size=large'})]}));
-    expect(checks['SRC-IMAGE-COMPATIBILITY'].status).to.equal('passed');
-    expect(checks['SRC-IMAGE-PATH'].status).to.equal('failed');
+    expect(checks['image_missing_extension'].status).to.equal('passed');
+    expect(checks['image_path_invalid'].status).to.equal('failed');
   });
 
   it('separates unique affected products from image occurrences', () => {
@@ -234,7 +234,7 @@ describe('search-readiness image compatibility signals', () => {
       img({path: 'swatch/p?$small$', view_type: 'swatch'}),
     ];
     const check = results(product('p', {images}), product('clean', {images: [img({path: 'large/clean.jpg'})]}))[
-      'SRC-IMAGE-COMPATIBILITY'
+      'image_missing_extension'
     ];
     expect(check.affectedScope!.affectedCount).to.equal(1);
     expect(check.affectedScope!.assessedCount).to.equal(2);
@@ -253,19 +253,19 @@ describe('search-readiness image compatibility signals', () => {
       );
       const data = await loadInputs([source]);
       expect(data.inputErrors).to.deep.equal([]);
-      const check = runCatalogChecks(data.dataset).find((result) => result.validationId === 'SRC-IMAGE-COMPATIBILITY')!;
+      const check = runCatalogChecks(data.dataset).find((result) => result.errorCode === 'image_missing_extension')!;
       expect(check.findings[0].examples[0]).to.include('view=swatch');
       expect(check.findings[0].examples[0]).to.include('locale=en-us');
     });
   });
 
   it('does not invent an image compatibility failure when there are no images', () => {
-    expect(results(product('p'))['SRC-IMAGE-COMPATIBILITY'].status).to.equal('not_applicable');
+    expect(results(product('p'))['image_missing_extension'].status).to.equal('not_applicable');
   });
 
   it('preserves occurrences for repeated image assignments without double counting products', () => {
     const check = results(product('p', {images: [img({path: 'large/p?$large$'}), img({path: 'large/p?$large$'})]}))[
-      'SRC-IMAGE-COMPATIBILITY'
+      'image_missing_extension'
     ];
     expect(check.findings[0].count).to.equal(1);
     expect(check.findings[0].examples).to.have.length(1);

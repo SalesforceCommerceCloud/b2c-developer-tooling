@@ -10,7 +10,7 @@ import {
   checkContentField,
   runCatalogChecks,
 } from '../../../src/operations/agentic-search-readiness/catalog-checks.js';
-import {SRC_CONTENT_NAME} from '../../../src/operations/agentic-search-readiness/check-definitions.js';
+import {PRODUCT_NAME_MISSING} from '../../../src/operations/agentic-search-readiness/check-definitions.js';
 import {
   createCatalog,
   createDataset,
@@ -61,41 +61,45 @@ describe('search-readiness native catalog checks', () => {
     for (const data of [invalid, cycle, dataset([product('missing')])]) {
       for (const check of Object.values(checksById(data))) {
         if (check.status !== 'failed') continue;
-        failedIds.add(check.validationId);
-        expect(check.description, check.validationId).to.equal(check.definition.description);
-        expect(check.toJson().description, check.validationId).to.equal(check.definition.description);
+        failedIds.add(check.errorCode);
+        expect(check.description, check.errorCode).to.equal(check.definition.description);
+        expect(check.toJson().description, check.errorCode).to.equal(check.definition.description);
       }
     }
     expect([...failedIds].sort()).to.deep.equal(
       [
-        'SRC-ID-EMPTY',
-        'SRC-ID-DUPLICATE',
-        'SRC-ID-WHITESPACE',
-        'SRC-ID-EMOJI',
-        'SRC-ID-CONTROL',
-        'SRC-FLAG-ONLINE',
-        'SRC-FLAG-SEARCHABLE',
-        'SRC-LINK-SELF',
-        'SRC-LINK-DUPLICATE',
-        'SRC-LINK-CYCLE',
-        'SRC-LINK-VARIANT-MISSING',
-        'SRC-LINK-COMPONENT-MISSING',
-        'SRC-CATEGORY-DUPLICATE',
-        'SRC-CATEGORY-UNKNOWN',
-        'SRC-CATEGORY-PRODUCT-UNKNOWN',
-        'SRC-CATEGORY-REQUIRED',
-        'SRC-CONTENT-NAME',
-        'SRC-CONTENT-SHORT',
-        'SRC-CONTENT-LONG',
-        'SRC-IMAGE-REQUIRED',
-        'SRC-IMAGE-PATH',
+        'missing_id',
+        'id_duplicate',
+        'invalid_id_format',
+        'id_emoji',
+        'id_control_char',
+        'flag_online_invalid_bool',
+        'flag_searchable_invalid_bool',
+        'link_self_reference',
+        'link_duplicate_reference',
+        'variation_graph_cycle',
+        'variant_definition_missing',
+        'link_component_missing',
+        'category_duplicate',
+        'category_unknown',
+        'category_product_unknown',
+        'category_missing_unknown',
+        'product_name_missing',
+        'content_short_description_coverage',
+        'content_long_description_coverage',
+        'missing_image_url',
+        'image_path_invalid',
       ].sort(),
     );
   });
 
   it('uses the definition description for failed content checks', () => {
     const result = checksById(dataset([product('missing')]));
-    for (const key of ['SRC-CONTENT-NAME', 'SRC-CONTENT-SHORT', 'SRC-CONTENT-LONG']) {
+    for (const key of [
+      'product_name_missing',
+      'content_short_description_coverage',
+      'content_long_description_coverage',
+    ]) {
       const check = result[key];
       expect(check.status, key).to.equal('failed');
       expect(check.description, key).to.equal(check.definition.description);
@@ -122,7 +126,7 @@ describe('search-readiness native catalog checks', () => {
     for (const [name, products, assigned, missing] of cases) {
       const data = dataset(products);
       data.catalogs[0].assignments = assigned.map((productId) => [productId, 'undefined-category']);
-      const result = checksById(data)['SRC-CATEGORY-REQUIRED'];
+      const result = checksById(data)['category_missing_unknown'];
       expect(result.status, name).to.equal(missing.length > 0 ? 'failed' : 'passed');
       expect(missing.length > 0 ? result.findings[0].examples : result.findings, name).to.deep.equal(missing);
       expect(result.missingInputs, name).to.deep.equal([]);
@@ -149,7 +153,7 @@ describe('search-readiness native catalog checks', () => {
     for (const [assigned, missing] of cases) {
       const data = dataset(products);
       data.catalogs[0].assignments = assigned.map((productId) => [productId, 'root']);
-      const result = checksById(data)['SRC-CATEGORY-REQUIRED'];
+      const result = checksById(data)['category_missing_unknown'];
       expect(result.status, assigned.join()).to.equal(missing.length > 0 ? 'failed' : 'passed');
       expect(missing.length > 0 ? result.findings[0].examples : result.findings, assigned.join()).to.deep.equal(
         missing,
@@ -178,7 +182,7 @@ describe('search-readiness native catalog checks', () => {
         ],
         sites,
       });
-      const result = checksById(data)['SRC-CATEGORY-REQUIRED'];
+      const result = checksById(data)['category_missing_unknown'];
       expect(result.status).to.equal('failed');
       expect(result.findings[0].examples).to.deep.equal(['missing']);
       expect(result.missingInputs).to.deep.equal([]);
@@ -201,7 +205,7 @@ describe('search-readiness native catalog checks', () => {
     for (const [assigned, missing] of cases) {
       const data = dataset(products);
       data.catalogs[0].assignments = assigned.map((productId) => [productId, 'root']);
-      const result = checksById(data)['SRC-CATEGORY-REQUIRED'];
+      const result = checksById(data)['category_missing_unknown'];
       expect(result.status, assigned.join()).to.equal(missing.length > 0 ? 'failed' : 'passed');
       expect(missing.length > 0 ? result.findings[0].examples : result.findings, assigned.join()).to.deep.equal(
         missing,
@@ -219,7 +223,7 @@ describe('search-readiness native catalog checks', () => {
         product('offline', {online: {default: 'false'}}),
       ]),
     );
-    const result = checkContentField(scope, SRC_CONTENT_NAME, 'display-name', {
+    const result = checkContentField(scope, PRODUCT_NAME_MISSING, 'display-name', {
       siteId: 'site',
       missingInputs: [],
       blocking: [],
@@ -234,17 +238,17 @@ describe('search-readiness native catalog checks', () => {
     const data = dataset([product('unclassified')]);
     data.catalogs[0].assignments = [['omitted', 'unknown']];
     const result = checksById(data);
-    expect(result['SRC-CONTENT-NAME'].status).to.equal('failed');
-    expect(result['SRC-CONTENT-NAME'].findings[0].examples).to.deep.equal(['unclassified']);
-    expect(result['SRC-ID-EMPTY'].status).to.equal('passed');
+    expect(result['product_name_missing'].status).to.equal('failed');
+    expect(result['product_name_missing'].findings[0].examples).to.deep.equal(['unclassified']);
+    expect(result['missing_id'].status).to.equal('passed');
   });
 
   it('has a stable unique registry and does not treat a missing catalog as green', () => {
     const result = runCatalogChecks(createDataset());
     expect(result).to.have.length(28);
-    expect(new Set(result.map((r) => r.validationId)).size).to.equal(28);
+    expect(new Set(result.map((r) => r.errorCode)).size).to.equal(28);
     expect(new Set(result.map((r) => r.status))).to.deep.equal(new Set(['not_assessed']));
-    for (const r of result) expect(r.toJson().validation_id).to.equal(r.validationId);
+    for (const r of result) expect(r.toJson().error_code).to.equal(r.errorCode);
     expect(new Set(runCatalogChecks(dataset([])).map((r) => r.status))).to.deep.equal(new Set(['not_assessed']));
   });
 
@@ -260,12 +264,12 @@ describe('search-readiness native catalog checks', () => {
       'Select one site from the site-export archive',
     ];
     for (const check of Object.values(result)) {
-      expect(check.status, check.validationId).to.equal('not_assessed');
-      expect(check.findings, check.validationId).to.deep.equal([]);
-      expect(check.missingInputs, check.validationId).to.include(catalogGap);
-      expect(check.description, check.validationId).to.include(catalogGap);
+      expect(check.status, check.errorCode).to.equal('not_assessed');
+      expect(check.findings, check.errorCode).to.deep.equal([]);
+      expect(check.missingInputs, check.errorCode).to.include(catalogGap);
+      expect(check.description, check.errorCode).to.include(catalogGap);
     }
-    for (const key of ['SRC-CONTENT-NAME', 'SRC-LINK-CYCLE']) {
+    for (const key of ['product_name_missing', 'variation_graph_cycle']) {
       for (const gap of selectionGaps) expect(result[key].missingInputs, key).to.include(gap);
       for (const gap of result[key].missingInputs) expect(result[key].description, key).to.include(gap);
     }
@@ -276,7 +280,12 @@ describe('search-readiness native catalog checks', () => {
       sites: [createSite({siteId: 'A', source: 'a.xml'}), createSite({siteId: 'B', source: 'b.xml'})],
     });
     const result = checksById(data);
-    for (const key of ['SRC-CONTENT-NAME', 'SRC-CONTENT-SHORT', 'SRC-CONTENT-LONG', 'SRC-IMAGE-REQUIRED']) {
+    for (const key of [
+      'product_name_missing',
+      'content_short_description_coverage',
+      'content_long_description_coverage',
+      'missing_image_url',
+    ]) {
       const check = result[key];
       expect(check.status, key).to.equal('not_assessed');
       expect(check.findings, key).to.deep.equal([]);
@@ -302,19 +311,19 @@ describe('search-readiness native catalog checks', () => {
     data.catalogs[0].categoryIds = ['root', 'root'];
     const result = checksById(data);
     for (const key of [
-      'SRC-ID-WHITESPACE',
-      'SRC-FLAG-ONLINE',
-      'SRC-FLAG-SEARCHABLE',
-      'SRC-LINK-SELF',
-      'SRC-LINK-DUPLICATE',
-      'SRC-CATEGORY-DUPLICATE',
-      'SRC-IMAGE-PATH',
+      'invalid_id_format',
+      'flag_online_invalid_bool',
+      'flag_searchable_invalid_bool',
+      'link_self_reference',
+      'link_duplicate_reference',
+      'category_duplicate',
+      'image_path_invalid',
     ]) {
       expect(result[key].status, key).to.equal('failed');
       expect(result[key].findings.length, key).to.be.greaterThan(0);
     }
-    expect(result['SRC-CONTENT-PLACEHOLDER'].status).to.equal('review');
-    expect(result['SRC-LINK-CYCLE'].status).to.equal('not_assessed');
+    expect(result['content_placeholder'].status).to.equal('review');
+    expect(result['variation_graph_cycle'].status).to.equal('not_assessed');
   });
 
   it('keeps applicability precedence when content scope inputs are missing', () => {
@@ -325,7 +334,12 @@ describe('search-readiness native catalog checks', () => {
       const data = dataset([product('p', {online: {default: online}})]);
       data.catalogs.push(createCatalog({catalogId: 'catalog', source: 'part-2.xml'}));
       const result = checksById(data);
-      for (const key of ['SRC-CONTENT-NAME', 'SRC-CONTENT-SHORT', 'SRC-CONTENT-LONG', 'SRC-IMAGE-REQUIRED']) {
+      for (const key of [
+        'product_name_missing',
+        'content_short_description_coverage',
+        'content_long_description_coverage',
+        'missing_image_url',
+      ]) {
         expect(result[key].status, `${online} ${key}`).to.equal(expected);
         expect(result[key].findings, `${online} ${key}`).to.deep.equal([]);
         expect(result[key].missingInputs, `${online} ${key}`).to.include(
@@ -339,7 +353,7 @@ describe('search-readiness native catalog checks', () => {
     const data = dataset([product('a', {variants: ['b']}), product('b', {variants: ['a']})], {
       sites: [createSite({siteId: 'A', source: 'a.xml'}), createSite({siteId: 'B', source: 'b.xml'})],
     });
-    const check = checksById(data)['SRC-LINK-CYCLE'];
+    const check = checksById(data)['variation_graph_cycle'];
     expect(check.status).to.equal('not_assessed');
     expect(check.findings).to.deep.equal([]);
     expect(check.affectedEntities).to.deep.equal([]);
@@ -347,26 +361,26 @@ describe('search-readiness native catalog checks', () => {
 
   it('accepts Unicode identifiers', () => {
     const result = checksById(dataset([product('色-é')]));
-    expect(result['SRC-ID-EMPTY'].status).to.equal('passed');
-    expect(result['SRC-ID-WHITESPACE'].status).to.equal('passed');
+    expect(result['missing_id'].status).to.equal('passed');
+    expect(result['invalid_id_format'].status).to.equal('passed');
   });
 
   it('does not assert the failure condition in passed summaries', () => {
     const data = dataset([product('p', {customAttributes: {color: {default: ['blue']}}})]);
     const result = checksById(data);
-    expect(result['SRC-ID-WHITESPACE'].status).to.equal('passed');
-    expect(result['SRC-ID-WHITESPACE'].description.startsWith('No issue found by this check')).to.equal(true);
-    expect(result['SRC-ID-WHITESPACE'].findings).to.deep.equal([]);
-    const failed = checksById(dataset([product(' p ')]))['SRC-ID-WHITESPACE'];
+    expect(result['invalid_id_format'].status).to.equal('passed');
+    expect(result['invalid_id_format'].description.startsWith('No issue found by this check')).to.equal(true);
+    expect(result['invalid_id_format'].findings).to.deep.equal([]);
+    const failed = checksById(dataset([product(' p ')]))['invalid_id_format'];
     expect(failed.status).to.equal('failed');
     expect(failed.description).to.include('contain leading or trailing whitespace');
   });
 
   it('counts empty, whitespace and duplicate identifiers', () => {
     const result = checksById(dataset([product(''), product(' p '), product('p'), product('p')]));
-    expect(result['SRC-ID-EMPTY'].findings[0].count).to.equal(1);
-    expect(result['SRC-ID-WHITESPACE'].findings[0].count).to.equal(1);
-    expect(result['SRC-ID-DUPLICATE'].findings[0].count).to.equal(1);
+    expect(result['missing_id'].findings[0].count).to.equal(1);
+    expect(result['invalid_id_format'].findings[0].count).to.equal(1);
+    expect(result['id_duplicate'].findings[0].count).to.equal(1);
   });
 
   it('does not treat the same ID in different catalogs as a duplicate', () => {
@@ -385,40 +399,40 @@ describe('search-readiness native catalog checks', () => {
       ],
     });
     const result = checksById(data, {catalogIds: ['master', 'storefront']});
-    expect(result['SRC-ID-DUPLICATE'].status).to.equal('passed');
-    expect(result['SRC-CONTENT-NAME'].status).to.equal('passed');
+    expect(result['id_duplicate'].status).to.equal('passed');
+    expect(result['product_name_missing'].status).to.equal('passed');
   });
 
   it('does not treat omitted flags as false or invalid', () => {
     const result = checksById(dataset([product('p')]));
-    expect(result['SRC-FLAG-ONLINE'].status).to.equal('passed');
-    expect(result['SRC-FLAG-SEARCHABLE'].status).to.equal('passed');
+    expect(result['flag_online_invalid_bool'].status).to.equal('passed');
+    expect(result['flag_searchable_invalid_bool'].status).to.equal('passed');
   });
 
   it('validates explicit flags without assuming online and searchable', () => {
     const result = checksById(dataset([product('p', {online: {default: 'maybe'}, searchable: {default: 'false'}})]));
-    expect(result['SRC-FLAG-ONLINE'].status).to.equal('failed');
-    expect(result['SRC-FLAG-SEARCHABLE'].status).to.equal('passed');
+    expect(result['flag_online_invalid_bool'].status).to.equal('failed');
+    expect(result['flag_searchable_invalid_bool'].status).to.equal('passed');
   });
 
   it('reports self reference, cycle and missing references separately', () => {
     const result = checksById(
       dataset([product('a', {variants: ['a', 'b']}), product('b', {variants: ['a', 'missing']})]),
     );
-    expect(result['SRC-LINK-SELF'].status).to.equal('failed');
-    expect(result['SRC-LINK-CYCLE'].status).to.equal('failed');
-    expect(result['SRC-LINK-VARIANT-MISSING'].status).to.equal('failed');
-    expect(result['SRC-LINK-VARIANT-MISSING'].findings[0].examples).to.deep.equal(['catalog/b: variant missing']);
+    expect(result['link_self_reference'].status).to.equal('failed');
+    expect(result['variation_graph_cycle'].status).to.equal('failed');
+    expect(result['variant_definition_missing'].status).to.equal('failed');
+    expect(result['variant_definition_missing'].findings[0].examples).to.deep.equal(['catalog/b: variant missing']);
   });
 
   it('reports a missing variant without component completeness', () => {
     const result = checksById(dataset([product('a', {variants: ['omitted'], setProducts: ['other']})]));
-    expect(result['SRC-LINK-VARIANT-MISSING'].status).to.equal('failed');
-    expect(result['SRC-LINK-VARIANT-MISSING'].findings[0].examples).to.deep.equal(['catalog/a: variant omitted']);
-    expect(result['SRC-LINK-VARIANT-MISSING'].missingInputs).to.deep.equal([]);
-    expect(result['SRC-LINK-COMPONENT-MISSING'].status).to.equal('failed');
-    expect(result['SRC-LINK-COMPONENT-MISSING'].findings[0].examples).to.deep.equal(['catalog/a: set member other']);
-    expect(result['SRC-LINK-COMPONENT-MISSING'].missingInputs).to.deep.equal([]);
+    expect(result['variant_definition_missing'].status).to.equal('failed');
+    expect(result['variant_definition_missing'].findings[0].examples).to.deep.equal(['catalog/a: variant omitted']);
+    expect(result['variant_definition_missing'].missingInputs).to.deep.equal([]);
+    expect(result['link_component_missing'].status).to.equal('failed');
+    expect(result['link_component_missing'].findings[0].examples).to.deep.equal(['catalog/a: set member other']);
+    expect(result['link_component_missing'].missingInputs).to.deep.equal([]);
   });
 
   it('checks missing components across supplied catalogs', () => {
@@ -435,7 +449,7 @@ describe('search-readiness native catalog checks', () => {
         createCatalog({catalogId: 'base', source: 'base.xml', products: [buildProduct('present', 'base.xml', 'base')]}),
       ],
     });
-    const result = checksById(data, {catalogIds: ['catalog', 'base']})['SRC-LINK-COMPONENT-MISSING'];
+    const result = checksById(data, {catalogIds: ['catalog', 'base']})['link_component_missing'];
     expect(result.status).to.equal('failed');
     expect(result.findings[0].examples).to.deep.equal([
       'catalog/bundle: bundle component missing-bundle',
@@ -452,8 +466,8 @@ describe('search-readiness native catalog checks', () => {
         product('component'),
       ]),
     );
-    expect(result['SRC-LINK-COMPONENT-MISSING'].status).to.equal('passed');
-    expect(result['SRC-LINK-COMPONENT-MISSING'].missingInputs).to.deep.equal([]);
+    expect(result['link_component_missing'].status).to.equal('passed');
+    expect(result['link_component_missing'].missingInputs).to.deep.equal([]);
   });
 
   it('does not declare multiple groups for one variant invalid', () => {
@@ -464,15 +478,15 @@ describe('search-readiness native catalog checks', () => {
       product('v'),
     ]);
     const result = checksById(data);
-    expect(result['SRC-LINK-DUPLICATE'].status).to.equal('passed');
-    expect(result['SRC-LINK-CYCLE'].status).to.equal('passed');
-    expect(result['SRC-LINK-VARIANT-MISSING'].status).to.equal('passed');
-    expect(result['SRC-LINK-VARIANT-MISSING'].missingInputs).to.deep.equal([]);
+    expect(result['link_duplicate_reference'].status).to.equal('passed');
+    expect(result['variation_graph_cycle'].status).to.equal('passed');
+    expect(result['variant_definition_missing'].status).to.equal('passed');
+    expect(result['variant_definition_missing'].missingInputs).to.deep.equal([]);
   });
 
   it('reports a missing variation group definition', () => {
     const check = checksById(dataset([product('base', {variationGroups: ['missing-group']})]))[
-      'SRC-LINK-VARIANT-MISSING'
+      'variant_definition_missing'
     ];
     expect(check.status).to.equal('failed');
     expect(check.findings[0].examples).to.deep.equal(['catalog/base: variation group missing-group']);
@@ -483,15 +497,15 @@ describe('search-readiness native catalog checks', () => {
     const result = checksById(
       dataset([product('m', {variants: ['v', 'v'], bundledProducts: ['x', 'x']}), product('v'), product('x')]),
     );
-    expect(result['SRC-LINK-DUPLICATE'].findings[0].count).to.equal(1);
+    expect(result['link_duplicate_reference'].findings[0].count).to.equal(1);
   });
 
   it('finds cycles in a long graph without recursion', () => {
     const products = Array.from({length: 1500}, (_, i) => product(String(i), {variants: [String(i + 1)]}));
     products.push(product('1500', {variants: ['1498']}));
     const result = checksById(dataset(products));
-    expect(result['SRC-LINK-CYCLE'].status).to.equal('failed');
-    expect(result['SRC-LINK-CYCLE'].findings[0].count).to.equal(3);
+    expect(result['variation_graph_cycle'].status).to.equal('failed');
+    expect(result['variation_graph_cycle'].findings[0].count).to.equal(3);
   });
 
   it('does not invent cycles from cross-catalog relationship conflicts', () => {
@@ -512,12 +526,12 @@ describe('search-readiness native catalog checks', () => {
         }),
       ],
     });
-    expect(checksById(data)['SRC-LINK-CYCLE'].status).to.equal('not_assessed');
+    expect(checksById(data)['variation_graph_cycle'].status).to.equal('not_assessed');
   });
 
   it('accepts a name in any exported locale', () => {
     for (const locale of ['default', 'en_US', 'fr-fr']) {
-      const check = checksById(dataset([product('p', {names: {[locale]: 'Product'}})]))['SRC-CONTENT-NAME'];
+      const check = checksById(dataset([product('p', {names: {[locale]: 'Product'}})]))['product_name_missing'];
       expect(check.status, locale).to.equal('passed');
       expect(check.missingInputs, locale).to.deep.equal([]);
       expect(check.findings, locale).to.deep.equal([]);
@@ -531,7 +545,7 @@ describe('search-readiness native catalog checks', () => {
       product('named', {names: {'en-us': '', 'fr-fr': 'Product'}}),
       product('offline', {online: {default: 'false'}}),
     ]);
-    const check = checksById(data)['SRC-CONTENT-NAME'];
+    const check = checksById(data)['product_name_missing'];
     expect(check.status).to.equal('failed');
     expect(check.missingInputs).to.deep.equal([]);
     expect(check.findings[0].examples).to.deep.equal(['absent', 'also-absent']);
@@ -544,7 +558,7 @@ describe('search-readiness native catalog checks', () => {
 
   it('fails an explicit empty or whitespace name', () => {
     for (const value of ['', ' \t\n']) {
-      const check = checksById(dataset([product('blank', {names: {default: value}})]))['SRC-CONTENT-NAME'];
+      const check = checksById(dataset([product('blank', {names: {default: value}})]))['product_name_missing'];
       expect(check.status).to.equal('failed');
       expect(check.missingInputs).to.deep.equal([]);
       expect(check.findings[0].examples).to.deep.equal(['blank']);
@@ -554,7 +568,7 @@ describe('search-readiness native catalog checks', () => {
 
   it('reports absent and explicit blank names', () => {
     const check = checksById(dataset([product('absent'), product('blank', {names: {'en-us': ''}})]))[
-      'SRC-CONTENT-NAME'
+      'product_name_missing'
     ];
     expect(check.status).to.equal('failed');
     expect(check.findings[0].examples).to.deep.equal(['absent', 'blank']);
@@ -568,7 +582,7 @@ describe('search-readiness native catalog checks', () => {
       product('absent'),
       product('blank', {names: {default: ''}}),
     ]);
-    const check = checksById(data)['SRC-CONTENT-NAME'];
+    const check = checksById(data)['product_name_missing'];
     expect(check.status).to.equal('passed');
     expect(check.missingInputs).to.deep.equal([]);
     expect(check.findings).to.deep.equal([]);
@@ -580,14 +594,14 @@ describe('search-readiness native catalog checks', () => {
       product('group', {variants: ['variant']}),
       product('variant'),
     ]);
-    const check = checksById(data)['SRC-CONTENT-NAME'];
+    const check = checksById(data)['product_name_missing'];
     expect(check.status).to.equal('passed');
     expect(check.missingInputs).to.deep.equal([]);
   });
 
   it('does not require variants to have their own master content', () => {
     const data = dataset([product('master', {variants: ['variant'], names: {default: 'Name'}}), product('variant')]);
-    expect(checksById(data)['SRC-CONTENT-NAME'].status).to.equal('passed');
+    expect(checksById(data)['product_name_missing'].status).to.equal('passed');
   });
 
   it('resolves a name per product through the master ancestor', () => {
@@ -595,7 +609,7 @@ describe('search-readiness native catalog checks', () => {
       product('master', {variants: ['variant'], names: {default: 'Master name'}}),
       product('variant', {names: {default: ''}}),
     ]);
-    const check = checksById(data)['SRC-CONTENT-NAME'];
+    const check = checksById(data)['product_name_missing'];
     expect(check.status).to.equal('passed');
     expect(check.affectedScope!.unit).to.equal('source_product_definitions');
     expect(check.affectedScope!.assessedCount).to.equal(2);
@@ -607,7 +621,7 @@ describe('search-readiness native catalog checks', () => {
       product('group', {variants: ['variant'], names: {default: 'Group name'}}),
       product('variant'),
     ]);
-    const check = checksById(data)['SRC-CONTENT-NAME'];
+    const check = checksById(data)['product_name_missing'];
     expect(check.status).to.equal('failed');
     expect(check.findings[0].examples).to.deep.equal(['master']);
     expect(check.missingInputs).to.deep.equal([]);
@@ -620,7 +634,7 @@ describe('search-readiness native catalog checks', () => {
       product('named', {names: {default: 'Child name'}}),
       product('unnamed'),
     ]);
-    const check = checksById(data)['SRC-CONTENT-NAME'];
+    const check = checksById(data)['product_name_missing'];
     expect(check.status).to.equal('failed');
     expect(check.findings[0].examples).to.deep.equal(['master', 'unnamed']);
     expect(check.missingInputs).to.deep.equal([]);
@@ -648,7 +662,7 @@ describe('search-readiness native catalog checks', () => {
     for (const kind of KINDS) {
       for (const locale of ['default', 'en_US', 'fr-fr']) {
         const data = dataset([product('p', descriptions(kind, {other: '', [locale]: 'Details'}))]);
-        const check = checksById(data)[`SRC-CONTENT-${kind.toUpperCase()}`];
+        const check = checksById(data)[`content_${kind}_description_coverage`];
         expect(check.status, `${kind} ${locale}`).to.equal('passed');
         expect(check.missingInputs, `${kind} ${locale}`).to.deep.equal([]);
         expect(check.findings, `${kind} ${locale}`).to.deep.equal([]);
@@ -659,7 +673,7 @@ describe('search-readiness native catalog checks', () => {
   it('reports absent descriptions with source counts', () => {
     for (const kind of KINDS) {
       const check = checksById(dataset([product('absent'), product('also-absent')]))[
-        `SRC-CONTENT-${kind.toUpperCase()}`
+        `content_${kind}_description_coverage`
       ];
       expect(check.status, kind).to.equal('failed');
       expect(check.missingInputs, kind).to.deep.equal([]);
@@ -676,7 +690,7 @@ describe('search-readiness native catalog checks', () => {
     for (const kind of KINDS) {
       for (const value of ['', ' \t\n']) {
         const data = dataset([product('blank', descriptions(kind, {default: value}))]);
-        const check = checksById(data)[`SRC-CONTENT-${kind.toUpperCase()}`];
+        const check = checksById(data)[`content_${kind}_description_coverage`];
         expect(check.status, kind).to.equal('failed');
         expect(check.missingInputs, kind).to.deep.equal([]);
         expect(check.findings[0].examples, kind).to.deep.equal(['blank']);
@@ -694,7 +708,7 @@ describe('search-readiness native catalog checks', () => {
         product('blank', descriptions(kind, {default: ''})),
         product('offline', {online: {default: 'false'}}),
       ]);
-      const check = checksById(data)[`SRC-CONTENT-${kind.toUpperCase()}`];
+      const check = checksById(data)[`content_${kind}_description_coverage`];
       expect(check.status, kind).to.equal('failed');
       expect(check.findings[0].examples, kind).to.deep.equal(['absent', 'blank']);
       expect(check.missingInputs, kind).to.deep.equal([]);
@@ -714,7 +728,7 @@ describe('search-readiness native catalog checks', () => {
         const map = new Map([['fr-fr', 'Details']]);
         if (kind === 'short') target.shortDescriptions = map;
         else target.longDescriptions = map;
-        const check = checksById(data)[`SRC-CONTENT-${kind.toUpperCase()}`];
+        const check = checksById(data)[`content_${kind}_description_coverage`];
         const label = `${kind} ${owner}`;
         expect(check.status, label).to.equal(owner === 'base' ? 'passed' : 'failed');
         expect(check.missingInputs, label).to.deep.equal([]);
@@ -733,7 +747,7 @@ describe('search-readiness native catalog checks', () => {
         product('described', descriptions(kind, {default: 'Details'})),
         product('undescribed'),
       ]);
-      const check = checksById(data)[`SRC-CONTENT-${kind.toUpperCase()}`];
+      const check = checksById(data)[`content_${kind}_description_coverage`];
       expect(check.status, kind).to.equal('failed');
       expect(check.findings[0].examples, kind).to.deep.equal(['base', 'undescribed']);
       expect(check.missingInputs, kind).to.deep.equal([]);
@@ -742,18 +756,22 @@ describe('search-readiness native catalog checks', () => {
 
   it('reports absent content for a partial source', () => {
     const result = checksById(dataset([product('variant-only')]));
-    for (const key of ['SRC-CONTENT-NAME', 'SRC-CONTENT-SHORT', 'SRC-CONTENT-LONG']) {
+    for (const key of [
+      'product_name_missing',
+      'content_short_description_coverage',
+      'content_long_description_coverage',
+    ]) {
       expect(result[key].status, key).to.equal('failed');
       expect(result[key].findings[0].examples, key).to.deep.equal(['variant-only']);
     }
-    expect(result['SRC-ID-EMPTY'].status).to.equal('passed');
+    expect(result['missing_id'].status).to.equal('passed');
   });
 
   it('reports a master without a name even with an omitted child', () => {
     const result = checksById(dataset([product('master', {variants: ['omitted-child']})]));
-    expect(result['SRC-CONTENT-NAME'].status).to.equal('failed');
-    expect(result['SRC-CONTENT-NAME'].findings[0].examples).to.deep.equal(['master']);
-    expect(result['SRC-IMAGE-REQUIRED'].status).to.equal('failed');
+    expect(result['product_name_missing'].status).to.equal('failed');
+    expect(result['product_name_missing'].findings[0].examples).to.deep.equal(['master']);
+    expect(result['missing_image_url'].status).to.equal('failed');
   });
 
   it('keeps present partial source fields observable', () => {
@@ -761,23 +779,23 @@ describe('search-readiness native catalog checks', () => {
       product('unknown-type', {names: {default: 'Name'}, images: [img({view_type: 'large', path: 'p.jpg'})]}),
     ]);
     const result = checksById(data);
-    expect(result['SRC-CONTENT-NAME'].status).to.equal('passed');
-    expect(result['SRC-IMAGE-REQUIRED'].status).to.equal('passed');
-    expect(result['SRC-IMAGE-PATH'].status).to.equal('passed');
+    expect(result['product_name_missing'].status).to.equal('passed');
+    expect(result['missing_image_url'].status).to.equal('passed');
+    expect(result['image_path_invalid'].status).to.equal('passed');
   });
 
   it('preserves offline site inapplicability without a content policy', () => {
     const data = dataset([product('p', {productType: 'standalone', online: {A: 'false', B: 'true'}})]);
     for (const siteId of ['A', 'B']) {
       const result = checksById(data, {siteId});
-      expect(result['SRC-CONTENT-NAME'].status, siteId).to.equal(siteId === 'A' ? 'not_applicable' : 'failed');
+      expect(result['product_name_missing'].status, siteId).to.equal(siteId === 'A' ? 'not_applicable' : 'failed');
     }
   });
 
   it('reports an absent name without a content policy', () => {
     const result = checksById(dataset([product('p')]));
-    expect(result['SRC-CONTENT-NAME'].status).to.equal('failed');
-    expect(result['SRC-CONTENT-NAME'].findings[0].examples).to.deep.equal(['p']);
+    expect(result['product_name_missing'].status).to.equal('failed');
+    expect(result['product_name_missing'].findings[0].examples).to.deep.equal(['p']);
   });
 
   it('preserves offline storefront inapplicability for content and images', () => {
@@ -798,11 +816,11 @@ describe('search-readiness native catalog checks', () => {
         sites: [createSite({siteId: 'S', source: 'site.xml', catalogId: 'store'})],
       });
       const result = checksById(data, {siteId: 'S', catalogIds: ['master', 'store']});
-      for (const key of ['SRC-CONTENT-NAME', 'SRC-IMAGE-REQUIRED']) {
+      for (const key of ['product_name_missing', 'missing_image_url']) {
         expect(result[key].status, key).to.equal('not_applicable');
         expect(result[key].findings, key).to.deep.equal([]);
       }
-      expect(result['SRC-CATEGORY-REQUIRED'].findings).to.deep.equal([]);
+      expect(result['category_missing_unknown'].findings).to.deep.equal([]);
     }
   });
 
@@ -823,7 +841,12 @@ describe('search-readiness native catalog checks', () => {
       sites: [createSite({siteId: 'S', source: 'site.xml', catalogId: 'store'})],
     });
     const result = checksById(data, {siteId: 'S', catalogIds: ['master', 'store']});
-    for (const key of ['SRC-CONTENT-NAME', 'SRC-CONTENT-SHORT', 'SRC-CONTENT-LONG', 'SRC-IMAGE-REQUIRED']) {
+    for (const key of [
+      'product_name_missing',
+      'content_short_description_coverage',
+      'content_long_description_coverage',
+      'missing_image_url',
+    ]) {
       expect(result[key].status, key).to.equal('not_assessed');
       expect(result[key].findings, key).to.deep.equal([]);
       expect(
@@ -842,11 +865,11 @@ describe('search-readiness native catalog checks', () => {
       }),
     ]);
     const result = checksById(data);
-    expect(result['SRC-CONTENT-SHORT'].status).to.equal('passed');
-    expect(result['SRC-CONTENT-LONG'].status).to.equal('passed');
-    expect(result['SRC-CONTENT-REPEATED-NAME'].findings[0].count).to.equal(1);
-    expect(result['SRC-CONTENT-REPEATED-NAME'].description).to.equal(
-      result['SRC-CONTENT-REPEATED-NAME'].definition.description,
+    expect(result['content_short_description_coverage'].status).to.equal('passed');
+    expect(result['content_long_description_coverage'].status).to.equal('passed');
+    expect(result['description_equals_name'].findings[0].count).to.equal(1);
+    expect(result['description_equals_name'].description).to.equal(
+      result['description_equals_name'].definition.description,
     );
   });
 
@@ -861,7 +884,7 @@ describe('search-readiness native catalog checks', () => {
     ];
     for (const [images, expected] of cases) {
       const label = JSON.stringify(images);
-      const result = checksById(dataset([product('p', {images: images.map((i) => img(i))})]))['SRC-IMAGE-REQUIRED'];
+      const result = checksById(dataset([product('p', {images: images.map((i) => img(i))})]))['missing_image_url'];
       expect(result.status, label).to.equal(expected);
       expect(result.missingInputs, label).to.deep.equal([]);
       expect(result.findings.length > 0 ? result.findings[0].examples : [], label).to.deep.equal(
@@ -881,7 +904,7 @@ describe('search-readiness native catalog checks', () => {
         });
         const products = [base, product('variant')];
         if (grouped) products.push(product('group', {variants: ['variant']}));
-        const result = checksById(dataset(products))['SRC-IMAGE-REQUIRED'];
+        const result = checksById(dataset(products))['missing_image_url'];
         const label = `grouped=${grouped} hasImage=${hasImage}`;
         expect(result.status, label).to.equal(hasImage ? 'passed' : 'failed');
         expect(result.findings.length > 0 ? result.findings[0].examples : [], label).to.deep.equal(
@@ -906,7 +929,7 @@ describe('search-readiness native catalog checks', () => {
       throw new Error('network use is forbidden');
     }) as typeof net.Socket.prototype.connect;
     try {
-      expect(checksById(data)['SRC-IMAGE-PATH'].findings[0].count).to.equal(2);
+      expect(checksById(data)['image_path_invalid'].findings[0].count).to.equal(2);
     } finally {
       net.Socket.prototype.connect = original;
     }
@@ -914,7 +937,7 @@ describe('search-readiness native catalog checks', () => {
 
   it('treats source sort values as observations, not target configuration', () => {
     const result = checksById(dataset([product('p', {customAttributes: {color: {default: ['blue']}}})]));
-    expect(result['SRC-SORT-VALUES'].status).to.equal('not_assessed');
+    expect(result['sort_attr_missing'].status).to.equal('not_assessed');
   });
 
   it('reports a missing category without catalog completeness', () => {
@@ -925,13 +948,13 @@ describe('search-readiness native catalog checks', () => {
       ['absent', 'root'],
     ];
     const result = checksById(data);
-    expect(result['SRC-CATEGORY-DUPLICATE'].status).to.equal('failed');
-    expect(result['SRC-CATEGORY-UNKNOWN'].status).to.equal('failed');
-    expect(result['SRC-CATEGORY-PRODUCT-UNKNOWN'].status).to.equal('failed');
-    expect(result['SRC-CATEGORY-UNKNOWN'].findings[0].examples).to.deep.equal(['catalog/p -> unknown']);
-    expect(result['SRC-CATEGORY-UNKNOWN'].missingInputs).to.deep.equal([]);
-    expect(result['SRC-CATEGORY-PRODUCT-UNKNOWN'].findings[0].examples).to.deep.equal(['catalog/absent -> root']);
-    expect(result['SRC-CATEGORY-PRODUCT-UNKNOWN'].missingInputs).to.deep.equal([]);
+    expect(result['category_duplicate'].status).to.equal('failed');
+    expect(result['category_unknown'].status).to.equal('failed');
+    expect(result['category_product_unknown'].status).to.equal('failed');
+    expect(result['category_unknown'].findings[0].examples).to.deep.equal(['catalog/p -> unknown']);
+    expect(result['category_unknown'].missingInputs).to.deep.equal([]);
+    expect(result['category_product_unknown'].findings[0].examples).to.deep.equal(['catalog/absent -> root']);
+    expect(result['category_product_unknown'].missingInputs).to.deep.equal([]);
   });
 
   it('resolves a category product reference across supplied catalogs', () => {
@@ -941,7 +964,7 @@ describe('search-readiness native catalog checks', () => {
         createCatalog({catalogId: 'base', source: 'base.xml', products: [buildProduct('p', 'base.xml', 'base')]}),
       ],
     });
-    const result = checksById(data, {catalogIds: ['store', 'base']})['SRC-CATEGORY-PRODUCT-UNKNOWN'];
+    const result = checksById(data, {catalogIds: ['store', 'base']})['category_product_unknown'];
     expect(result.status).to.equal('passed');
     expect(result.missingInputs).to.deep.equal([]);
   });
@@ -961,7 +984,7 @@ describe('search-readiness native catalog checks', () => {
         createCatalog({catalogId: 'base', source: 'base.xml', products: [buildProduct('p', 'base.xml', 'base')]}),
       ],
     });
-    const result = checksById(data, {catalogIds: ['store', 'base']})['SRC-CATEGORY-PRODUCT-UNKNOWN'];
+    const result = checksById(data, {catalogIds: ['store', 'base']})['category_product_unknown'];
     expect(result.status).to.equal('failed');
     expect(result.findings[0].examples).to.deep.equal(['store/absent -> root']);
     expect(result.missingInputs).to.deep.equal([]);
@@ -979,7 +1002,7 @@ describe('search-readiness native catalog checks', () => {
         createCatalog({catalogId: 'other', source: 'other.xml', categoryIds: ['other-category']}),
       ],
     });
-    const result = checksById(data, {catalogIds: ['catalog', 'other']})['SRC-CATEGORY-UNKNOWN'];
+    const result = checksById(data, {catalogIds: ['catalog', 'other']})['category_unknown'];
     expect(result.status).to.equal('failed');
     expect(result.findings[0].examples).to.deep.equal(['catalog/p -> other-category']);
   });
@@ -988,19 +1011,19 @@ describe('search-readiness native catalog checks', () => {
     const data = dataset([product('p')]);
     data.catalogs[0].categoryIds = ['root'];
     data.catalogs[0].assignments = [['p', 'root']];
-    const result = checksById(data)['SRC-CATEGORY-UNKNOWN'];
+    const result = checksById(data)['category_unknown'];
     expect(result.status).to.equal('passed');
     expect(result.missingInputs).to.deep.equal([]);
   });
 
   it('checks category assignment without a requirement declaration', () => {
     const data = dataset([product('p')]);
-    expect(checksById(data)['SRC-CATEGORY-REQUIRED'].status).to.equal('failed');
+    expect(checksById(data)['category_missing_unknown'].status).to.equal('failed');
     data.catalogs[0].categoryIds = ['root'];
     data.catalogs[0].assignments = [['p', 'root']];
     const result = checksById(data);
-    expect(result['SRC-CATEGORY-REQUIRED'].status).to.equal('passed');
-    expect(result['SRC-CATEGORY-REQUIRED'].findings).to.deep.equal([]);
+    expect(result['category_missing_unknown'].status).to.equal('passed');
+    expect(result['category_missing_unknown'].findings).to.deep.equal([]);
   });
 
   it('does not require a storefront binding for category assignment', () => {
@@ -1010,8 +1033,8 @@ describe('search-readiness native catalog checks', () => {
     ];
     for (const site of sites) {
       const result = checksById(dataset([product('p')], {sites: [site]}), {siteId: 'S'});
-      expect(result['SRC-CATEGORY-REQUIRED'].status).to.equal('failed');
-      expect(result['SRC-CATEGORY-REQUIRED'].findings[0].examples).to.deep.equal(['p']);
+      expect(result['category_missing_unknown'].status).to.equal('failed');
+      expect(result['category_missing_unknown'].findings[0].examples).to.deep.equal(['p']);
     }
   });
 
@@ -1019,8 +1042,8 @@ describe('search-readiness native catalog checks', () => {
     const data = dataset([product('p', {productType: 'standalone'})], {
       sites: [createSite({siteId: 'A', source: 'a.xml'}), createSite({siteId: 'B', source: 'b.xml'})],
     });
-    expect(checksById(data)['SRC-CONTENT-NAME'].status).to.equal('not_assessed');
-    expect(checksById(data, {siteId: 'A'})['SRC-CONTENT-NAME'].status).to.equal('failed');
+    expect(checksById(data)['product_name_missing'].status).to.equal('not_assessed');
+    expect(checksById(data, {siteId: 'A'})['product_name_missing'].status).to.equal('failed');
   });
 
   it('uses all supplied catalog content by default', () => {
@@ -1042,13 +1065,13 @@ describe('search-readiness native catalog checks', () => {
         createSite({siteId: 'S2', source: 's2.xml', catalogId: 'B'}),
       ],
     });
-    expect(checksById(data, {siteId: 'S1'})['SRC-CONTENT-NAME'].status).to.equal('passed');
-    expect(checksById(data, {siteId: 'S1', catalogIds: ['A']})['SRC-CONTENT-NAME'].status).to.equal('failed');
+    expect(checksById(data, {siteId: 'S1'})['product_name_missing'].status).to.equal('passed');
+    expect(checksById(data, {siteId: 'S1', catalogIds: ['A']})['product_name_missing'].status).to.equal('failed');
   });
 
   it('bounds examples but keeps counts complete', () => {
     const data = dataset(Array.from({length: 73}, (_, i) => product(` p${i} `)));
-    const result = checksById(data)['SRC-ID-WHITESPACE'];
+    const result = checksById(data)['invalid_id_format'];
     expect(result.findings[0].count).to.equal(73);
     expect(result.findings[0].examples).to.have.length(10);
   });

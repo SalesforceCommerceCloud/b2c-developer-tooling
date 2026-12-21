@@ -66,7 +66,7 @@ describe('search-readiness dataset boundary', () => {
     const result = await analyze(parsed, {siteId: 'US', catalogIds: ['selected'], startedAt: STARTED_AT});
     expect(result.measurements.catalogs).to.equal(1);
     expect(result.measurements.inventory_lists).to.equal(1);
-    const emptyId = result.checks.find((c) => c.validation_id === 'SRC-ID-EMPTY')!;
+    const emptyId = result.checks.find((c) => c.error_code === 'missing_id')!;
     expect(emptyId.status).to.equal('failed');
     expect(parsed.dataset.catalogs).to.have.length(2);
     expect(parsed.dataset.sites).to.have.length(2);
@@ -128,9 +128,9 @@ describe('search-readiness dataset boundary', () => {
       'site.xml': '<site site-id="US"><site-catalog>store</site-catalog></site>',
     });
     const dataset = prepareDataset(parsed, {siteId: '', catalogIds: []});
-    const checks = Object.fromEntries(runCatalogChecks(dataset).map((check) => [check.validationId, check]));
-    expect(checks['SRC-FLAG-ONLINE'].status).to.equal('passed');
-    expect(checks['SRC-CONTENT-NAME'].affectedScope!.assessedCount).to.equal(0);
+    const checks = Object.fromEntries(runCatalogChecks(dataset).map((check) => [check.errorCode, check]));
+    expect(checks['flag_online_invalid_bool'].status).to.equal('passed');
+    expect(checks['product_name_missing'].affectedScope!.assessedCount).to.equal(0);
     expect(analyzeSourceScope(dataset).family_count).to.equal(0);
   });
 
@@ -147,9 +147,9 @@ describe('search-readiness dataset boundary', () => {
         measurement.missing_inputs.some((gap) => gap.includes('Select catalog_ids')),
         selection.join(),
       ).to.equal(false);
-      const checks = Object.fromEntries(runCatalogChecks(dataset).map((check) => [check.validationId, check]));
+      const checks = Object.fromEntries(runCatalogChecks(dataset).map((check) => [check.errorCode, check]));
       expect(
-        checks['SRC-CONTENT-NAME'].missingInputs.includes(
+        checks['product_name_missing'].missingInputs.includes(
           'Confirm which catalogs belong to this site when supplying exports from multiple catalogs.',
         ),
         selection.join(),

@@ -274,7 +274,6 @@ export interface AffectedScope {
 }
 
 export interface CheckDefinition {
-  validationId: string;
   group: string;
   title: string;
   description: string;
@@ -428,7 +427,7 @@ export interface CheckResultJson {
   findings: Finding[];
   missing_inputs: string[];
   affected_scope: AffectedScopeJson;
-  validation_id: string;
+  error_code: string;
   title: string;
   recommendation: string;
   group: string;
@@ -493,6 +492,10 @@ export class CheckResult {
     return this.reviewPolicy.actionKind;
   }
 
+  get errorCode(): string {
+    return this.definition.errorCode;
+  }
+
   get group(): string {
     return this.definition.group;
   }
@@ -513,10 +516,6 @@ export class CheckResult {
 
   get title(): string {
     return this.definition.title;
-  }
-
-  get validationId(): string {
-    return this.definition.validationId;
   }
 
   /** The report form. Affected identifiers are written to a separate CSV, never here. */
@@ -551,7 +550,7 @@ export class CheckResult {
       findings: this.findings.map((finding) => ({examples: [...finding.examples], count: finding.count})),
       missing_inputs: [...this.missingInputs],
       affected_scope: affectedScopeToJson(scope),
-      validation_id: this.validationId,
+      error_code: this.errorCode,
       title: this.title,
       recommendation: this.definition.recommendation,
       group: this.group,

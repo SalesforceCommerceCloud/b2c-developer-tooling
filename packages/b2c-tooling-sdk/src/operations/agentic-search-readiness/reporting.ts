@@ -42,7 +42,7 @@ export interface ReportScopeInput {
 
 /** The parts of a serialized check that the report reads. */
 export interface ReportCheckInput {
-  validation_id?: string;
+  error_code?: string;
   title?: string;
   group?: string;
   status?: string;
@@ -58,7 +58,7 @@ export interface ReportCheckInput {
 export interface AffectedRowInput {
   priority?: string;
   title?: string;
-  validation_id?: string;
+  error_code?: string;
   product_id?: string;
   catalog_id?: string;
   site_id?: string;
@@ -86,7 +86,6 @@ export interface ReportInput {
 
 /** One action per failed or reviewed check, as the report lists it. */
 export interface FindingRow {
-  validation_id: string;
   error_code: string;
   title: string;
   group: string;
@@ -145,7 +144,7 @@ function findingOrder(row: Omit<FindingRow, 'anchor'>): Comparable {
 export function findingRows(result: ReportInput): FindingRow[] {
   const rows: Array<Omit<FindingRow, 'anchor'>> = [];
   for (const check of result.checks ?? []) {
-    const definition = CHECK_DEFINITIONS.get(String(check.validation_id ?? ''));
+    const definition = CHECK_DEFINITIONS.get(String(check.error_code ?? ''));
     if (definition === undefined) continue;
     if (check.status !== 'failed' && check.status !== 'review') continue;
 
@@ -155,7 +154,6 @@ export function findingRows(result: ReportInput): FindingRow[] {
     );
     const count = findings.reduce((total, finding) => total + Math.max(0, Math.trunc(finding.count ?? 0)), 0);
     rows.push({
-      validation_id: String(check.validation_id ?? ''),
       error_code: definition.errorCode,
       title: String(check.title || 'Review this finding'),
       group: String(check.group ?? 'Review'),
@@ -182,7 +180,7 @@ function missingChecks(result: ReportInput): ReportCheckInput[] {
   return (result.checks ?? []).filter(
     (check) =>
       check.status === 'not_assessed' ||
-      (required.has(check.validation_id ?? '') && (check.missing_inputs ?? []).length > 0),
+      (required.has(check.error_code ?? '') && (check.missing_inputs ?? []).length > 0),
   );
 }
 
@@ -354,10 +352,6 @@ function rowBody(row: FindingRow): string {
   }
   const scopeDetail = context.length ? '<h4>Scope of these counts</h4>' + htmlList(context) : '';
   const steps = unique(row.steps);
-  let reference = `Error code: <code>${escapeHtml(row.error_code)}</code>`;
-  if (row.validation_id !== row.error_code) {
-    reference += `<br>Validation reference: <code>${escapeHtml(row.validation_id)}</code>`;
-  }
   return (
     '<div class="action-body"><div><h3>What to do in Business Manager</h3><ol>' +
     steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('') +
@@ -370,7 +364,7 @@ function rowBody(row: FindingRow): string {
     sample +
     coverage +
     scopeDetail +
-    `<p class="reference">${reference}</p>` +
+    `<p class="reference">Error code: <code>${escapeHtml(row.error_code)}</code></p>` +
     '</div><p class="support">If you cannot confirm or correct the cause in Business Manager, share this error code, the examples and this report with your Salesforce representative or Commerce Cloud engineer.</p></div>'
   );
 }
@@ -421,8 +415,8 @@ function missingSection(result: ReportInput): string {
   if (result.review_scope !== undefined) {
     const required = new Set(result.review_scope.incomplete_check_ids ?? []);
     const requiredRows = gaps.map((gap) => `<li>${escapeHtml(gap)}</li>`);
-    requiredRows.push(...missing.filter((check) => required.has(check.validation_id ?? '')).map(item));
-    const optionalRows = missing.filter((check) => !required.has(check.validation_id ?? '')).map(item);
+    requiredRows.push(...missing.filter((check) => required.has(check.error_code ?? '')).map(item));
+    const optionalRows = missing.filter((check) => !required.has(check.error_code ?? '')).map(item);
     const requiredHtml = requiredRows.length
       ? '<section class="missing"><h2>Information Needed</h2>' +
         '<p>This review needs the following information to complete. The missing information isn’t related to defects in the data.</p>' +
@@ -502,7 +496,7 @@ function nextActions(rows: FindingRow[]): string {
   const tasks = new Map<string, FindingRow[]>();
   for (const row of rows) {
     const kind = row.advice.action_kind;
-    const key = tupleKey([kind, kind === 'verify_exports' ? row.recommendation : row.validation_id]);
+    const key = tupleKey([kind, kind === 'verify_exports' ? row.recommendation : row.error_code]);
     const members = tasks.get(key);
     if (members) members.push(row);
     else tasks.set(key, [row]);
@@ -645,7 +639,6 @@ const CHECKS_CSV_HEADER = [
   'reported_occurrences',
   'examples',
   'more_examples',
-  'validation_id',
   'importance',
   'action_type',
   'affected_count',
@@ -670,7 +663,6 @@ export function renderCsv(result: ReportInput): string {
         row.affected_count,
         row.examples.join('\n'),
         row.more_examples ? 'Yes' : 'No',
-        row.validation_id,
         row.advice.importance,
         row.advice.action_kind,
         scope.affected_count,
@@ -687,7 +679,7 @@ export function renderCsv(result: ReportInput): string {
 const AFFECTED_FIELDS = [
   'priority',
   'title',
-  'validation_id',
+  'error_code',
   'product_id',
   'catalog_id',
   'site_id',

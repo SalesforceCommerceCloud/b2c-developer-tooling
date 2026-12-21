@@ -56,7 +56,7 @@ const NO_SCOPE = {siteId: '', catalogIds: [], startedAt: STARTED_AT};
 type CheckRow = ReadinessResult['checks'][number];
 
 function byId(result: ReadinessResult): Record<string, CheckRow> {
-  return Object.fromEntries(result.checks.map((check) => [check.validation_id, check]));
+  return Object.fromEntries(result.checks.map((check) => [check.error_code, check]));
 }
 
 async function expectInputError(promise: Promise<unknown>): Promise<InputError> {
@@ -113,7 +113,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         );
         const result = await analyze(await loadInputs([inventory]), NO_SCOPE);
         const checks = byId(result);
-        for (const id of ['SRC-INV-001', 'SRC-INV-002', 'SRC-INV-003']) {
+        for (const id of ['inventory_duplicate_records', 'inventory_missing_id', 'invalid_quantity_type']) {
           expect(checks[id].status).to.equal('passed');
           expect(checks[id].affected_scope!.assessed_count).to.equal(0);
         }
@@ -136,7 +136,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       );
       const result = await analyze(await loadInputs([inventory]), NO_SCOPE);
       const checks = byId(result);
-      for (const id of ['SRC-INV-001', 'SRC-INV-002', 'SRC-INV-003']) {
+      for (const id of ['inventory_duplicate_records', 'inventory_missing_id', 'invalid_quantity_type']) {
         expect(checks[id].status).to.equal('not_assessed');
         const explanation = checks[id].missing_inputs.join(' ');
         expect(explanation).to.include('records section');
@@ -162,7 +162,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       );
       const result = await analyze(await loadInputs([inventory]), NO_SCOPE);
       const checks = byId(result);
-      for (const id of ['SRC-INV-001', 'SRC-INV-002', 'SRC-INV-003']) {
+      for (const id of ['inventory_duplicate_records', 'inventory_missing_id', 'invalid_quantity_type']) {
         expect(checks[id].status).to.equal('failed');
         expect(checks[id].findings).to.not.be.empty;
         expect(checks[id].missing_inputs.join(' ')).to.include('missing');
@@ -187,7 +187,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         );
         const result = await analyze(await loadInputs([inventory]), NO_SCOPE);
         const checks = byId(result);
-        for (const id of ['SRC-INV-001', 'SRC-INV-002', 'SRC-INV-003']) {
+        for (const id of ['inventory_duplicate_records', 'inventory_missing_id', 'invalid_quantity_type']) {
           expect(checks[id].status, section).to.equal(status);
         }
         const notes = result.input_warnings.filter((note) => note.code === 'inventory_records_empty');
@@ -208,14 +208,14 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       expect(result).to.not.have.property('input_errors');
       const checks = byId(result);
       expect(new Set(Object.keys(checks))).to.deep.equal(new Set(CHECK_DEFINITIONS.keys()));
-      expect(checks['SRC-CONTENT-NAME'].status).to.equal('passed');
-      expect(checks['SRC-CONTENT-SHORT'].status).to.equal('passed');
-      expect(checks['SRC-INV-003'].status).to.equal('passed');
-      expect(checks['SRC-PRICE-008'].status).to.equal('passed');
-      expect(checks['SRC-PRICE-008'].findings).to.deep.equal([]);
-      expect(checks['SRC-PRICE-008'].affected_scope!.assessed_count).to.equal(2);
-      expect(result.review_scope.required_check_ids).to.not.include('SRC-PRICE-008');
-      expect(checks['SRC-PRICE-001'].status).to.equal('passed');
+      expect(checks['product_name_missing'].status).to.equal('passed');
+      expect(checks['content_short_description_coverage'].status).to.equal('passed');
+      expect(checks['invalid_quantity_type'].status).to.equal('passed');
+      expect(checks['price_base_qty_one_missing'].status).to.equal('passed');
+      expect(checks['price_base_qty_one_missing'].findings).to.deep.equal([]);
+      expect(checks['price_base_qty_one_missing'].affected_scope!.assessed_count).to.equal(2);
+      expect(result.review_scope.required_check_ids).to.not.include('price_base_qty_one_missing');
+      expect(checks['price_record_invalid'].status).to.equal('passed');
       expect(result.tool_version).to.equal(RULES_VERSION);
       expect(result.input_format).to.equal('Business Manager exports (XML)');
     });
@@ -233,20 +233,20 @@ describe('operations/agentic-search-readiness/native-engine', () => {
     it('the sole site catalog binding selects all supplied catalogs', async () => {
       const result = await analyze(await loadInputs(bundle()), NO_SCOPE);
       const checks = byId(result);
-      expect(checks['SRC-ID-DUPLICATE'].status).to.equal('passed');
-      expect(checks['SRC-FLAG-ONLINE'].status).to.equal('passed');
+      expect(checks['id_duplicate'].status).to.equal('passed');
+      expect(checks['flag_online_invalid_bool'].status).to.equal('passed');
       for (const key of [
-        'SRC-CONTENT-NAME',
-        'SRC-CONTENT-SHORT',
-        'SRC-IMAGE-REQUIRED',
-        'SRC-LINK-CYCLE',
-        'SRC-CATEGORY-PRODUCT-UNKNOWN',
+        'product_name_missing',
+        'content_short_description_coverage',
+        'missing_image_url',
+        'variation_graph_cycle',
+        'category_product_unknown',
       ]) {
         expect(checks[key].missing_inputs).to.not.include(
           'Confirm which catalogs belong to this site when supplying exports from multiple catalogs.',
         );
       }
-      expect(checks['SRC-CONTENT-NAME'].status).to.equal('passed');
+      expect(checks['product_name_missing'].status).to.equal('passed');
       expect(result.measurements.catalogs).to.equal(2);
       expect(result.assessment_complete).to.equal(true);
     });
@@ -268,12 +268,12 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       const result = await analyze(await loadInputs([first, second]), NO_SCOPE);
       const checks = byId(result);
 
-      const cycle = checks['SRC-LINK-CYCLE'];
+      const cycle = checks['variation_graph_cycle'];
       expect(cycle.status).to.equal('failed');
       expect(cycle.findings[0].examples).to.deep.equal(['a', 'b']);
       expect(cycle.missing_inputs).to.deep.equal([]);
 
-      const placeholder = checks['SRC-CONTENT-PLACEHOLDER'];
+      const placeholder = checks['content_placeholder'];
       expect(placeholder.status).to.equal('review');
       expect(placeholder.findings[0].count).to.equal(1);
       expect(placeholder.findings[0].examples[0]).to.include('second/draft:');
@@ -300,25 +300,25 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       expect(result).to.not.have.property('input_errors');
       const checks = byId(result);
       for (const key of [
-        'SRC-ID-EMPTY',
-        'SRC-ID-WHITESPACE',
-        'SRC-ID-DUPLICATE',
-        'SRC-FLAG-ONLINE',
-        'SRC-FLAG-SEARCHABLE',
-        'SRC-LINK-SELF',
-        'SRC-LINK-DUPLICATE',
-        'SRC-CATEGORY-DUPLICATE',
-        'SRC-IMAGE-PATH',
+        'missing_id',
+        'invalid_id_format',
+        'id_duplicate',
+        'flag_online_invalid_bool',
+        'flag_searchable_invalid_bool',
+        'link_self_reference',
+        'link_duplicate_reference',
+        'category_duplicate',
+        'image_path_invalid',
       ]) {
         expect(checks[key].status, key).to.equal('failed');
         expect(checks[key].findings, key).to.not.be.empty;
         expect(checks[key].missing_inputs, key).to.deep.equal([]);
       }
-      for (const key of ['SRC-CONTENT-NAME', 'SRC-IMAGE-REQUIRED']) {
+      for (const key of ['product_name_missing', 'missing_image_url']) {
         expect(checks[key].status).to.equal('failed');
       }
-      expect(checks['SRC-CONTENT-NAME'].findings).to.not.be.empty;
-      expect(checks['SRC-LINK-CYCLE'].status).to.equal('passed');
+      expect(checks['product_name_missing'].findings).to.not.be.empty;
+      expect(checks['variation_graph_cycle'].status).to.equal('passed');
       expect(result.assessment_complete).to.equal(true);
     });
 
@@ -334,11 +334,11 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       const checks = byId(result);
       expect(result).to.not.have.property('input_errors');
       expect(result.site_id).to.equal(null);
-      expect(checks['SRC-ID-WHITESPACE'].status).to.equal('failed');
-      expect(checks['SRC-FLAG-ONLINE'].status).to.equal('failed');
-      expect(checks['SRC-CONTENT-NAME'].status).to.equal('not_assessed');
-      expect(checks['SRC-IMAGE-REQUIRED'].status).to.equal('not_assessed');
-      expect(checks['SRC-CONTENT-NAME'].findings).to.be.empty;
+      expect(checks['invalid_id_format'].status).to.equal('failed');
+      expect(checks['flag_online_invalid_bool'].status).to.equal('failed');
+      expect(checks['product_name_missing'].status).to.equal('not_assessed');
+      expect(checks['missing_image_url'].status).to.equal('not_assessed');
+      expect(checks['product_name_missing'].findings).to.be.empty;
     });
 
     it('the same product ID in different catalogs is not a duplicate definition', async () => {
@@ -346,7 +346,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         write(`${name}.xml`, `<catalog catalog-id="${name}"><product product-id="shared"/></catalog>`),
       );
       const result = await analyze(await loadInputs(paths), NO_SCOPE);
-      const check = byId(result)['SRC-ID-DUPLICATE'];
+      const check = byId(result)['id_duplicate'];
       expect(check.status).to.equal('passed');
       expect(check.findings).to.be.empty;
     });
@@ -454,7 +454,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       const archive = writeZip('site.zip', {'catalogs/master/catalog.xml': CATALOG, 'unrelated.xml': '<foo/>'});
       const result = await analyze(await loadInputs([archive]), NO_SCOPE);
       expect(result).to.not.have.property('input_errors');
-      expect(byId(result)['SRC-ID-EMPTY'].status).to.equal('passed');
+      expect(byId(result)['missing_id'].status).to.equal('passed');
       expect(result.input_warnings[0].code).to.equal('unsupported_xml');
     });
 
@@ -484,14 +484,14 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         siteId: 'SiteUS',
       });
       const checks = byId(result);
-      expect(checks['SRC-CONTENT-NAME'].status).to.equal('passed');
-      expect(checks['SRC-CONTENT-NAME'].missing_inputs).to.deep.equal([]);
-      expect(checks['SRC-CONTENT-SHORT'].status).to.equal('passed');
-      expect(checks['SRC-CONTENT-SHORT'].missing_inputs).to.deep.equal([]);
-      expect(checks['SRC-IMAGE-REQUIRED'].status).to.equal('passed');
-      expect(checks['SRC-IMAGE-REQUIRED'].findings).to.deep.equal([]);
-      expect(checks['SRC-CATEGORY-REQUIRED'].status).to.equal('failed');
-      expect(checks['SRC-CATEGORY-REQUIRED'].findings[0].examples).to.deep.equal(['other-brand']);
+      expect(checks['product_name_missing'].status).to.equal('passed');
+      expect(checks['product_name_missing'].missing_inputs).to.deep.equal([]);
+      expect(checks['content_short_description_coverage'].status).to.equal('passed');
+      expect(checks['content_short_description_coverage'].missing_inputs).to.deep.equal([]);
+      expect(checks['missing_image_url'].status).to.equal('passed');
+      expect(checks['missing_image_url'].findings).to.deep.equal([]);
+      expect(checks['category_missing_unknown'].status).to.equal('failed');
+      expect(checks['category_missing_unknown'].findings[0].examples).to.deep.equal(['other-brand']);
       expect(result.assessment_complete).to.equal(true);
       const warning = result.input_warnings.find((item) => item.code === 'site_membership_unconfirmed')!;
       expect(warning.detail).to.include('other-brand');
@@ -518,13 +518,13 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         siteId: 'SiteUS',
       });
       const checks = byId(result);
-      for (const key of ['SRC-CONTENT-NAME', 'SRC-IMAGE-REQUIRED']) {
+      for (const key of ['product_name_missing', 'missing_image_url']) {
         expect(checks[key].status, key).to.equal('failed');
       }
-      expect(checks['SRC-CONTENT-NAME'].findings).to.not.be.empty;
-      expect(checks['SRC-IMAGE-REQUIRED'].findings[0].examples).to.deep.equal(['parent']);
-      expect(checks['SRC-CATEGORY-REQUIRED'].status).to.equal('failed');
-      expect(checks['SRC-CATEGORY-REQUIRED'].findings[0].examples).to.deep.equal(['other-brand', 'parent']);
+      expect(checks['product_name_missing'].findings).to.not.be.empty;
+      expect(checks['missing_image_url'].findings[0].examples).to.deep.equal(['parent']);
+      expect(checks['category_missing_unknown'].status).to.equal('failed');
+      expect(checks['category_missing_unknown'].findings[0].examples).to.deep.equal(['other-brand', 'parent']);
       expect(result.assessment_complete).to.equal(true);
     });
 
@@ -537,11 +537,11 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         siteId: 'SiteUS',
       });
       const checks = byId(result);
-      for (const key of ['SRC-CONTENT-NAME', 'SRC-IMAGE-REQUIRED']) {
+      for (const key of ['product_name_missing', 'missing_image_url']) {
         expect(checks[key].status, key).to.equal('not_assessed');
       }
-      expect(checks['SRC-CATEGORY-REQUIRED'].status).to.equal('failed');
-      expect(checks['SRC-ID-EMPTY'].status).to.equal('passed');
+      expect(checks['category_missing_unknown'].status).to.equal('failed');
+      expect(checks['missing_id'].status).to.equal('passed');
       expect(result.input_warnings.some((warning) => warning.code === 'site_membership_unconfirmed')).to.equal(true);
     });
 
@@ -553,7 +553,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         catalogIds: ['master', 'store'],
         siteId: 'SiteUS',
       });
-      const check = byId(result)['SRC-ID-WHITESPACE'];
+      const check = byId(result)['invalid_id_format'];
       expect(check.status).to.equal('failed');
       expect(
         check.findings.some((finding) => finding.examples.some((example) => example.includes('other-brand'))),
@@ -569,11 +569,11 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         siteId: 'SiteUS',
       });
       const checks = byId(result);
-      for (const key of ['SRC-CONTENT-NAME', 'SRC-IMAGE-REQUIRED']) {
+      for (const key of ['product_name_missing', 'missing_image_url']) {
         expect(checks[key].status, key).to.equal('not_assessed');
         expect(checks[key].findings, key).to.deep.equal([]);
       }
-      expect(checks['SRC-CATEGORY-REQUIRED'].status).to.equal('failed');
+      expect(checks['category_missing_unknown'].status).to.equal('failed');
       const warning = result.input_warnings.find((item) => item.code === 'site_catalog_export_missing')!;
       expect(warning.detail).to.include('store');
       expect(warning.detail).to.include('In Business Manager, export');
@@ -588,10 +588,10 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         siteId: 'SiteUS',
       });
       const checks = byId(result);
-      expect(checks['SRC-INV-003'].status).to.equal('passed');
-      expect(checks['SRC-PRICE-001'].status).to.equal('passed');
-      expect(checks['SRC-CONTENT-NAME'].status).to.equal('not_assessed');
-      expect(checks['SRC-IMAGE-REQUIRED'].status).to.equal('not_assessed');
+      expect(checks['invalid_quantity_type'].status).to.equal('passed');
+      expect(checks['price_record_invalid'].status).to.equal('passed');
+      expect(checks['product_name_missing'].status).to.equal('not_assessed');
+      expect(checks['missing_image_url'].status).to.equal('not_assessed');
       expect(result.assessment_complete).to.equal(false);
       expect(result.input_warnings.some((warning) => warning.code === 'site_catalog_export_missing')).to.equal(true);
     });

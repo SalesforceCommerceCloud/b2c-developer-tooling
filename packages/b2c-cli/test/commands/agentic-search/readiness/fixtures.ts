@@ -47,7 +47,7 @@ export function writeExports(root: string): string {
 }
 
 /** A serialized check with neutral defaults. */
-export function reportCheck(overrides: Partial<ReportCheck> & Pick<ReportCheck, 'validation_id'>): ReportCheck {
+export function reportCheck(overrides: Partial<ReportCheck> & Pick<ReportCheck, 'error_code'>): ReportCheck {
   return {
     status: 'passed',
     description: 'Checks something.',
@@ -68,7 +68,7 @@ export function reportCheck(overrides: Partial<ReportCheck> & Pick<ReportCheck, 
       affected_attribute_ids: [],
       scope_notes: [],
     },
-    title: overrides.validation_id,
+    title: overrides.error_code,
     recommendation: 'Correct the data in Business Manager.',
     group: 'product_setup',
     customer_advice: {action_kind: 'correct_data', importance: null, potential_impact: ''},
@@ -82,12 +82,12 @@ export function reportCheck(overrides: Partial<ReportCheck> & Pick<ReportCheck, 
 export function sampleReport(overrides: Partial<ReadinessReport> = {}): ReadinessReport {
   const checks = [
     reportCheck({
-      validation_id: 'SRC-ID-WHITESPACE',
+      error_code: 'invalid_id_format',
       status: 'failed',
       title: 'Product IDs with surrounding spaces',
       findings: [{examples: ['hat-2 '], count: 1}],
       affected_scope: {
-        ...reportCheck({validation_id: 'x'}).affected_scope,
+        ...reportCheck({error_code: 'x'}).affected_scope,
         affected_count: 1,
         assessed_count: 2,
         occurrence_count: 1,
@@ -95,16 +95,16 @@ export function sampleReport(overrides: Partial<ReadinessReport> = {}): Readines
       },
     }),
     reportCheck({
-      validation_id: 'SRC-IMAGE-REQUIRED',
+      error_code: 'missing_image_url',
       status: 'review',
       priority: 'BLOCKING',
       group: 'product_information',
       title: 'Products without images',
       findings: [{examples: ['hat-1', 'hat-2 '], count: 2}],
     }),
-    reportCheck({validation_id: 'SRC-ID-EMPTY'}),
+    reportCheck({error_code: 'missing_id'}),
     reportCheck({
-      validation_id: 'SRC-ATTR-TYPE',
+      error_code: 'attribute_type_mismatch',
       status: 'not_assessed',
       title: 'Custom attribute value types',
       missing_inputs: ['Export the system object type extensions.'],
@@ -113,7 +113,7 @@ export function sampleReport(overrides: Partial<ReadinessReport> = {}): Readines
   const counts: Record<string, number> = {};
   for (const check of checks) counts[check.status] = (counts[check.status] ?? 0) + 1;
   return {
-    schema_version: 1,
+    schema_version: 2,
     tool_version: '1.2.0',
     generated_at: '2026-01-15T12:00:00+00:00',
     site_id: 'RefArch',
@@ -129,7 +129,7 @@ export function sampleReport(overrides: Partial<ReadinessReport> = {}): Readines
     affected_entities_omitted_checks: [],
     review_scope: {
       name: 'Business Manager export review',
-      required_check_ids: ['SRC-ID-EMPTY', 'SRC-ID-WHITESPACE'],
+      required_check_ids: ['missing_id', 'invalid_id_format'],
       incomplete_check_ids: [],
       scope_gaps: [],
       optional_unassessed_count: 1,

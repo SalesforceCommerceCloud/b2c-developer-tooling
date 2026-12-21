@@ -35,20 +35,20 @@ export const RULES_VERSION = '1.2.0';
  * customer intent. Other catalog checks keep the bundle-scope guard.
  */
 const SOURCE_INTRINSIC_CATALOG_CHECKS: ReadonlySet<string> = new Set([
-  'SRC-ID-EMPTY',
-  'SRC-ID-WHITESPACE',
-  'SRC-ID-DUPLICATE',
-  'SRC-ID-INTERNAL-WHITESPACE',
-  'SRC-ID-EMOJI',
-  'SRC-ID-CONTROL',
-  'SRC-ID-NON-ASCII',
-  'SRC-FLAG-ONLINE',
-  'SRC-FLAG-SEARCHABLE',
-  'SRC-LINK-SELF',
-  'SRC-LINK-DUPLICATE',
-  'SRC-CATEGORY-DUPLICATE',
-  'SRC-IMAGE-PATH',
-  'SRC-IMAGE-COMPATIBILITY',
+  'missing_id',
+  'invalid_id_format',
+  'id_duplicate',
+  'id_whitespace',
+  'id_emoji',
+  'id_control_char',
+  'id_non_ascii',
+  'flag_online_invalid_bool',
+  'flag_searchable_invalid_bool',
+  'link_self_reference',
+  'link_duplicate_reference',
+  'category_duplicate',
+  'image_path_invalid',
+  'image_missing_extension',
 ]);
 
 /** Input diagnostics that prevent analysis. They are not product-data findings. */
@@ -71,7 +71,7 @@ export interface ReportCheck extends CheckResultJson {
 export interface AffectedEntityRow {
   priority: string;
   title: string;
-  validation_id: string;
+  error_code: string;
   unit: string;
   entity_id: string;
   product_id: string;
@@ -93,7 +93,7 @@ export interface ReviewScope {
 
 /** The review result, in the key order of the written `results.json`. */
 export interface ReadinessResult {
-  schema_version: 1;
+  schema_version: 2;
   tool_version: string;
   generated_at: string;
   site_id: null | string;
@@ -103,7 +103,7 @@ export interface ReadinessResult {
   counts: Record<string, number>;
   checks: ReportCheck[];
   affected_entities_file: null | string;
-  affected_entities_omitted_checks: Array<{validation_id: string; title: string}>;
+  affected_entities_omitted_checks: Array<{error_code: string; title: string}>;
   /** Written to the CSV file named by `affected_entities_file`, never to `results.json`. */
   _affected_entities: AffectedEntityRow[];
   review_scope: ReviewScope;
@@ -138,14 +138,26 @@ export interface AnalyzeOptions extends ScopeOptions {
  * even when the review itself completed.
  */
 function reviewScope(dataset: Dataset, checks: ReportCheck[], gaps: string[]): ReviewScope {
-  const available = new Map(checks.map((check) => [check.validation_id, check]));
+  const available = new Map(checks.map((check) => [check.error_code, check]));
   const required = new Set<string>();
   if (dataset.catalogs.length > 0) for (const id of SOURCE_INTRINSIC_CATALOG_CHECKS) required.add(id);
   if (dataset.inventories.length > 0) {
-    for (const id of ['SRC-INV-001', 'SRC-INV-002', 'SRC-INV-003', 'SRC-INV-004']) required.add(id);
+    for (const id of [
+      'inventory_duplicate_records',
+      'inventory_missing_id',
+      'invalid_quantity_type',
+      'inventory_availability_invalid_bool',
+    ])
+      required.add(id);
   }
   if (dataset.pricebooks.length > 0) {
-    for (const id of ['SRC-PRICE-001', 'SRC-PRICE-002', 'SRC-PRICE-003', 'SRC-PRICE-004', 'SRC-PRICE-005']) {
+    for (const id of [
+      'price_record_invalid',
+      'price_tier_qty_invalid',
+      'price_currency_invalid',
+      'price_duplicate_entry',
+      'price_parent_cycle',
+    ]) {
       required.add(id);
     }
   }
@@ -163,7 +175,7 @@ function reviewScope(dataset: Dataset, checks: ReportCheck[], gaps: string[]): R
     incomplete_check_ids: incomplete,
     scope_gaps: [...new Set(gaps)],
     optional_unassessed_count: checks.filter(
-      (check) => check.status === 'not_assessed' && !required.has(check.validation_id),
+      (check) => check.status === 'not_assessed' && !required.has(check.error_code),
     ).length,
   };
 }
@@ -232,7 +244,7 @@ function affectedEntityRow(check: ReportCheck, entity: AffectedEntity): Affected
   return {
     priority: check.priority,
     title: check.title,
-    validation_id: check.validation_id,
+    error_code: check.error_code,
     unit: entity.unit,
     entity_id: entity.entityId,
     product_id: entity.productId,
@@ -265,19 +277,19 @@ export async function analyze(parsed: DatasetParsingResult, options: AnalyzeOpti
     ...(await runAttributeChecks(data)),
     ...runSearchConfigChecks(data),
   ];
-  const ids = checks.map((check) => check.validationId);
-  if (ids.length !== new Set(ids).size) throw new Error('Validation IDs must be unique');
+  const ids = checks.map((check) => check.errorCode);
+  if (ids.length !== new Set(ids).size) throw new Error('Error codes must be unique');
   // Full affected identifiers are an optional local CSV download. They stay
   // out of the bounded HTML examples and the JSON result.
   const exportedIdentifiers = new Map(
     checks
       .filter((check) => (check.status === 'failed' || check.status === 'review') && check.affectedEntities.length > 0)
-      .map((check) => [check.validationId, check.affectedEntities]),
+      .map((check) => [check.errorCode, check.affectedEntities]),
   );
   const serializedChecks: ReportCheck[] = [];
   const affectedEntities: AffectedEntityRow[] = [];
   for (const check of checks) {
-    const entities = exportedIdentifiers.get(check.validationId) ?? [];
+    const entities = exportedIdentifiers.get(check.errorCode) ?? [];
     const serialized: ReportCheck = {...check.toJson(), affected_identifiers_available: entities.length > 0};
     serializedChecks.push(serialized);
     for (const entity of entities) affectedEntities.push(affectedEntityRow(serialized, entity));
@@ -319,7 +331,7 @@ export async function analyze(parsed: DatasetParsingResult, options: AnalyzeOpti
   if (missingStorefront) scopeGaps.push("Supply the selected site's assigned storefront catalog.");
   const scope = reviewScope(data, serializedChecks, scopeGaps);
   return {
-    schema_version: 1,
+    schema_version: 2,
     tool_version: RULES_VERSION,
     generated_at: isoformat(startedAt),
     site_id: data.selectedSiteId || (data.sites.length === 1 ? data.sites[0].siteId : null),
@@ -336,7 +348,7 @@ export async function analyze(parsed: DatasetParsingResult, options: AnalyzeOpti
           check.findings.length > 0 &&
           !check.affected_identifiers_available,
       )
-      .map((check) => ({validation_id: check.validation_id, title: check.title})),
+      .map((check) => ({error_code: check.error_code, title: check.title})),
     _affected_entities: affectedEntities,
     review_scope: scope,
     assessment_complete: scope.incomplete_check_ids.length === 0 && scope.scope_gaps.length === 0,

@@ -62,7 +62,7 @@ function book(
 }
 
 function byId(results: CheckResult[]): Record<string, CheckResult> {
-  return Object.fromEntries(results.map((result) => [result.validationId, result]));
+  return Object.fromEntries(results.map((result) => [result.errorCode, result]));
 }
 
 function priceChecks(data: Dataset): Record<string, CheckResult> {
@@ -73,7 +73,7 @@ describe('search-readiness inventory and pricing', () => {
   it('keeps ten finding examples and the full count', () => {
     const records = Array.from({length: 25}, (_, index) => ({product_id: `p${index}`, allocation: 'invalid'}));
     const data = createDataset({inventories: [inventory('stock', 'stock.xml', '', records)]});
-    const result = byId(runInventoryChecks(data))['SRC-INV-003'];
+    const result = byId(runInventoryChecks(data))['invalid_quantity_type'];
     expect(result.findings[0].examples).to.have.length(10);
     expect(result.findings[0].count).to.equal(25);
     expect(result.toJson().findings[0].examples).to.have.length(10);
@@ -85,7 +85,7 @@ describe('search-readiness inventory and pricing', () => {
       pricebooks: [book('prices', 'prices.xml', 'USD', '', [{product_id: '', quantity: '1', amount: 'invalid'}])],
     });
     const results = [...runInventoryChecks(data), ...runPricebookChecks(data, {startedAt: NOW})];
-    for (const key of ['SRC-INV-002', 'SRC-PRICE-001']) {
+    for (const key of ['inventory_missing_id', 'price_record_invalid']) {
       const result = byId(results)[key];
       expect(result.status, key).to.equal('failed');
       expect(result.description, key).to.equal(result.definition.description);
@@ -105,7 +105,7 @@ describe('search-readiness inventory and pricing', () => {
         ),
       ],
     });
-    const check = priceChecks(data)['SRC-PRICE-004'];
+    const check = priceChecks(data)['price_duplicate_entry'];
     expect(check.status).to.equal('failed');
     expect(check.findings[0].examples).to.have.length(1);
     expect(check.findings[0].examples[0]).to.contain('3 repeated entries');
@@ -124,7 +124,7 @@ describe('search-readiness inventory and pricing', () => {
         ),
       ],
     });
-    expect(priceChecks(data)['SRC-PRICE-004'].findings[0].examples).to.deep.equal([
+    expect(priceChecks(data)['price_duplicate_entry'].findings[0].examples).to.deep.equal([
       'usd: p quantity=1.0 (3 repeated entries)',
     ]);
   });
@@ -139,7 +139,7 @@ describe('search-readiness inventory and pricing', () => {
         ]),
       ],
     });
-    expect(priceChecks(data)['SRC-PRICE-004'].status).to.equal('passed');
+    expect(priceChecks(data)['price_duplicate_entry'].status).to.equal('passed');
   });
 
   it('does not let repeated pricebook IDs make the cycle check pass', () => {
@@ -150,7 +150,7 @@ describe('search-readiness inventory and pricing', () => {
         book('b', 'b.xml', 'USD', 'a'),
       ],
     });
-    const check = priceChecks(data)['SRC-PRICE-005'];
+    const check = priceChecks(data)['price_parent_cycle'];
     expect(check.status).to.equal('not_assessed');
     expect(check.missingInputs.join(' ')).to.contain('a');
   });
@@ -164,7 +164,7 @@ describe('search-readiness inventory and pricing', () => {
         book('other', 'two.xml', 'USD'),
       ],
     });
-    const check = priceChecks(data)['SRC-PRICE-005'];
+    const check = priceChecks(data)['price_parent_cycle'];
     expect(check.status).to.equal('failed');
     expect(check.findings[0].examples).to.deep.equal(['a → b → a', 'b → a → b']);
     expect(check.missingInputs.join(' ')).to.contain('other');
@@ -179,7 +179,7 @@ describe('search-readiness inventory and pricing', () => {
         ]),
       ],
     });
-    expect(byId(runInventoryChecks(data))['SRC-INV-003'].status).to.equal('passed');
+    expect(byId(runInventoryChecks(data))['invalid_quantity_type'].status).to.equal('passed');
   });
 
   it('keeps inventory diagnostics independent of coverage', () => {
@@ -195,14 +195,19 @@ describe('search-readiness inventory and pricing', () => {
       selectedSiteId: 'US',
     });
     let checks = byId(runInventoryChecks(data));
-    for (const key of ['SRC-INV-001', 'SRC-INV-002', 'SRC-INV-003', 'SRC-INV-004']) {
+    for (const key of [
+      'inventory_duplicate_records',
+      'inventory_missing_id',
+      'invalid_quantity_type',
+      'inventory_availability_invalid_bool',
+    ]) {
       expect(checks[key].status, key).to.equal('failed');
       expect(checks[key].findings.length, key).to.be.greaterThan(0);
     }
     data.sites[0].inventoryListId = 'online';
     data.inventories = [inventory('online', 'stock.xml', 'false')];
     checks = byId(runInventoryChecks(data));
-    expect(checks['SRC-INV-005'].status).to.equal('failed');
+    expect(checks['inventory_empty_blackout'].status).to.equal('failed');
   });
 
   it('does not merge ambiguous inventory snapshots', () => {
@@ -211,7 +216,7 @@ describe('search-readiness inventory and pricing', () => {
       sites: [createSite({siteId: 'US', source: 'site.xml', inventoryListId: 'online'})],
       selectedSiteId: 'US',
     });
-    expect(byId(runInventoryChecks(data))['SRC-INV-005'].status).to.equal('not_assessed');
+    expect(byId(runInventoryChecks(data))['inventory_empty_blackout'].status).to.equal('not_assessed');
   });
 
   it('cannot pass the blackout assessment with an invalid stock default', () => {
@@ -221,8 +226,8 @@ describe('search-readiness inventory and pricing', () => {
       selectedSiteId: 'US',
     });
     const checks = byId(runInventoryChecks(data));
-    expect(checks['SRC-INV-004'].status).to.equal('failed');
-    expect(checks['SRC-INV-005'].status).to.equal('not_assessed');
+    expect(checks['inventory_availability_invalid_bool'].status).to.equal('failed');
+    expect(checks['inventory_empty_blackout'].status).to.equal('not_assessed');
   });
 
   it('checks parent references against the supplied pricebooks', () => {
@@ -238,7 +243,7 @@ describe('search-readiness inventory and pricing', () => {
       ],
     ];
     for (const [books, status, examples] of cases) {
-      const check = priceChecks(createDataset({pricebooks: books}))['SRC-PRICE-006'];
+      const check = priceChecks(createDataset({pricebooks: books}))['price_parent_missing'];
       expect(check.status).to.equal(status);
       expect(check.priority).to.equal('WARNING');
       expect(check.findings.flatMap((finding) => finding.examples)).to.deep.equal(examples);
@@ -255,7 +260,7 @@ describe('search-readiness inventory and pricing', () => {
           sites: [createSite({siteId: 'US', source: 'site.xml', pricebookIds: ['sale']})],
           selectedSiteId: siteId,
         });
-        const check = priceChecks(data)['SRC-PRICE-008'];
+        const check = priceChecks(data)['price_base_qty_one_missing'];
         expect(check.status, label).to.equal(parent ? 'not_assessed' : 'passed');
         expect(check.findings, label).to.deep.equal([]);
         expect(check.affectedScope!.assessedCount, label).to.equal(parent ? 0 : 1);
@@ -278,22 +283,28 @@ describe('search-readiness inventory and pricing', () => {
       selectedSiteId: 'US',
     });
     const checks = priceChecks(data);
-    for (const key of ['SRC-PRICE-001', 'SRC-PRICE-002', 'SRC-PRICE-003', 'SRC-PRICE-004', 'SRC-PRICE-005']) {
+    for (const key of [
+      'price_record_invalid',
+      'price_tier_qty_invalid',
+      'price_currency_invalid',
+      'price_duplicate_entry',
+      'price_parent_cycle',
+    ]) {
       expect(checks[key].status, key).to.equal('failed');
       expect(checks[key].findings.length, key).to.be.greaterThan(0);
     }
-    expect(checks['SRC-PRICE-006'].status).to.equal('passed');
-    expect(checks['SRC-PRICE-008'].status).to.equal('not_assessed');
-    expect(checks['SRC-PRICE-008'].findings).to.deep.equal([]);
-    expect(checks['SRC-PRICE-008'].missingInputs.length).to.be.greaterThan(0);
+    expect(checks['price_parent_missing'].status).to.equal('passed');
+    expect(checks['price_base_qty_one_missing'].status).to.equal('not_assessed');
+    expect(checks['price_base_qty_one_missing'].findings).to.deep.equal([]);
+    expect(checks['price_base_qty_one_missing'].missingInputs.length).to.be.greaterThan(0);
   });
 
   it('requires exports, not business population inputs, for price coverage', () => {
     const checks = priceChecks(createDataset());
-    expect(checks['SRC-PRICE-006'].status).to.equal('not_assessed');
-    expect(checks['SRC-PRICE-006'].missingInputs).to.deep.equal([PRICE_BOOKS_EXPORT_NEEDED]);
-    expect(checks['SRC-PRICE-008'].status).to.equal('not_assessed');
-    expect(checks['SRC-PRICE-008'].missingInputs).to.deep.equal([PRICE_BOOKS_EXPORT_NEEDED]);
+    expect(checks['price_parent_missing'].status).to.equal('not_assessed');
+    expect(checks['price_parent_missing'].missingInputs).to.deep.equal([PRICE_BOOKS_EXPORT_NEEDED]);
+    expect(checks['price_base_qty_one_missing'].status).to.equal('not_assessed');
+    expect(checks['price_base_qty_one_missing'].missingInputs).to.deep.equal([PRICE_BOOKS_EXPORT_NEEDED]);
   });
 
   it('accepts a zero price in a supplied parent chain', () => {
@@ -306,11 +317,11 @@ describe('search-readiness inventory and pricing', () => {
       selectedSiteId: 'US',
     });
     const checks = priceChecks(data);
-    expect(checks['SRC-PRICE-001'].status).to.equal('passed');
-    expect(checks['SRC-PRICE-006'].status).to.equal('passed');
-    expect(checks['SRC-PRICE-008'].status).to.equal('passed');
-    expect(checks['SRC-PRICE-008'].findings).to.deep.equal([]);
-    expect(checks['SRC-PRICE-008'].affectedScope!.assessedCount).to.equal(2);
+    expect(checks['price_record_invalid'].status).to.equal('passed');
+    expect(checks['price_parent_missing'].status).to.equal('passed');
+    expect(checks['price_base_qty_one_missing'].status).to.equal('passed');
+    expect(checks['price_base_qty_one_missing'].findings).to.deep.equal([]);
+    expect(checks['price_base_qty_one_missing'].affectedScope!.assessedCount).to.equal(2);
   });
 
   // Deviation: the reference also runs with a start time that has no time zone, which a JavaScript Date cannot
@@ -322,9 +333,11 @@ describe('search-readiness inventory and pricing', () => {
       selectedSiteId: 'US',
     });
     let checks = priceChecks(data);
-    expect(checks['SRC-PRICE-006'].status).to.equal('failed');
-    expect(checks['SRC-PRICE-008'].status).to.equal('not_assessed');
-    expect(checks['SRC-PRICE-008'].missingInputs.join(' ')).to.contain('Unambiguous complete parent pricebook chain');
+    expect(checks['price_parent_missing'].status).to.equal('failed');
+    expect(checks['price_base_qty_one_missing'].status).to.equal('not_assessed');
+    expect(checks['price_base_qty_one_missing'].missingInputs.join(' ')).to.contain(
+      'Unambiguous complete parent pricebook chain',
+    );
     data = createDataset({
       pricebooks: [
         book('sale', 'sale.xml', 'USD', '', [
@@ -335,10 +348,10 @@ describe('search-readiness inventory and pricing', () => {
       selectedSiteId: 'US',
     });
     checks = byId(runPricebookChecks(data, {startedAt: new Date(Date.UTC(2025, 10, 12))}));
-    expect(checks['SRC-PRICE-008'].status).to.equal('failed');
+    expect(checks['price_base_qty_one_missing'].status).to.equal('failed');
     checks = byId(runPricebookChecks(data, {startedAt: new Date(Date.UTC(2026, 10, 12))}));
-    expect(checks['SRC-PRICE-008'].status).to.equal('passed');
-    expect(checks['SRC-PRICE-008'].missingInputs).to.deep.equal([]);
+    expect(checks['price_base_qty_one_missing'].status).to.equal('passed');
+    expect(checks['price_base_qty_one_missing'].missingInputs).to.deep.equal([]);
   });
 
   it('does not pass non-finite prices and quantities', () => {
@@ -346,8 +359,8 @@ describe('search-readiness inventory and pricing', () => {
       pricebooks: [book('usd', 'p.xml', 'USD', '', [{product_id: 'p', quantity: '0', amount: 'NaN'}])],
     });
     const checks = priceChecks(data);
-    expect(checks['SRC-PRICE-001'].status).to.equal('failed');
-    expect(checks['SRC-PRICE-002'].status).to.equal('failed');
+    expect(checks['price_record_invalid'].status).to.equal('failed');
+    expect(checks['price_tier_qty_invalid'].status).to.equal('failed');
   });
 
   it('does not treat percentage prices and omitted native quantity as malformed', () => {
@@ -361,10 +374,10 @@ describe('search-readiness inventory and pricing', () => {
       selectedSiteId: 'US',
     });
     const checks = priceChecks(data);
-    expect(checks['SRC-PRICE-001'].status).to.equal('passed');
-    expect(checks['SRC-PRICE-002'].status).to.equal('not_assessed');
-    expect(checks['SRC-PRICE-008'].status).to.equal('not_assessed');
-    const missing = checks['SRC-PRICE-008'].missingInputs.join(' ');
+    expect(checks['price_record_invalid'].status).to.equal('passed');
+    expect(checks['price_tier_qty_invalid'].status).to.equal('not_assessed');
+    expect(checks['price_base_qty_one_missing'].status).to.equal('not_assessed');
+    const missing = checks['price_base_qty_one_missing'].missingInputs.join(' ');
     expect(missing).to.contain('Percentage-based price derivation is not evaluated by this base-record check');
     expect(missing).to.contain('Confirm omitted native quantity semantics before unit-tier coverage');
   });
@@ -373,15 +386,15 @@ describe('search-readiness inventory and pricing', () => {
     const data = createDataset({
       pricebooks: [book('p', 'p.xml', 'USD', '', [{product_id: 'p', price_kind: 'unknown', quantity: '1'}])],
     });
-    expect(priceChecks(data)['SRC-PRICE-001'].status).to.equal('not_assessed');
+    expect(priceChecks(data)['price_record_invalid'].status).to.equal('not_assessed');
   });
 
   it('leaves absent populations unassessed rather than inapplicable', () => {
     const price = priceChecks(createDataset());
-    expect(price['SRC-PRICE-008'].status).to.equal('not_assessed');
-    expect(price['SRC-PRICE-008'].missingInputs.length).to.be.greaterThan(0);
-    expect(price['SRC-PRICE-008'].findings).to.deep.equal([]);
-    expect(price['SRC-PRICE-008'].affectedScope).to.equal(null);
-    expect(price['SRC-PRICE-008'].affectedEntities).to.deep.equal([]);
+    expect(price['price_base_qty_one_missing'].status).to.equal('not_assessed');
+    expect(price['price_base_qty_one_missing'].missingInputs.length).to.be.greaterThan(0);
+    expect(price['price_base_qty_one_missing'].findings).to.deep.equal([]);
+    expect(price['price_base_qty_one_missing'].affectedScope).to.equal(null);
+    expect(price['price_base_qty_one_missing'].affectedEntities).to.deep.equal([]);
   });
 });

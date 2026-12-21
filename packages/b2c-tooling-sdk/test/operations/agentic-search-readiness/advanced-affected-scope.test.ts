@@ -48,7 +48,7 @@ describe('operations/agentic-search-readiness/advanced-affected-scope', () => {
           }),
         ],
       });
-      const check = (await runAttributeChecks(data)).find((c) => c.validationId === 'SRC-ATTR-ALLOWED')!;
+      const check = (await runAttributeChecks(data)).find((c) => c.errorCode === 'attribute_value_not_allowed')!;
       const scope = check.toJson().affected_scope;
       expect(check.findings[0].count).to.equal(3);
       expect(scope.occurrence_count).to.equal(3);
@@ -74,7 +74,7 @@ describe('operations/agentic-search-readiness/advanced-affected-scope', () => {
           }),
         ],
       });
-      const check = (await runAttributeChecks(data)).find((c) => c.validationId === 'SRC-ATTR-ALLOWED')!;
+      const check = (await runAttributeChecks(data)).find((c) => c.errorCode === 'attribute_value_not_allowed')!;
       expect(check.findings[0].examples).to.have.length(10);
       expect(check.affectedScope!.occurrenceCount).to.equal(50);
       expect(check.affectedScope!.affectedCount).to.equal(25);

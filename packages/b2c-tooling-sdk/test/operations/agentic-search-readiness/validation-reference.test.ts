@@ -26,11 +26,7 @@ function expectedSections(): string[] {
     const definitions = [...CHECK_DEFINITIONS.values()].filter((definition) => definition.group === group);
     if (definitions.length === 0) continue;
     const rows = definitions.map((definition) => {
-      const code =
-        definition.errorCode === definition.validationId
-          ? definition.errorCode
-          : `${definition.errorCode} (\`${definition.validationId}\`)`;
-      return `| ${[code, definition.title, definition.reviewPolicy.potentialImpact].map(escape).join(' | ')} |`;
+      return `| ${[definition.errorCode, definition.title, definition.reviewPolicy.potentialImpact].map(escape).join(' | ')} |`;
     });
     sections.push(
       [`## ${heading}`, '', '| Error code | What is checked | Potential impact |', '| --- | --- | --- |', ...rows].join(
@@ -58,7 +54,7 @@ describe('operations/agentic-search-readiness validation reference', () => {
   });
 
   it('lists no check the rules do not define', () => {
-    const listed = [...reference.matchAll(/`(SRC-[A-Z0-9-]+)`/g)].map((match) => match[1]);
+    const listed = [...reference.matchAll(/^\| ([a-z][a-z0-9_]+) \|/gm)].map((match) => match[1]);
     const unknown = listed.filter((id) => !CHECK_DEFINITIONS.has(id));
     expect(unknown).to.deep.equal([]);
   });

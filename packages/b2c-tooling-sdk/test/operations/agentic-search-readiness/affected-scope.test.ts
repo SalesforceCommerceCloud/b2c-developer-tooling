@@ -29,7 +29,6 @@ function product(productId: string, init: ProductInit = {}): Product {
 }
 
 const DEFINITION: CheckDefinition = {
-  validationId: 'test',
   group: 'product_information',
   title: 'test',
   description: 'test',
@@ -53,7 +52,7 @@ describe('search-readiness affected scope', () => {
   it('publishes source counts for missing names without claiming locale coverage', () => {
     const products = Array.from({length: 25}, (_, index) => product(`p${String(index).padStart(2, '0')}`));
     const data = createDataset({catalogs: [createCatalog({catalogId: 'master', source: 'catalog.xml', products})]});
-    const check = runCatalogChecks(data).find((result) => result.validationId === 'SRC-CONTENT-NAME')!;
+    const check = runCatalogChecks(data).find((result) => result.errorCode === 'product_name_missing')!;
     expect(check.status).to.equal('failed');
     expect(check.findings[0].count).to.equal(25);
     expect(check.affectedEntities).to.have.length(25);
@@ -76,7 +75,7 @@ describe('search-readiness affected scope', () => {
     const checks = runCatalogChecks(
       createDataset({catalogs: [createCatalog({catalogId: 'master', source: 'catalog.xml', products})]}),
     );
-    const check = checks.find((result) => result.validationId === 'SRC-CONTENT-REPEATED-NAME')!;
+    const check = checks.find((result) => result.errorCode === 'description_equals_name')!;
     const scope = check.toJson().affected_scope;
     expect(check.status).to.equal('review');
     expect(scope.affected_count).to.equal(1);
@@ -93,7 +92,7 @@ describe('search-readiness affected scope', () => {
       {product_id: 'uninspected', source: 'inventory.xml'},
     ];
     const data = createDataset({inventories: [createInventory({listId: 'online', source: 'inventory.xml', records})]});
-    const check = runInventoryChecks(data).find((result) => result.validationId === 'SRC-INV-003')!;
+    const check = runInventoryChecks(data).find((result) => result.errorCode === 'invalid_quantity_type')!;
     const scope = check.toJson().affected_scope;
     expect(scope.unit).to.equal('inventory_records');
     expect(scope.occurrence_count).to.equal(2);
@@ -122,7 +121,7 @@ describe('search-readiness affected scope', () => {
       ],
     });
     const check = runPricebookChecks(data, {startedAt: new Date(Date.UTC(2026, 10, 17))}).find(
-      (result) => result.validationId === 'SRC-PRICE-004',
+      (result) => result.errorCode === 'price_duplicate_entry',
     )!;
     const scope = check.toJson().affected_scope;
     expect(scope.unit).to.equal('price_entries');

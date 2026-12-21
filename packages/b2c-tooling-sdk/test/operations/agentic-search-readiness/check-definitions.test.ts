@@ -4,12 +4,9 @@
  * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
  */
 import {expect} from 'chai';
+import * as definitions from '../../../src/operations/agentic-search-readiness/check-definitions.js';
 import {CHECK_DEFINITIONS} from '../../../src/operations/agentic-search-readiness/check-definitions.js';
 import {runCatalogChecks} from '../../../src/operations/agentic-search-readiness/catalog-checks.js';
-import {
-  runInventoryChecks,
-  runPricebookChecks,
-} from '../../../src/operations/agentic-search-readiness/inventory-checks.js';
 import {
   CheckResult,
   createCatalog,
@@ -19,8 +16,69 @@ import {
   type CheckDefinition,
 } from '../../../src/operations/agentic-search-readiness/model.js';
 import {GROUPS} from '../../../src/operations/agentic-search-readiness/priorities.js';
+import {findingRows} from '../../../src/operations/agentic-search-readiness/reporting.js';
 
-const STARTED_AT = new Date(Date.UTC(2026, 10, 17));
+const CANONICAL_CODES = [
+  'description_equals_name',
+  'content_placeholder',
+  'content_media_only',
+  'missing_id',
+  'invalid_id_format',
+  'id_duplicate',
+  'attribute_type_mismatch',
+  'attribute_value_not_allowed',
+  'attribute_value_out_of_bounds',
+  'attribute_value_pattern_mismatch',
+  'attribute_required_missing',
+  'config_refinement_invalid',
+  'config_sort_invalid',
+  'config_sort_reference',
+  'flag_online_invalid_bool',
+  'flag_searchable_invalid_bool',
+  'link_self_reference',
+  'link_duplicate_reference',
+  'variation_graph_cycle',
+  'variant_definition_missing',
+  'link_component_missing',
+  'category_duplicate',
+  'category_unknown',
+  'category_product_unknown',
+  'category_missing_unknown',
+  'product_name_missing',
+  'content_short_description_coverage',
+  'content_long_description_coverage',
+  'missing_image_url',
+  'image_path_invalid',
+  'image_missing_extension',
+  'sort_attr_missing',
+  'id_whitespace',
+  'id_emoji',
+  'id_control_char',
+  'id_non_ascii',
+  'inventory_duplicate_records',
+  'inventory_missing_id',
+  'invalid_quantity_type',
+  'inventory_availability_invalid_bool',
+  'inventory_empty_blackout',
+  'price_record_invalid',
+  'price_tier_qty_invalid',
+  'price_currency_invalid',
+  'price_duplicate_entry',
+  'price_parent_cycle',
+  'price_parent_missing',
+  'price_base_qty_one_missing',
+  'variation_definition_invalid',
+  'variation_value_missing',
+  'variation_value_invalid',
+  'variation_combination_duplicate',
+  'variation_group_mismatch',
+  'activation_date_invalid',
+  'activation_order_invalid',
+  'activation_timing_excluded',
+  'price_activation_flag_invalid',
+  'price_activation_date_invalid',
+  'price_activation_order_invalid',
+];
 
 function definitionFor(id: string): CheckDefinition {
   return CHECK_DEFINITIONS.get(id)!;
@@ -28,8 +86,57 @@ function definitionFor(id: string): CheckDefinition {
 
 describe('operations/agentic-search-readiness/check-definitions', () => {
   describe('CheckDefinitionTests', () => {
+    it('registers all 59 canonical error codes as the sole registry keys', () => {
+      expect([...CHECK_DEFINITIONS.keys()]).to.deep.equal(CANONICAL_CODES);
+      for (const [code, definition] of CHECK_DEFINITIONS) expect(definition.errorCode).to.equal(code);
+      expect(CHECK_DEFINITIONS.size).to.equal(59);
+    });
+
+    it('exports each registered definition under its uppercase canonical error code', () => {
+      for (const code of CANONICAL_CODES) {
+        expect(definitions, code).to.have.property(code.toUpperCase(), definitionFor(code));
+      }
+    });
+
+    it('keeps every registered error code unique', () => {
+      const codes = [...CHECK_DEFINITIONS.values()].map((definition) => definition.errorCode);
+      expect(new Set(codes).size).to.equal(codes.length);
+    });
+
+    it('reports canonical error_code values for every registered check', () => {
+      const rows = findingRows({
+        checks: [...CHECK_DEFINITIONS.values()].map((definition) =>
+          new CheckResult({definition, status: 'review', description: 'Observed finding'}).toJson(),
+        ),
+      });
+
+      expect(rows.map((row) => row.error_code)).to.have.members(CANONICAL_CODES);
+    });
+
+    it('reports distinct canonical codes for short and long description coverage', () => {
+      const checks = runCatalogChecks(
+        createDataset({
+          catalogs: [
+            createCatalog({
+              catalogId: 'store',
+              source: 'catalog.xml',
+              products: [createProduct({productId: 'sku', source: 'catalog.xml', catalogId: 'store'})],
+            }),
+          ],
+        }),
+      ).filter((check) =>
+        ['content_short_description_coverage', 'content_long_description_coverage'].includes(check.errorCode),
+      );
+      const rows = findingRows({checks: checks.map((check) => check.toJson())});
+
+      expect(rows.map((row) => row.error_code)).to.have.members([
+        'content_short_description_coverage',
+        'content_long_description_coverage',
+      ]);
+    });
+
     it('JSON uses the result description instead of a summary', () => {
-      const definition = definitionFor('SRC-CONTENT-REPEATED-NAME');
+      const definition = definitionFor('description_equals_name');
       const result = new CheckResult({
         definition,
         status: 'review',
@@ -42,7 +149,7 @@ describe('operations/agentic-search-readiness/check-definitions', () => {
     });
 
     it('JSON has the check recommendation without finding actions', () => {
-      const definition = definitionFor('SRC-CONTENT-REPEATED-NAME');
+      const definition = definitionFor('description_equals_name');
       const result = new CheckResult({
         definition,
         status: 'review',
@@ -59,54 +166,12 @@ describe('operations/agentic-search-readiness/check-definitions', () => {
       expect(result.findings).to.deep.equal([{examples: ['sku'], count: 1}]);
     });
 
-    it('the pricebook currency check is not registered or emitted', () => {
-      expect(CHECK_DEFINITIONS.has('SRC-PRICE-007')).to.equal(false);
-      expect(
-        new Set(runPricebookChecks(createDataset(), {startedAt: STARTED_AT}).map((check) => check.validationId)),
-      ).to.not.include('SRC-PRICE-007');
-    });
-
-    it('the pricebook assignment check is not registered or emitted', () => {
-      expect(CHECK_DEFINITIONS.has('SRC-PRICE-009')).to.equal(false);
-      expect(
-        new Set(runPricebookChecks(createDataset(), {startedAt: STARTED_AT}).map((check) => check.validationId)),
-      ).to.not.include('SRC-PRICE-009');
-    });
-
-    it('the inventory coverage check is not registered or emitted', () => {
-      expect(CHECK_DEFINITIONS.has('SRC-INV-006')).to.equal(false);
-      expect(new Set(runInventoryChecks(createDataset()).map((check) => check.validationId))).to.not.include(
-        'SRC-INV-006',
-      );
-    });
-
-    it('the inventory assignment check is not registered or emitted', () => {
-      expect(CHECK_DEFINITIONS.has('SRC-INV-007')).to.equal(false);
-      expect(new Set(runInventoryChecks(createDataset()).map((check) => check.validationId))).to.not.include(
-        'SRC-INV-007',
-      );
-    });
-
-    it('the site locale check is not registered or emitted', () => {
-      expect(CHECK_DEFINITIONS.has('SRC-LOCALE-SITE')).to.equal(false);
-      expect(new Set(runCatalogChecks(createDataset()).map((check) => check.validationId))).to.not.include(
-        'SRC-LOCALE-SITE',
-      );
-    });
-
-    it('the custom content check is not registered or emitted', () => {
-      expect(CHECK_DEFINITIONS.has('SRC-CONTENT-CUSTOM')).to.equal(false);
-      expect(new Set(runCatalogChecks(createDataset()).map((check) => check.validationId))).to.not.include(
-        'SRC-CONTENT-CUSTOM',
-      );
-    });
-
     it('registered checks have complete definitions', () => {
       const definitions = CHECK_DEFINITIONS;
 
       expect(definitions.size).to.be.at.least(32);
       for (const [key, definition] of definitions) {
-        expect(key).to.equal(definition.validationId);
+        expect(key).to.equal(definition.errorCode);
         expect(definition.title, key).to.not.equal('');
         expect(definition.description, key).to.not.equal('');
         expect(definition.recommendation, key).to.not.equal('');
@@ -119,13 +184,12 @@ describe('operations/agentic-search-readiness/check-definitions', () => {
         expect(definition.reviewPolicy.potentialImpact, key).to.not.equal('');
       }
       const expected: CheckDefinition = {
-        validationId: 'SRC-CONTENT-REPEATED-NAME',
         group: 'product_information',
         title: 'Description only repeats the product name',
         description: "A product description repeats the product's name in the same locale.",
         recommendation:
           'Review the description field in Business Manager. Update the description to include details about the product.',
-        errorCode: 'description_repeats_name',
+        errorCode: 'description_equals_name',
         steps: [
           'Find the product in Business Manager and review the description.',
           'Update the description to include details about the product.',
@@ -138,18 +202,18 @@ describe('operations/agentic-search-readiness/check-definitions', () => {
         },
         blocking: false,
       };
-      const actual = definitions.get(expected.validationId)!;
-      for (const name of ['validationId', 'group', 'title', 'description', 'recommendation'] as const) {
+      const actual = definitions.get(expected.errorCode)!;
+      for (const name of ['errorCode', 'group', 'title', 'description', 'recommendation'] as const) {
         expect(actual[name], name).to.equal(expected[name]);
       }
     });
 
     it('a check delegates static metadata to its definition', () => {
-      const definition = definitionFor('SRC-CONTENT-REPEATED-NAME');
+      const definition = definitionFor('description_equals_name');
       const check = new CheckResult({definition, status: 'review', description: 'Observed description'});
 
       expect(check.definition).to.equal(definition);
-      expect(check.validationId).to.equal(definition.validationId);
+      expect(check.errorCode).to.equal(definition.errorCode);
       expect(check.title).to.equal(definition.title);
       expect(check.group).to.equal(definition.group);
       const json = check.toJson();
@@ -160,7 +224,7 @@ describe('operations/agentic-search-readiness/check-definitions', () => {
     });
 
     it('a catalog rule uses the registered definition and recommendation', () => {
-      const definition = definitionFor('SRC-CONTENT-REPEATED-NAME');
+      const definition = definitionFor('description_equals_name');
       const product = createProduct({
         productId: 'sku',
         source: 'catalog.xml',
@@ -171,7 +235,7 @@ describe('operations/agentic-search-readiness/check-definitions', () => {
       const data = createDataset({
         catalogs: [createCatalog({catalogId: 'store', source: 'catalog.xml', products: [product]})],
       });
-      const check = runCatalogChecks(data).find((result) => result.validationId === definition.validationId)!;
+      const check = runCatalogChecks(data).find((result) => result.errorCode === definition.errorCode)!;
       expect(check.definition).to.equal(definition);
       expect(check.status).to.equal('review');
       expect(check.toJson().recommendation).to.equal(definition.recommendation);

@@ -84,7 +84,7 @@ export function checksById(
 ): Record<string, CheckResult> {
   const input =
     siteId || catalogIds.length > 0 ? prepareDataset(createParsingResult({dataset: data}), {siteId, catalogIds}) : data;
-  return Object.fromEntries(runCatalogChecks(input).map((result) => [result.validationId, result]));
+  return Object.fromEntries(runCatalogChecks(input).map((result) => [result.errorCode, result]));
 }
 
 export {createDataset};
