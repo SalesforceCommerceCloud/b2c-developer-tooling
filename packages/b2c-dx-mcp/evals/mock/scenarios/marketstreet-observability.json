@@ -1,0 +1,1404 @@
+{
+  "description": "Market Street on a production instance with ordinary storefront and headless traffic and background errors, no incident. Metric definitions, daily traffic profiles, log formats and file names come from a recorded tenant; the SCAPI traffic model is synthetic because that tenant had no headless traffic.",
+  "extends": "marketstreet-catalog",
+  "logServers": ["blade1-2-0-appserver", "blade3-4-0-appserver"],
+  "logTemplates": [
+    {
+      "id": "lock-warning",
+      "file": "warn",
+      "severity": "warn",
+      "category": "job.com.demandware.beehive.core.internal.lockmanager.LockMgrImpl",
+      "thread": "LockPool-thread-1",
+      "request": false,
+      "message": "[Locking] Thread 'background-executor-4[571]' failed to acquire lock 'search/incremental_index_update'! Lock Owner Identification: ['search/incremental_index_update','background-executor-2[558]','null']",
+      "perHour": 600
+    },
+    {
+      "id": "cart-template-script",
+      "file": "customerror",
+      "severity": "error",
+      "category": "custom",
+      "thread": "PipelineCallServlet|{n9}|Sites-MarketStreet-Site|Cart-Show|PipelineCall|{session}",
+      "message": "Error while executing script 'app_marketstreet/cartridge/controllers/Cart.js': Wrapped com.demandware.beehive.core.internal.template.ServletAbortException: Template runtime error, template: app_marketstreet/default/cart/cart, source: <isinclude, line: 9, column: 9, root cause: Requested template 'cart/cartTotals' not found! (app_marketstreet/cartridge/controllers/Cart.js#22)\n\tat app_marketstreet/cartridge/controllers/Cart.js:22 (anonymous)",
+      "perHour": 4
+    },
+    {
+      "id": "cart-template-request",
+      "file": "error",
+      "severity": "error",
+      "category": "system.core",
+      "thread": "PipelineCallServlet|{n9}|Sites-MarketStreet-Site|Cart-Show|PipelineCall|{session}",
+      "message": "Exception occurred during request processing: ScriptingException Wrapped com.demandware.beehive.core.internal.template.ServletAbortException: Template runtime error, template: app_marketstreet/default/cart/cart, source: <isinclude, line: 9, column: 9, root cause: Requested template 'cart/cartTotals' not found! (app_marketstreet/cartridge/controllers/Cart.js#22)",
+      "stackTrace": "com.demandware.core.script.capi.ScriptingException: Wrapped com.demandware.beehive.core.internal.template.ServletAbortException: Template runtime error, template: app_marketstreet/default/cart/cart (app_marketstreet/cartridge/controllers/Cart.js#22)\n\tat app_marketstreet/cartridge/controllers/Cart.js:22 (anonymous)\n\tat com.demandware.beehive.core.internal.controller.ControllerMgrImpl.invokeController(ControllerMgrImpl.java:311)",
+      "perHour": 4
+    },
+    {
+      "id": "cart-template-missing",
+      "file": "error",
+      "severity": "error",
+      "category": "com.demandware.beehive.core.internal.template.TemplateMgrImpl",
+      "thread": "PipelineCallServlet|{n9}|Sites-MarketStreet-Site|Cart-Show|PipelineCall|{session}",
+      "message": "Requested template 'cart/cartTotals' not found",
+      "perHour": 4
+    },
+    {
+      "id": "search-no-element",
+      "file": "customerror",
+      "severity": "error",
+      "category": "custom",
+      "thread": "PipelineCallServlet|{n9}|Sites-MarketStreet-Site|Search-Show|PipelineCall|{session}",
+      "message": "Error while executing script 'app_marketstreet/cartridge/controllers/Search.js': Wrapped java.util.NoSuchElementException (app_marketstreet/cartridge/controllers/Search.js#54)\n\tat app_marketstreet/cartridge/controllers/Search.js:54 (anonymous)",
+      "perHour": 2
+    },
+    {
+      "id": "quickview-null",
+      "file": "customerror",
+      "severity": "error",
+      "category": "custom",
+      "thread": "PipelineCallServlet|{n9}|Sites-MarketStreet-Site|Product-ShowQuickView|PipelineCall|{session}",
+      "message": "Error while executing script 'app_marketstreet/cartridge/controllers/Product.js': TypeError: Cannot call method \"getVariationModel\" of null (app_marketstreet/cartridge/controllers/Product.js#65)\n\tat app_marketstreet/cartridge/controllers/Product.js:65 (anonymous)",
+      "perHour": 1
+    },
+    {
+      "id": "attributes-isml",
+      "file": "customerror",
+      "severity": "error",
+      "category": "custom.isml",
+      "thread": "PipelineCallServlet|{n9}|Sites-MarketStreet-Site|Product-Show|PipelineCall|{session}",
+      "message": "TypeError: Cannot call method \"split\" of null (app_marketstreet/cartridge/templates/default/product/components/attributes.isml#2)\n\tat app_marketstreet/cartridge/templates/default/product/components/attributes.isml:2\n\tat app_marketstreet/cartridge/controllers/Product.js:49 (anonymous)",
+      "perHour": 1
+    },
+    {
+      "id": "search-hook-suppressed",
+      "file": "customerror",
+      "severity": "error",
+      "category": "custom.hooks",
+      "thread": "RepeatedMessageSuppressingFilter-Thread",
+      "request": false,
+      "message": "The following message was generated more than 10 times within the last 180 seconds. It will be suppressed for 180 seconds: product_search.modifyGETResponse failed: Unknown property 'some' for class 'class dw.util.ArrayList'.\n\tat app_marketstreet/cartridge/scripts/hooks/catalog/search.js:24 (anonymous)\n\tat app_marketstreet/cartridge/scripts/helpers/logHelpers.js:48 (anonymous)",
+      "perHour": 8
+    },
+    {
+      "id": "billing-address",
+      "file": "custom-checkout",
+      "severity": "info",
+      "category": "custom.payment",
+      "thread": "ShopAPIServlet|{n9}|MarketStreet|/_scapi/checkout/shopper-baskets/v1/organizations/{org}/baskets/{hex26}/billing-address|PUT|main|{hex16}",
+      "message": "Basket {hex26}: billing address on file, ships to the billing address; order total {n2}.{n2} USD, tax {n1}.{n2} USD",
+      "perHour": 20
+    }
+  ],
+  "metrics": {
+    "overall": [
+      {
+        "metricId": "totalCalls",
+        "title": "Total Platform Requests",
+        "description": "Number of platform requests per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "zzmk_prd Calls per Minute",
+            "name": "zzmk_prd Calls per Minute",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 1,
+              "noise": 0.8756,
+              "integer": true,
+              "hourly": [
+                91.32, 128.7, 124.2, 102.2, 81.73, 75.83, 59.45, 70.73, 60.07, 60.75, 65.1, 68.6, 75.72, 97.37, 104.4,
+                103.2, 114.8, 110.6, 123.1, 122.7, 91.58, 96.53, 124.6, 124.7
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "requests",
+        "title": "Storefront Requests",
+        "description": "Number of storefront requests per minute, across all sites. Excludes remote includes and OCAPI requests.",
+        "unit": "",
+        "series": [
+          {
+            "id": "zzmk_prd Requests",
+            "name": "zzmk_prd Requests",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.3861,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                56.89, 57.27, 51.63, 45.32, 37.74, 33.25, 19.88, 22.18, 19.25, 17.25, 16.59, 22.86, 23.35, 41.75, 43.53,
+                50.04, 49.94, 47, 51.11, 50.52, 40.17, 41.17, 55.24, 56.48
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "sessions",
+        "title": "Sessions",
+        "description": "Number of active sessions per minute, across all sites. Includes Storefront, OCAPI, Business Manager, and job sessions.",
+        "unit": "",
+        "series": [
+          {
+            "id": "zzmk_prd Sessions",
+            "name": "zzmk_prd Sessions",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 1,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                4.617, 7.033, 10.17, 6.783, 4.883, 4.3, 1.6, 6.05, 3.017, 3.883, 3.683, 3.567, 4.5, 6.8, 7.4, 6.583,
+                7.367, 6.85, 7.35, 5.433, 4.883, 6.017, 8, 8.767
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "responseTime",
+        "title": "Response Time",
+        "description": "Average response time of all requests, in seconds.",
+        "unit": "s",
+        "series": [
+          {
+            "id": "zzmk_prd Average Response Time",
+            "name": "zzmk_prd Average Response Time",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.4417,
+              "noise": 0.4635,
+              "integer": false,
+              "hourly": [
+                0.02316, 0.02282, 0.02186, 0.02428, 0.0288, 0.03116, 0.0467, 0.05035, 0.04176, 0.03239, 0.03848,
+                0.03708, 0.03084, 0.03147, 0.0227, 0.03097, 0.02682, 0.02364, 0.02179, 0.02564, 0.02339, 0.02862,
+                0.02495, 0.02255
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "responseTimeP95",
+        "title": "Response Time (P95)",
+        "description": "95th percentile response time of all requests, in seconds, averaged across application servers.",
+        "unit": "s",
+        "series": [
+          {
+            "id": "zzmk_prd P95 Response Time",
+            "name": "zzmk_prd P95 Response Time",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.4417,
+              "noise": 0.7876,
+              "integer": false,
+              "hourly": [
+                0.09647, 0.09561, 0.09784, 0.1006, 0.158, 0.1626, 0.3123, 0.3012, 0.3564, 0.1575, 0.2687, 0.2067,
+                0.1381, 0.1734, 0.1201, 0.18, 0.1335, 0.1145, 0.09379, 0.1359, 0.1078, 0.1451, 0.1182, 0.1053
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "emailsSent",
+        "title": "Emails Sent",
+        "description": "Number of emails sent per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "zzmk_prd SuccessCount",
+            "name": "zzmk_prd SuccessCount",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.9986,
+              "noise": 0,
+              "integer": true,
+              "hourly": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "systemWorkload",
+        "title": "System Workload",
+        "description": "Percentage of realm resource utilization (0-100).",
+        "unit": "%",
+        "series": [
+          {
+            "id": "zzmk_prd System Workload",
+            "name": "zzmk_prd System Workload",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 1,
+              "noise": 1,
+              "integer": false,
+              "hourly": [
+                0.15, 0.275, 0.2833, 0.2333, 0.1083, 0.1, 0.05833, 0.03333, 0.05833, 0.1333, 0.06667, 0.1, 0.125,
+                0.2583, 0.325, 0.225, 0.2167, 0.2333, 0.2333, 0.1833, 0.1667, 0.275, 0.2417, 0.35
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "sales": [
+      {
+        "metricId": "orders",
+        "title": "Orders",
+        "description": "Number of orders placed, failed, and cancelled per minute, across all sites.",
+        "unit": "",
+        "series": [
+          {
+            "id": "zzmk_prd Placed",
+            "name": "zzmk_prd Placed",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "orderStatus": "placed"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 1,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                0.6167, 1.683, 0.9333, 0.8333, 0.55, 0.35, 0.1833, 0.2, 0.1, 0.08333, 0.15, 0.2833, 0.55, 0.7167,
+                0.8333, 0.9167, 1.15, 1.133, 0.8167, 0.55, 0.8333, 0.5667, 1.117, 1.233
+              ]
+            }
+          },
+          {
+            "id": "orders",
+            "name": "orders",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "orderStatus": "failed"
+            }
+          },
+          {
+            "id": "orders",
+            "name": "orders",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "orderStatus": "cancelled"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "basketCreations",
+        "title": "Basket Creations",
+        "description": "Number of baskets created per minute, across all sites.",
+        "unit": "",
+        "series": [
+          {
+            "id": "zzmk_prd Basket Creations",
+            "name": "zzmk_prd Basket Creations",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 1,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                1, 2.567, 1.783, 1.317, 0.8167, 0.6167, 0.25, 0.4167, 0.2167, 0.2167, 0.3167, 0.55, 0.8333, 1.217, 1.35,
+                1.417, 1.767, 1.933, 1.567, 1.133, 1.267, 1.267, 1.833, 2.033
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "basketUpdates",
+        "title": "Basket Updates",
+        "description": "Number of basket updates (products added or removed) per minute, across all sites.",
+        "unit": "",
+        "series": [
+          {
+            "id": "zzmk_prd Basket Updates",
+            "name": "zzmk_prd Basket Updates",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 1,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                5.683, 15.07, 8.85, 8.067, 5.267, 3.417, 1.733, 1.767, 1, 0.8167, 1.617, 2.717, 5.167, 6.683, 7.533,
+                8.15, 10.57, 10.52, 7.683, 5.433, 7.817, 6, 10.6, 11.1
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "ecdn": [
+      {
+        "metricId": "successAndError",
+        "title": "Success and Errors",
+        "description": "Average number of successful (HTTP 2xx) and failed (HTTP 4xx or 5xx) requests per minute in each 30-minute bucket (the bucket total divided by 30).",
+        "unit": "",
+        "series": [
+          {
+            "id": "successAndError",
+            "name": "successAndError",
+            "tags": {
+              "realm": "zzmk",
+              "statusClass": "2xx"
+            }
+          },
+          {
+            "id": "successAndError",
+            "name": "successAndError",
+            "tags": {
+              "realm": "zzmk",
+              "statusClass": "4xx/5xx"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "cacheHits",
+        "title": "Cache Hit Percentage",
+        "description": "Percentage of requests served from the cache (0-100).",
+        "unit": "%",
+        "series": [
+          {
+            "id": "cacheHits",
+            "name": "cacheHits",
+            "tags": {
+              "realm": "zzmk"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "totalRequests",
+        "title": "Total Requests",
+        "description": "Average number of requests per minute in each 30-minute bucket (the bucket total divided by 30).",
+        "unit": "",
+        "series": [
+          {
+            "id": "totalRequests",
+            "name": "totalRequests",
+            "tags": {
+              "realm": "zzmk"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "totalBandwidth",
+        "title": "Total Bandwidth",
+        "description": "Average number of bytes served per minute in each 30-minute bucket (the bucket total divided by 30).",
+        "unit": "bytes",
+        "series": [
+          {
+            "id": "totalBandwidth",
+            "name": "totalBandwidth",
+            "tags": {
+              "realm": "zzmk"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "totalPageviews",
+        "title": "Total Page Views",
+        "description": "Average number of page views per minute in each 30-minute bucket (the bucket total divided by 30).",
+        "unit": "",
+        "series": [
+          {
+            "id": "totalPageviews",
+            "name": "totalPageviews",
+            "tags": {
+              "realm": "zzmk"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "totalUniques",
+        "title": "Unique Visitors",
+        "description": "Number of unique visitors in each 30-minute bucket, divided by 30. This is not a per-minute unique count.",
+        "unit": "",
+        "series": [
+          {
+            "id": "totalUniques",
+            "name": "totalUniques",
+            "tags": {
+              "realm": "zzmk"
+            }
+          }
+        ]
+      }
+    ],
+    "third-party": [
+      {
+        "metricId": "callsCount",
+        "title": "Number of Calls",
+        "description": "Number of calls per minute from the site's custom code to third-party services during storefront requests.",
+        "unit": "",
+        "series": [
+          {
+            "id": "zzmk_prd.api.taxprovider.example.com",
+            "name": "zzmk_prd.api.taxprovider.example.com",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "host": "api.taxprovider.example.com",
+              "serviceType": "external"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 1,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                0.6167, 1.683, 0.9833, 0.8833, 0.5667, 0.3833, 0.1833, 0.2, 0.1, 0.08333, 0.1667, 0.2833, 0.5833, 0.75,
+                0.8333, 0.9167, 1.183, 1.15, 0.8167, 0.5833, 0.8833, 0.6167, 1.117, 1.233
+              ]
+            }
+          },
+          {
+            "id": "callsCount",
+            "name": "callsCount",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "serviceType": "cimulate"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "callsP95",
+        "title": "Call Duration p95",
+        "description": "95th percentile duration of calls from the site's custom code to third-party services during storefront requests, in seconds.",
+        "unit": "s",
+        "series": [
+          {
+            "id": "zzmk_prd.api.taxprovider.example.com",
+            "name": "zzmk_prd.api.taxprovider.example.com",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "host": "api.taxprovider.example.com",
+              "serviceType": "external"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.2618,
+              "noise": 0.8011,
+              "integer": false,
+              "hourly": [
+                0.3474, 0.2736, 0.1679, 0.2021, 0.2102, 0.2225, 0.4495, 0.7425, 0.4113, 0.248, 0.3887, 0.4845, 0.2342,
+                0.2436, 0.315, 0.3482, 0.224, 0.1952, 0.1887, 0.3402, 0.424, 0.2471, 0.2805, 0.2255
+              ]
+            }
+          },
+          {
+            "id": "callsP95",
+            "name": "callsP95",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "serviceType": "cimulate"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "remoteExceptions",
+        "title": "Total Remote Exceptions",
+        "description": "Number of exceptions per minute, per error type, from calls by the site's custom code to third-party services during storefront requests.",
+        "unit": "",
+        "series": [
+          {
+            "id": "remoteExceptions",
+            "name": "remoteExceptions",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "serviceType": "external"
+            }
+          },
+          {
+            "id": "remoteExceptions",
+            "name": "remoteExceptions",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "serviceType": "cimulate"
+            }
+          }
+        ]
+      }
+    ],
+    "scapi": [
+      {
+        "metricId": "requestLatency",
+        "title": "Request Latency",
+        "description": "Average latency of SCAPI requests, in seconds, measured from the SCAPI zone in Cloudflare.",
+        "unit": "s",
+        "series": [
+          {
+            "id": "requestLatency",
+            "name": "requestLatency",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            },
+            "aggregation": "overall"
+          },
+          {
+            "id": "requestLatency",
+            "name": "requestLatency",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "p95Latency",
+        "title": "Request Latency (P95)",
+        "description": "Average of the reported 95th percentile latencies of SCAPI requests, in seconds, measured from the SCAPI zone in Cloudflare.",
+        "unit": "s",
+        "series": [
+          {
+            "id": "p95Latency",
+            "name": "p95Latency",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "responseCount",
+        "title": "Response Count",
+        "description": "Number of SCAPI responses per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "responseCount",
+            "name": "responseCount",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          },
+          {
+            "id": "responseCount",
+            "name": "responseCount",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "statusClass": "2xx"
+            }
+          },
+          {
+            "id": "responseCount",
+            "name": "responseCount",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "statusClass": "3xx"
+            }
+          },
+          {
+            "id": "responseCount",
+            "name": "responseCount",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "statusClass": "4xx"
+            }
+          },
+          {
+            "id": "responseCount",
+            "name": "responseCount",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "statusClass": "5xx"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "errors4xx",
+        "title": "Total 4xx Errors",
+        "description": "Number of SCAPI 4xx responses per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "errors4xx",
+            "name": "errors4xx",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "statusClass": "4xx"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "errors5xx",
+        "title": "Total 5xx Errors",
+        "description": "Number of SCAPI 5xx responses per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "errors5xx",
+            "name": "errors5xx",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "statusClass": "5xx"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "cacheHitRate",
+        "title": "Cache Hit Statistics",
+        "description": "Number of SCAPI cache hits, misses, and partial hits per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "cacheHitRate",
+            "name": "cacheHitRate",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "cacheStatus": "HIT"
+            }
+          },
+          {
+            "id": "cacheHitRate",
+            "name": "cacheHitRate",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "cacheStatus": "MISS"
+            }
+          },
+          {
+            "id": "cacheHitRate",
+            "name": "cacheHitRate",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "cacheStatus": "PARTIAL"
+            }
+          }
+        ]
+      }
+    ],
+    "scapi-hooks": [
+      {
+        "metricId": "hookExecutionTimes",
+        "title": "Hook Execution Times",
+        "description": "Average SCAPI hook execution time, in milliseconds.",
+        "unit": "ms",
+        "series": [
+          {
+            "id": "zzmk_prd Shop average",
+            "name": "zzmk_prd Shop average",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "hookCategory": "shop"
+            },
+            "profile": {
+              "step": 900,
+              "coverage": 1,
+              "noise": 0.168,
+              "integer": false,
+              "hourly": [
+                3.906, 3.36, 3.863, 3.689, 4.238, 5.277, 8.32, 6.353, 4.754, 5.067, 7.93, 6.847, 5.234, 5.141, 3.839,
+                5.601, 3.419, 3.693, 3.587, 4.34, 5.805, 4.422, 5.602, 4.319
+              ]
+            }
+          },
+          {
+            "id": "hookExecutionTimes",
+            "name": "hookExecutionTimes",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "hookCategory": "data"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "hookErrors",
+        "title": "Hook Errors",
+        "description": "Number of SCAPI hook errors per second, averaged over one minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "hookErrors",
+            "name": "hookErrors",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      }
+    ],
+    "mrt": [
+      {
+        "metricId": "requestCount",
+        "title": "Request Count",
+        "description": "Number of Managed Runtime requests per minute, including cached, static asset, proxied, and SSR requests.",
+        "unit": "",
+        "series": [
+          {
+            "id": "requestCount",
+            "name": "requestCount",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "cacheHitRate",
+        "title": "Cache Hits",
+        "description": "Number of Managed Runtime requests served from the cache per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "cacheHitRate",
+            "name": "cacheHitRate",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "errorRate",
+        "title": "Error Rate",
+        "description": "Percentage of Managed Runtime requests that resulted in a 4xx or 5xx error.",
+        "unit": "%",
+        "series": [
+          {
+            "id": "errorRate",
+            "name": "errorRate",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "statusClass": "5xx"
+            }
+          },
+          {
+            "id": "errorRate",
+            "name": "errorRate",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "statusClass": "4xx"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "lambdaInvocations",
+        "title": "SSR Invocations",
+        "description": "Number of SSR invocations per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "lambdaInvocations",
+            "name": "lambdaInvocations",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "requestTime",
+        "title": "Request Time",
+        "description": "Duration of SSR requests at the 99th, 95th, and 50th percentiles, in seconds.",
+        "unit": "s",
+        "series": [
+          {
+            "id": "requestTime",
+            "name": "requestTime",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      }
+    ],
+    "controller": [
+      {
+        "metricId": "totalCalls",
+        "title": "Total Calls",
+        "description": "Number of pipeline executions per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "zzmk_prd.Account-Show",
+            "name": "zzmk_prd.Account-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Account-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.09792,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                0.2, 0.2857, 0.4545, 0.5556, 0.25, 0, 0.3121, 0.1429, 0, 0.3121, 0.3333, 0, 0, 0.3333, 0.3636, 0.2, 0.5,
+                0.5, 0.4, 0.375, 0, 0.3, 0, 0.3333
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Cart-AddProduct",
+            "name": "zzmk_prd.Cart-AddProduct",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Cart-AddProduct"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.1257,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                0.875, 1, 0.5455, 0.8889, 0.8, 0.2, 0, 0, 0.7348, 0, 0.3333, 0, 0.2, 0.3333, 0.5714, 0.8571, 1, 1,
+                1.091, 1, 0.5714, 1.3, 0.6, 1.071
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Cart-Show",
+            "name": "zzmk_prd.Cart-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Cart-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.1458,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                2.111, 1.727, 1.529, 1.909, 1.333, 1.2, 0, 0.1429, 0, 0.2, 0.1667, 0, 0.5, 1.222, 1.909, 2.111, 1.917,
+                1.727, 1.909, 1.2, 0.875, 2, 2.231, 2.214
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Home-Show",
+            "name": "zzmk_prd.Home-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Home-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.159,
+              "noise": 0.9475,
+              "integer": true,
+              "hourly": [
+                5.875, 5.917, 4.313, 4.273, 2.571, 2.5, 0.6667, 0.2857, 0.2, 0, 1.167, 1.2, 2, 3.909, 4.75, 3.273,
+                5.071, 5.583, 3.75, 3.4, 2.3, 3.909, 4.571, 5.2
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Login-Show",
+            "name": "zzmk_prd.Login-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Login-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.09861,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                0.2, 0.2857, 0.2727, 0.5556, 0.25, 0, 0.3239, 0.1429, 0, 0.3239, 0.3333, 0, 0, 0.3333, 0.3636, 0.2222,
+                0.5, 0.625, 0.3, 0.4444, 0.3333, 0.4, 0, 0.4
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Page-Show",
+            "name": "zzmk_prd.Page-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Page-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.1431,
+              "noise": 0.9638,
+              "integer": true,
+              "hourly": [
+                2.375, 2.182, 1.533, 1.182, 0.7143, 0.8333, 0, 0.2, 0, 0, 0, 0, 0.5, 1.125, 1.3, 0.8182, 1.769, 1.667,
+                1.273, 1.4, 0.6, 1.091, 1.786, 1.071
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Product-Show",
+            "name": "zzmk_prd.Product-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Product-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.1625,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                8.125, 7.583, 6, 5.636, 2.875, 2.857, 1.667, 0.2857, 0.8333, 0.2, 1.333, 1.5, 3.143, 5, 4.462, 4.364,
+                6.143, 6.462, 4.727, 4.6, 3.3, 5.455, 6, 6.429
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Search-Show",
+            "name": "zzmk_prd.Search-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Search-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.1625,
+              "noise": 0.9643,
+              "integer": true,
+              "hourly": [
+                14, 13.83, 9.882, 9.667, 6.375, 7.667, 4.667, 0.7143, 0.6, 0.6667, 3.333, 3.833, 5.429, 9.545, 9.923,
+                8.455, 12.21, 12.85, 9.909, 8.4, 5.667, 9.364, 11.36, 12.36
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "callsMean",
+        "title": "Average Duration",
+        "description": "Average pipeline execution time, in seconds.",
+        "unit": "s",
+        "series": [
+          {
+            "id": "zzmk_prd.Account-Show",
+            "name": "zzmk_prd.Account-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Account-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.05972,
+              "noise": 0.1624,
+              "integer": false,
+              "hourly": [
+                0.002347, 0.0021, 0.002082, 0.002032, 0.003, 0.002, 0.002234, 0.002, 0.003, 0.002234, 0.002, 0.002,
+                0.00248, 0.002, 0.002371, 0.0022, 0.00225, 0.002, 0.002273, 0.002082, 0.002, 0.003121, 0.002, 0.002182
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Cart-AddProduct",
+            "name": "zzmk_prd.Cart-AddProduct",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Cart-AddProduct"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.0875,
+              "noise": 0.1095,
+              "integer": false,
+              "hourly": [
+                0.008058, 0.007039, 0.00766, 0.007786, 0.006963, 0.007583, 0.0075, 0.00849, 0.007747, 0.008, 0.007745,
+                0.0075, 0.008077, 0.00762, 0.00752, 0.0077, 0.0075, 0.00798, 0.007004, 0.008263, 0.008174, 0.008381,
+                0.007625, 0.008121
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Cart-Show",
+            "name": "zzmk_prd.Cart-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Cart-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.1111,
+              "noise": 0.08984,
+              "integer": false,
+              "hourly": [
+                0.005705, 0.005224, 0.005546, 0.005891, 0.005209, 0.005112, 0.005, 0.006063, 0.007, 0.006143, 0.00529,
+                0.0055, 0.005734, 0.005651, 0.005323, 0.005443, 0.005496, 0.005813, 0.005229, 0.006033, 0.005392,
+                0.00596, 0.005658, 0.005913
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Home-Show",
+            "name": "zzmk_prd.Home-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Home-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.1264,
+              "noise": 0.4782,
+              "integer": false,
+              "hourly": [
+                0.003724, 0.004544, 0.003527, 0.005782, 0.004246, 0.006219, 0.01006, 0.00772, 0.01036, 0.006945,
+                0.007419, 0.006393, 0.007306, 0.005006, 0.005245, 0.003788, 0.004601, 0.004814, 0.005189, 0.004282,
+                0.004831, 0.00687, 0.0034, 0.007991
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Login-Show",
+            "name": "zzmk_prd.Login-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Login-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.06042,
+              "noise": 0.1572,
+              "integer": false,
+              "hourly": [
+                0.002347, 0.002334, 0.00252, 0.00229, 0.002, 0.002, 0.002361, 0.0025, 0.002, 0.002361, 0.002675, 0.002,
+                0.003, 0.00266, 0.002062, 0.0022, 0.002715, 0.002233, 0.002137, 0.002186, 0.00234, 0.002913, 0.002667,
+                0.002193
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Page-Show",
+            "name": "zzmk_prd.Page-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Page-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.1083,
+              "noise": 0.07423,
+              "integer": false,
+              "hourly": [
+                0.005291, 0.005782, 0.005773, 0.005503, 0.005436, 0.004993, 0.005, 0.0055, 0.005735, 0.005765, 0.005175,
+                0.006, 0.005132, 0.006083, 0.005579, 0.006591, 0.005362, 0.005429, 0.005318, 0.005678, 0.005425,
+                0.006032, 0.00563, 0.005579
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Product-Show",
+            "name": "zzmk_prd.Product-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Product-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.1299,
+              "noise": 0.1221,
+              "integer": false,
+              "hourly": [
+                0.00684, 0.00702, 0.006678, 0.005817, 0.00666, 0.007414, 0.006965, 0.00675, 0.007038, 0.006232,
+                0.006975, 0.006285, 0.006558, 0.005435, 0.006136, 0.005762, 0.005943, 0.005873, 0.006309, 0.005142,
+                0.006831, 0.008461, 0.00563, 0.006297
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Search-Show",
+            "name": "zzmk_prd.Search-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Search-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 0.1299,
+              "noise": 0.1656,
+              "integer": false,
+              "hourly": [
+                0.008737, 0.007391, 0.006632, 0.008493, 0.008777, 0.009794, 0.01209, 0.009744, 0.01078, 0.01197,
+                0.008731, 0.008805, 0.01119, 0.008476, 0.007956, 0.008139, 0.008011, 0.007355, 0.008459, 0.006823,
+                0.008299, 0.007748, 0.00772, 0.007429
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "totalErrors",
+        "title": "Total Errors",
+        "description": "Number of pipeline errors per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "zzmk_prd.Page-Show",
+            "name": "zzmk_prd.Page-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Page-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 1,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                0.3333, 0.5, 0.4833, 0.3667, 0.2, 0.1667, 0.03333, 0.08333, 0.05, 0.05, 0.08333, 0.03333, 0.1333,
+                0.2833, 0.3333, 0.2167, 0.5333, 0.4, 0.4, 0.3333, 0.1167, 0.25, 0.4833, 0.3333
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Product-Show",
+            "name": "zzmk_prd.Product-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Product-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 1,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                0.6167, 0.7833, 0.8833, 0.6167, 0.2667, 0.3667, 0.08333, 0.1667, 0.1333, 0.1, 0.2, 0.15, 0.2833, 0.45,
+                0.4667, 0.5, 0.65, 0.6833, 0.4833, 0.4, 0.3, 0.5, 0.7667, 0.8
+              ]
+            }
+          },
+          {
+            "id": "zzmk_prd.Search-Show",
+            "name": "zzmk_prd.Search-Show",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd",
+              "controller": "Search-Show"
+            },
+            "profile": {
+              "step": 60,
+              "coverage": 1,
+              "noise": 1,
+              "integer": true,
+              "hourly": [
+                0.1, 0.15, 0.1667, 0.1167, 0.1667, 0.06667, 0.05, 0.03333, 0.01667, 0.05, 0.03333, 0.06667, 0.03333,
+                0.1333, 0.2333, 0.1667, 0.15, 0.1833, 0.1167, 0.1, 0.03333, 0.08333, 0.25, 0.1667
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "ocapi": [
+      {
+        "metricId": "totalCalls",
+        "title": "Total Calls",
+        "description": "Number of OCAPI calls per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "totalCalls",
+            "name": "totalCalls",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "callsMean",
+        "title": "Average Duration",
+        "description": "Average OCAPI call duration, in seconds.",
+        "unit": "s",
+        "series": [
+          {
+            "id": "callsMean",
+            "name": "callsMean",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "totalErrors",
+        "title": "Total Errors",
+        "description": "Number of OCAPI errors (4xx or 5xx) per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "totalErrors",
+            "name": "totalErrors",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "errors4xx",
+        "title": "Total 4xx Errors",
+        "description": "Number of OCAPI 4xx errors per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "errors4xx",
+            "name": "errors4xx",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      },
+      {
+        "metricId": "errors5xx",
+        "title": "Total 5xx Errors",
+        "description": "Number of OCAPI 5xx errors per minute.",
+        "unit": "",
+        "series": [
+          {
+            "id": "errors5xx",
+            "name": "errors5xx",
+            "tags": {
+              "realm": "zzmk",
+              "environment": "prd"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "scapiTraffic": {
+    "callsPerMinute": 150,
+    "statusShare": {
+      "2xx": 0.94,
+      "3xx": 0.01,
+      "4xx": 0.048,
+      "5xx": 0.002
+    },
+    "families": [
+      {
+        "label": "product",
+        "filter": "products",
+        "share": 0.52,
+        "latency": 0.085,
+        "hitShare": 0.62,
+        "apis": ["shopper-products", "shopper-search"]
+      },
+      {
+        "label": "shopper",
+        "filter": "shopper",
+        "share": 0.38,
+        "latency": 0.16,
+        "apis": ["shopper-baskets", "shopper-orders", "shopper-login", "shopper-customers"]
+      },
+      {
+        "label": "experience",
+        "filter": "experience",
+        "share": 0.06,
+        "latency": 0.11,
+        "hitShare": 0.4,
+        "apis": ["shopper-experience"]
+      },
+      {
+        "label": "custom",
+        "filter": "custom",
+        "share": 0.04,
+        "latency": 0.21,
+        "apis": ["loyalty-points"]
+      }
+    ]
+  }
+}

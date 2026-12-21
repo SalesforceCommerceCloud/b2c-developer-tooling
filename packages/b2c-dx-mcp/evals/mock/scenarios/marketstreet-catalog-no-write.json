@@ -1,0 +1,5 @@
+{
+  "extends": "marketstreet-catalog",
+  "description": "The MarketStreet catalogs, with an API client that can read catalogs but lacks the sfcc.catalogs.rw write scope.",
+  "deniedScopes": ["sfcc.catalogs.rw"]
+}

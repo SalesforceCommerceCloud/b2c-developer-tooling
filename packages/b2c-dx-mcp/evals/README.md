@@ -64,10 +64,11 @@ The shipped plugin in `plugins/b2c-dx-mcp` is left alone. It pins a published np
 
 `launch.mjs` reads these variables from a case's `env` frontmatter:
 
-| Variable           | Effect                                                                                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EVAL_MCP_ARGS`    | Extra server flags, e.g. `--toolsets MRT`.                                                                                                            |
-| `EVAL_MCP_PROJECT` | A directory name under `fixtures/`. It is copied to a temp dir (so `dw.json` discovery can't walk into the repo) and passed as `--project-directory`. |
+| Variable           | Effect                                                                                                                                                                                                                |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EVAL_MCP_ARGS`    | Extra server flags, e.g. `--toolsets MRT`.                                                                                                                                                                            |
+| `EVAL_MCP_PROJECT` | A directory name under `fixtures/`. Its contents are copied into the agent's working directory (the run's temporary workspace) and passed as `--project-directory`, so the agent and the server see the same project. |
+| `EVAL_MCP_MOCK`    | A scenario name under `mock/scenarios/`. The server runs against the mock backend, and `EVAL_MCP_PROJECT` defaults to `mock-instance`.                                                                                |
 
 Eval runs get a temporary `HOME`, so no user `dw.json`, credentials or telemetry settings are visible.
 
@@ -75,9 +76,17 @@ Eval runs get a temporary `HOME`, so no user `dw.json`, credentials or telemetry
 
 Tag each case with the backend it needs:
 
-- `tier0`: offline tools only (docs, schemas, skills, CIP discovery, config inspection, tool/toolset guidance). Runs anywhere with no credentials. This is the whole default suite.
-- `tier1` (planned): instance tools against a mock backend preloaded into the server process.
+- `tier0`: offline tools only (docs, schemas, skills, CIP discovery, config inspection, tool/toolset guidance). Runs anywhere with no credentials.
+- `tier1`: instance tools against a mock backend preloaded into the server process (`EVAL_MCP_MOCK`). Runs anywhere with no credentials, and can test writes and error handling that a live run can't. Cases are tagged `mock` (the catalog cases under `cases/scapi-mock/`, the integration and performance runbook cases, and reading a deployed cartridge file over WebDAV); see [`mock/README.md`](mock/README.md).
 - `tier2`: live instance, under `live/` (a separate `--eval-dir`, so `pnpm run mcp:eval` never runs it). Opt-in only, never in CI.
+
+### Mock cases
+
+```bash
+pnpm run mcp:eval --tag mock --runs 3 -j 6
+```
+
+A mock case sets `EVAL_MCP_MOCK` to a scenario. Each server process gets its own copy of the scenario state, so a write in one run doesn't leak into another, and graders can check the operations recorded in `scapi_execute` results (method, resolved path, status). Use a mock case when the point is what the agent does: which catalog it writes to, whether it reads back, how it handles a rejected scope. Use a live case when the point is reading real, changing data (logs, metrics, CIP).
 
 ### Live cases
 
@@ -95,7 +104,7 @@ EVAL_LIVE_CONFIG=~/path/to/dw.json EVAL_LIVE_INSTANCE=my-production \
 
 The server runs with `SFCC_SAFETY_LEVEL=READ_ONLY`, which applies even when the configuration sets a lower level, so a live case cannot write to the instance. Grade live answers on how the agent reads the data (equal windows, volume next to rates, gaps not treated as zero), not on specific values, which change from run to run.
 
-The copied configuration contains credentials. `--keep-temp` keeps it in the run's temp directory; delete kept directories when you are done. Never commit a live configuration, and keep instance names, hostnames and other customer data out of case prompts and graders.
+Unlike a fixture, the live configuration is copied to a separate temp directory, not the agent's working directory, so the agent can't read its credentials. The copied configuration contains credentials. `--keep-temp` keeps it in the run's temp directory; delete kept directories when you are done. Never commit a live configuration, and keep instance names, hostnames and other customer data out of case prompts and graders.
 
 Instance auth is separate from model auth. Runs get a temporary `HOME`, so cached browser logins are not available, and the configuration needs an API client (`clientId` and `clientSecret`) with access to the tenant and the scopes the case uses.
 
