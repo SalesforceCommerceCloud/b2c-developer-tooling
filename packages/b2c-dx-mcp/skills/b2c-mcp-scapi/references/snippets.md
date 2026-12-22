@@ -40,6 +40,18 @@ Input JSON Schema:
 {"type":"object","properties":{"from":{"type":"string","format":"date-time"},"to":{"type":"string","format":"date-time"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":3}},"required":["from","to"],"additionalProperties":false}
 ```
 
+## builtin/order-status-sample
+
+Count order statuses in a creation-date window by paging the Admin Orders list, and return a bounded sample of chosen statuses with safe fields only.
+
+Effect: read.
+
+Input JSON Schema:
+
+```json
+{"type":"object","properties":{"from":{"type":"string","format":"date-time"},"to":{"type":"string","format":"date-time"},"siteId":{"type":"string","minLength":1,"description":"Defaults to the configured site."},"sampleStatuses":{"type":"array","items":{"type":"string","enum":["created","new","completed","cancelled","failed"]},"default":["failed","created"]},"sampleSize":{"type":"integer","minimum":0,"maximum":10,"default":10},"maxOrders":{"type":"integer","minimum":1,"maximum":10000,"default":2000},"offset":{"type":"integer","minimum":0}},"required":["from","to"],"additionalProperties":false}
+```
+
 ## builtin/job-execution-review
 
 Review job executions in a fixed interval, including successful runs; return compact statuses and continuation.

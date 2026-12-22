@@ -294,6 +294,33 @@ describe('enrichMetricsTags', () => {
     expect((RESPONSE.data[0].dataSeries[0] as {tags?: unknown}).tags).to.equal(undefined);
   });
 
+  it('keeps tags the API reports, over the ones parsed from the id', () => {
+    // Recorded: sales `orders` returns failed and cancelled series that share the id `orders`.
+    const series = (orderStatus: string, id: string) =>
+      ({id, name: id, data: [], tags: {realm: 'bdpx', environment: 'prd', orderStatus}}) as never;
+    const enriched = enrichMetricsTags(
+      {
+        data: [
+          {
+            metricId: 'orders',
+            title: 'Orders',
+            description: 'Number of orders placed, failed, and cancelled per minute, across all sites.',
+            unit: '',
+            dataSeries: [
+              series('placed', 'bdpx_prd Placed'),
+              series('failed', 'orders'),
+              series('cancelled', 'orders'),
+            ],
+          },
+        ],
+      },
+      'sales',
+      CTX,
+    );
+    expect(enriched.data[0].dataSeries.map((s) => s.tags.orderStatus)).to.deep.equal(['placed', 'failed', 'cancelled']);
+    expect(enriched.data[0].dataSeries[0].tags).to.include({realm: 'bdpx', environment: 'prd'});
+  });
+
   it('preserves the original id, name, and data verbatim', () => {
     const enriched = enrichMetricsTags(RESPONSE, 'scapi', CTX);
     const series = enriched.data[0].dataSeries[0];

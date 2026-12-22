@@ -78,10 +78,10 @@ for the target org. These are access gaps, not "no errors":
 
 ### `sales` (no dimensions)
 
-| Metric                             | Reads as                                                                                                                                                                                                                                   |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `basketCreations`, `basketUpdates` | Shopper activity per minute across sites. A drop with healthy `overall` traffic points at cart/checkout, not edge or traffic.                                                                                                              |
-| `orders`                           | Placed, failed and cancelled orders per minute across sites (three series sharing one id). Order of series is not documented: do not label them. Use [order failure triage](skill://b2c-ops/b2c-order-failure-triage/SKILL.md) for counts. |
+| Metric                             | Reads as                                                                                                                                                                                                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `basketCreations`, `basketUpdates` | Shopper activity per minute across sites. A drop with healthy `overall` traffic points at cart/checkout, not edge or traffic.                                                                                                                                                              |
+| `orders`                           | Placed, failed and cancelled orders per minute across sites, one series per `tags.orderStatus`. The failed and cancelled series share the id `orders`: read the tag, not the id. [Order failure triage](skill://b2c-ops/b2c-order-failure-triage/SKILL.md) uses them for counts and onset. |
 
 ### `scapi` (dimension `apiFamily`, `statusClass`, `cacheStatus`)
 

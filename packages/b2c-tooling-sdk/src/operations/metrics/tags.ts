@@ -31,9 +31,10 @@
  *    gets `{realm, environment}` plus the unrecognized remainder under `series`,
  *    so enrichment only ever adds information.
  *
- * This is an interim client-side convenience. The intent is for the Metrics API
- * to expose a `tags` object on each series server-side; when it does, this layer
- * becomes a thin fallback (or is retired).
+ * The Metrics API now returns its own `tags` on each series. They are merged
+ * over the parsed tags and win on conflicts, so dimensions only the API knows
+ * (such as `orderStatus` on sales `orders`, whose failed and cancelled series
+ * share the id `orders`) are kept.
  *
  * @module operations/metrics/tags
  */
@@ -287,6 +288,14 @@ export function parseSeriesTags(params: {
   return tags;
 }
 
+/** The series' own `tags` from the API, when it sent a map of string values. */
+function reportedTags(series: object): MetricSeriesTags | undefined {
+  const tags = (series as {tags?: unknown}).tags;
+  if (!tags || typeof tags !== 'object' || Array.isArray(tags)) return undefined;
+  const entries = Object.entries(tags).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 /**
  * Enriches a metrics response by adding a structured `tags` map to every series,
  * in place-safe fashion (returns a new response; the input is not mutated).
@@ -324,12 +333,16 @@ export function enrichMetricsTags(
   const data = (response.data ?? []).map((metric) => ({
     ...metric,
     dataSeries: (metric.dataSeries ?? []).map((series) => {
-      const tags = parseSeriesTags({
+      const parsed = parseSeriesTags({
         category,
         metricId: metric.metricId,
         seriesId: series.id,
         context,
       });
+      // The API now returns its own tags, including dimensions the id lacks
+      // (`orderStatus` on sales `orders`); they win over the parsed ones.
+      const reported = reportedTags(series);
+      const tags = reported ? {...parsed, ...reported} : parsed;
       // Count series where no dimension beyond identity was recovered, to log
       // once about incomplete coverage without failing.
       const hasDimension = Object.keys(tags).some((k) => k !== 'realm' && k !== 'environment');
