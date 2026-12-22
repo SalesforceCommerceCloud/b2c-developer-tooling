@@ -1,4 +1,8 @@
 {
+  "b2c-agentic/agentic-search-activity-readiness": "Rate GA4 or Adobe activity data for Agentic Commerce Search: freshness, searches, catalog match.",
+  "b2c-agentic/agentic-search-api-test": "Start an ACS test: check ACS is serving, capture Shopper Search, diff and analyze engines.",
+  "b2c-agentic/agentic-search-questionnaire": "Check your Agentic Commerce Search questionnaire: shareable report of fields to fill in.",
+  "b2c-agentic/agentic-search-storefront-test": "Storefront search with ACS on and off, next to the Shopper Search API, in an HTML report.",
   "b2c-cli/b2c-am": "Account Manager API clients, users, roles, and orgs; onboard developers or provision CI clients.",
   "b2c-cli/b2c-bm-users-roles": "Business Manager users, access roles, permissions, and per-user access keys on an instance.",
   "b2c-cli/b2c-cap": "Operate Commerce App Packages: validate, package, install, uninstall, list, and pull apps.",

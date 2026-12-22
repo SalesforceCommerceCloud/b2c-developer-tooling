@@ -292,6 +292,39 @@ describe('am clients create', () => {
       expect(method).to.equal('private_key_jwt');
     });
 
+    it('adds the standard default scopes with --standard-default-scopes', async () => {
+      const command = newCommand({force: true, 'standard-default-scopes': true, 'default-scopes': 'openid,custom'});
+      let posted: undefined | {defaultScopes?: string[]; scopes?: string[]};
+      server.use(
+        orgHandler(),
+        http.post(`${BASE_URL}/apiclients`, async ({request}) => {
+          posted = (await request.json()) as {defaultScopes?: string[]; scopes?: string[]};
+          return HttpResponse.json({id: 'new-client-id', name: 'New Client'});
+        }),
+      );
+
+      await command.run();
+
+      expect(posted?.scopes).to.deep.equal(['mail', 'sfcc.jobs.rw']);
+      expect(posted?.defaultScopes).to.deep.equal(['mail', 'roles', 'tenantFilter', 'openid', 'profile', 'custom']);
+    });
+
+    it('sends no default scopes unless asked', async () => {
+      const command = newCommand({force: true});
+      let posted: undefined | {defaultScopes?: string[]};
+      server.use(
+        orgHandler(),
+        http.post(`${BASE_URL}/apiclients`, async ({request}) => {
+          posted = (await request.json()) as {defaultScopes?: string[]};
+          return HttpResponse.json({id: 'new-client-id', name: 'New Client'});
+        }),
+      );
+
+      await command.run();
+
+      expect(posted).to.not.have.property('defaultScopes');
+    });
+
     it('skips the prompt with --force', async () => {
       const command = newCommand({force: true});
       const confirmStub = sinon.stub().resolves(false);

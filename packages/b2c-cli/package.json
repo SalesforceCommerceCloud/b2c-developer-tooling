@@ -296,6 +296,12 @@
           }
         }
       },
+      "search": {
+        "description": "Capture and compare storefront product search results\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html"
+      },
+      "search:storefront": {
+        "description": "[BETA] Test the storefront search results page with Agentic Commerce Search on and off: run the whole test, or capture the search page and build the report\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html#b2c-search-storefront-run"
+      },
       "security": {
         "description": "[PREVIEW] Scan cartridge code for security problems"
       },
@@ -422,6 +428,14 @@
           },
           "ide": {
             "description": "Set up IDE integrations for B2C CLI configuration\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/guide/ide-integration.html"
+          }
+        }
+      },
+      "agentic-search": {
+        "description": "[BETA] Agentic Commerce Search onboarding tools\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html",
+        "subtopics": {
+          "questionnaire": {
+            "description": "[BETA] Check and complete the Agentic Commerce Search discovery questionnaire\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html"
           }
         }
       },

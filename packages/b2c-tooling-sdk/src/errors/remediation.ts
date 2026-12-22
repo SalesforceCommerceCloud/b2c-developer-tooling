@@ -118,7 +118,7 @@ export function describeRemediation(error: unknown): Remediation | undefined {
       kind: 'account-manager-scope-rejected',
       hint:
         "Account Manager rejected a requested scope: add the sfcc.* scopes named in the error to the API client's " +
-        'Default Scopes in Account Manager, and check that the client has the Salesforce Commerce API role for this ' +
+        'Allowed Scopes in Account Manager, and check that the client has the Salesforce Commerce API role for this ' +
         'tenant. Retrying without changing the client does not help.',
       doc: REMEDIATION_DOCS.scopes,
     };

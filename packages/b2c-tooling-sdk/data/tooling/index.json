@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-17T20:00:24.699Z",
+  "generatedAt": "2026-12-18T04:11:33.839Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -10,6 +10,15 @@
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/account-manager.md",
       "headings": "Global Flags • Authentication • Required Roles by Subtopic • Configuration • User Management • b2c am users list • Usage • Flags • Default Columns • Extended Columns • Examples • Notes • b2c am users get • Usage • Arguments • Flags • Examples • Output • Notes • b2c am users create • Usage • Required Flags • Optional Flags • Examples • Notes • b2c am users update • Usage • Arguments • Flags • Examples • Notes • b2c am users reset • Usage • Arguments • Examples • Notes • b2c am users delete • Usage • Arguments • Flags • Examples • Notes • Role Management • b2c am roles list • Usage • Flags • Default Columns • Extended Columns • Examples • Notes • b2c am roles get • Usage • Arguments • Flags • Examples • Output • Notes • b2c am roles grant • Usage • Arguments • Required Flags • Optional Flags • Examples • Notes • b2c am roles revoke • Usage • Arguments • Required Flags • Optional Flags • Examples • Notes • Organization Management • b2c am orgs list • Usage • Flags • Default Columns • Extended Columns • Examples • Notes • b2c am orgs get • Usage • Arguments • Flags • Examples • Output • Notes • API Client Management • b2c am clients list • Usage • Flags • Default Columns • Extended Columns • Examples • Notes • b2c am clients get • Usage • Arguments • Flags • Examples • Output • Notes • b2c am clients create • Usage • Required Flags • Optional Flags • Examples • Notes • b2c am clients update • Usage • Arguments • Flags • Examples • Notes • b2c am clients delete • Usage • Arguments • Examples • b2c am clients password • Usage • Arguments • Flags • Examples • Notes",
       "preview": "Commands for managing Account Manager resources including users, roles, organizations, and API clients."
+    },
+    {
+      "id": "cli-agentic-search",
+      "title": "Agentic Search Commands",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.md",
+      "headings": "Reading the form • Common flags • b2c agentic-search questionnaire read • Usage • Arguments • b2c agentic-search questionnaire check • Usage • Examples • b2c agentic-search questionnaire report • Usage • Flags • b2c agentic-search questionnaire complete • Usage • Flags",
+      "preview": "Check an Agentic Commerce Search discovery questionnaire, write a shareable report of what to fill in, and write a completed copy in Word and HTML with b2c agentic-search questionnaire."
     },
     {
       "id": "cli-auth",
@@ -235,6 +244,15 @@
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/scapi-schemas.md",
       "headings": "Global SCAPI Schemas Flags • Tenant Flags • Authentication Flags • Common Flags • Output Flags • Authentication • Required Scopes • Configuration • b2c scapi schemas list • Usage • Flags • Available Columns • Examples • Output • b2c scapi schemas get • Usage • Arguments • Flags • Server-side expansion • Offline fallback • Schema Collapsing • Examples • Output Formats • Notes",
       "preview": "Commands for listing and retrieving Salesforce Commerce API (SCAPI) OpenAPI schemas, with selective path, schema, and example expansion for LLM context."
+    },
+    {
+      "id": "cli-search",
+      "title": "Search Commands",
+      "category": "tooling",
+      "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.html",
+      "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/search.md",
+      "headings": "Command Overview • Authentication • b2c search status • Usage • Flags • Choosing Queries • The Result • Turn On Agentic Commerce Search • Wait for a Switch • Examples • Output • b2c search capture • Usage • Flags • Search Modes • Sorting and Refinements • Category Browse • Examples • Output • b2c search diff • Usage • Arguments • Flags • What the Diff Reports • Examples • Output • b2c search analyze • Usage • Flags • Comparison • Findings • Examples • Output • b2c search report • Usage • Flags • What the Report Shows • Examples • b2c search storefront capture • Usage • Playwright • Storefront Login • Flags • How Pages Load • Examples • Output • b2c search storefront report • Usage • Files It Reads • Flags • What the Report Shows • Examples • Output • b2c search storefront run • Usage • Steps • Configuration • Flags • Examples • Output • Workflows • Check That Agentic Commerce Search Is Serving a Site • Compare Lexical and Semantic Search on One Site • Compare Before and After a Change • Analyze Lexical and Semantic Search • Compare Sorting and Refinements",
+      "preview": "Commands for checking whether Agentic Commerce Search is serving a site, capturing product search results from the Shopper Search API and the storefront, comparing two captures query by query, analyzing lexical and semantic search captures, and running the storefront test with ACS on and off."
     },
     {
       "id": "cli-security",

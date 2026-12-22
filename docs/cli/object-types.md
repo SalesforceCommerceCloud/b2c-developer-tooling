@@ -27,13 +27,13 @@ b2c object-types apply meta/system-objecttype-extensions.xml --dry-run
 
 Object type commands require an Account Manager API client with OAuth credentials, a tenant ID, and a short code.
 
-| Scope                                 | When requested                                                                                                                       |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `sfcc.object-definitions.rw`          | Write commands, plus filtered listing (`--custom`, `--system`, `--search`, `--group`) and enum values (`--values`, `attributes get`) |
-| `sfcc.object-definitions`             | Read-only fallback for unfiltered `list` and `get`                                                                                   |
-| `SALESFORCE_COMMERCE_API:<tenant_id>` | Always                                                                                                                               |
+| Scope                                 | When requested                                                                                                                                      |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sfcc.object-definitions.rw`          | Write commands, `apply`, `export`, `attributes get`, and filtered listing (`--custom`, `--system`, `--search`, `--group`, `--values`, `--extended`) |
+| `sfcc.object-definitions`             | Enough for unfiltered `list`, `get`, `groups list/get`, and `attributes list`; the CLI tries `.rw` first                                            |
+| `SALESFORCE_COMMERCE_API:<tenant_id>` | Always                                                                                                                                              |
 
-The read-only scope can't run attribute searches. If your client has only `sfcc.object-definitions`, the filtered listings and enum values fail with a 403.
+The read-only scope can't run attribute searches. If your client has only `sfcc.object-definitions`, the filtered listings, enum values, `attributes get`, `export`, and `apply` fail with a 403. `apply --import` also needs `sfcc.jobs.rw`.
 
 ```bash
 export SFCC_CLIENT_ID=my-client
