@@ -155,6 +155,7 @@ export {
   FileAuthSessionBackend,
   InMemoryAuthSessionBackend,
   findAuthSession,
+  authSessionMatchesHost,
   saveAuthSession,
   deleteAuthSession,
   listAuthSessions,

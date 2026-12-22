@@ -1099,13 +1099,28 @@ def initialize_file_auth_session_store(data_dir: str | os.PathLike[str]) -> None
 
 Install a [`FileAuthSessionBackend`](/python/api/auth#fileauthsessionbackend) pointed at `data_dir`.
 
+### auth_session_matches_host {#auth-session-matches-host}
+
+```python
+def auth_session_matches_host(session: AuthSession, account_manager_host: str) -> bool
+```
+
+Whether `session` was issued by `account_manager_host` (case-insensitive).
+
+Legacy sessions without a recorded host are treated as the default Account
+Manager host.
+
 ### find_auth_session {#find-auth-session}
 
 ```python
-def find_auth_session(client_id: str) -> AuthSession | None
+def find_auth_session(client_id: str, account_manager_host: str | None = None) -> AuthSession | None
 ```
 
 Read the stored session for `client_id` (or `None`).
+
+When `account_manager_host` is given, a session stored for a different
+Account Manager host is not returned, so a stored token is never sent to (or
+refreshed against) a host other than the one that issued it.
 
 ### save_auth_session {#save-auth-session}
 

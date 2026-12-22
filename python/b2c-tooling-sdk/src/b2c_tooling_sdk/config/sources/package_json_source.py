@@ -5,7 +5,11 @@
 
 Mirrors ``src/config/sources/package-json-source.ts``. Reads the ``b2c`` key
 from ``package.json`` in the project directory (not parents). Lowest priority
-(1000); only non-sensitive, project-level defaults are honoured.
+(1000); only non-sensitive, project-level defaults are honoured. Host fields
+(``mrtOrigin``, ``accountManagerHost``, ``sandboxApiHost``) are deliberately
+NOT honoured: a repository-controlled file must not be able to redirect stored
+credentials (MRT API key, Account Manager sessions) to another host. Use
+``dw.json``, environment variables, or CLI flags for those.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ from b2c_tooling_sdk.config.mapping import get_populated_fields, normalize_confi
 from b2c_tooling_sdk.config.types import ConfigLoadResult, NormalizedConfig, ResolveConfigOptions
 from b2c_tooling_sdk.logging import get_logger
 
-#: Allowed fields, as (camelCase package.json key, NormalizedConfig attribute) pairs.
+#: Allowed fields (host fields are intentionally excluded), as (camelCase package.json key, NormalizedConfig attribute) pairs.
 ALLOWED_FIELDS: list[tuple[str, str]] = [
     ("shortCode", "short_code"),
     ("clientId", "client_id"),
@@ -26,9 +30,6 @@ ALLOWED_FIELDS: list[tuple[str, str]] = [
     ("libraries", "libraries"),
     ("assetQuery", "asset_query"),
     ("mrtProject", "mrt_project"),
-    ("mrtOrigin", "mrt_origin"),
-    ("accountManagerHost", "account_manager_host"),
-    ("sandboxApiHost", "sandbox_api_host"),
     ("realm", "realm"),
     ("importSetExclude", "import_set_exclude"),
 ]

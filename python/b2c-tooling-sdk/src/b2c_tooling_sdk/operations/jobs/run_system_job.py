@@ -18,7 +18,7 @@ failure is re-raised as the raw :class:`JobExecutionError`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from b2c_tooling_sdk.clients.error_utils import OcapiDeprecatedError, is_ocapi_deprecated_fault
 from b2c_tooling_sdk.clients.scapi_backend_utils import is_fallback_trigger, scapi_unavailable_message
@@ -188,13 +188,13 @@ async def _run_ocapi_system_job(instance: B2CInstance, spec: SystemJobSpec) -> J
             if is_ocapi_deprecated_fault(retry_error):
                 raise OcapiDeprecatedError(cause=retry_error, required_scopes=spec.deprecated_scopes)
             raise RuntimeError(_fault_message(retry_error) or f"Failed to {spec.fail_verb}")
-        execution = retry_data
+        execution = cast(JobExecution, retry_data)
     elif error or not data:
         if is_ocapi_deprecated_fault(error):
             raise OcapiDeprecatedError(cause=error, required_scopes=spec.deprecated_scopes)
         raise RuntimeError(_fault_message(error) or f"Failed to {spec.fail_verb}")
     else:
-        execution = data
+        execution = cast(JobExecution, data)
 
     if spec.wait is False:
         return execution

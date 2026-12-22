@@ -130,6 +130,8 @@ async function openBrowserDefault(url: string): Promise<void> {
 export class ImplicitOAuthStrategy implements AuthStrategy {
   readonly authMethod = 'implicit' as const;
   private accountManagerHost: string;
+  /** Token-cache key: tokens are cached per Account Manager host as well as per client. */
+  private readonly cacheKey: string;
   private localPort: number;
   private redirectUri: string;
   private persistSession: boolean;
@@ -144,6 +146,7 @@ export class ImplicitOAuthStrategy implements AuthStrategy {
    */
   constructor(private config: ImplicitOAuthConfig) {
     this.accountManagerHost = config.accountManagerHost || DEFAULT_ACCOUNT_MANAGER_HOST;
+    this.cacheKey = `${this.accountManagerHost.toLowerCase()}:${config.clientId}`;
     this.localPort = config.localPort || parseInt(process.env.SFCC_OAUTH_LOCAL_PORT || '', 10) || DEFAULT_LOCAL_PORT;
     this.redirectUri = config.redirectUri || process.env.SFCC_REDIRECT_URI || `http://localhost:${this.localPort}`;
     this.persistSession = config.persistSession !== false;
@@ -175,12 +178,12 @@ export class ImplicitOAuthStrategy implements AuthStrategy {
     if (!this.persistSession || this._hydrated) return;
     this._hydrated = true;
     try {
-      const stored = findAuthSession(this.config.clientId);
+      const stored = findAuthSession(this.config.clientId, this.accountManagerHost);
       if (!stored || stored.flow !== 'implicit') return;
       this._sub = stored.sub ?? '';
-      if (!ACCESS_TOKEN_CACHE.has(this.config.clientId) && stored.accessToken) {
+      if (!ACCESS_TOKEN_CACHE.has(this.cacheKey) && stored.accessToken) {
         const expires = stored.expiresAt ? new Date(stored.expiresAt) : new Date(0);
-        ACCESS_TOKEN_CACHE.set(this.config.clientId, {
+        ACCESS_TOKEN_CACHE.set(this.cacheKey, {
           accessToken: stored.accessToken,
           expires,
           scopes: stored.scopes ?? [],
@@ -308,7 +311,7 @@ export class ImplicitOAuthStrategy implements AuthStrategy {
   async getTokenResponse(): Promise<AccessTokenResponse> {
     const logger = getLogger();
     this.hydrate();
-    const cached = ACCESS_TOKEN_CACHE.get(this.config.clientId);
+    const cached = ACCESS_TOKEN_CACHE.get(this.cacheKey);
 
     if (cached) {
       const now = new Date();
@@ -323,7 +326,7 @@ export class ImplicitOAuthStrategy implements AuthStrategy {
 
     // Get new token via implicit flow
     const tokenResponse = await this.implicitFlowLogin();
-    ACCESS_TOKEN_CACHE.set(this.config.clientId, tokenResponse);
+    ACCESS_TOKEN_CACHE.set(this.cacheKey, tokenResponse);
     this.persistTokens(tokenResponse);
     this.logSignIn(tokenResponse);
     return tokenResponse;
@@ -333,7 +336,7 @@ export class ImplicitOAuthStrategy implements AuthStrategy {
    * Invalidates the cached token, forcing re-authentication on next request
    */
   invalidateToken(): void {
-    ACCESS_TOKEN_CACHE.delete(this.config.clientId);
+    ACCESS_TOKEN_CACHE.delete(this.cacheKey);
   }
 
   /**
@@ -344,7 +347,8 @@ export class ImplicitOAuthStrategy implements AuthStrategy {
     const logger = getLogger();
     this.hydrate();
     const clientId = this.config.clientId;
-    const cached = ACCESS_TOKEN_CACHE.get(clientId);
+    const key = this.cacheKey;
+    const cached = ACCESS_TOKEN_CACHE.get(key);
 
     logger.trace({clientId, hasCached: !!cached}, '[Auth] Getting access token');
 
@@ -370,13 +374,13 @@ export class ImplicitOAuthStrategy implements AuthStrategy {
           {cachedScopes: cached.scopes, requiredScopes},
           '[Auth] Access token missing scopes; invalidating and re-authenticating',
         );
-        ACCESS_TOKEN_CACHE.delete(clientId);
+        ACCESS_TOKEN_CACHE.delete(key);
       } else if (now.getTime() > cached.expires.getTime()) {
         logger.warn(
           {expiresAt: cached.expires.toISOString()},
           '[Auth] Access token expired; invalidating and re-authenticating',
         );
-        ACCESS_TOKEN_CACHE.delete(clientId);
+        ACCESS_TOKEN_CACHE.delete(key);
       } else {
         logger.debug({timeUntilExpiryMs: timeUntilExpiry}, '[Auth] Reusing cached access token');
         return cached.accessToken;
@@ -384,7 +388,7 @@ export class ImplicitOAuthStrategy implements AuthStrategy {
     }
 
     // Check if there's already an auth flow in progress for this clientId
-    const pendingAuth = PENDING_AUTH.get(clientId);
+    const pendingAuth = PENDING_AUTH.get(key);
     if (pendingAuth) {
       logger.debug('[Auth] Auth flow already in progress, waiting for it to complete');
       const tokenResponse = await pendingAuth;
@@ -394,11 +398,11 @@ export class ImplicitOAuthStrategy implements AuthStrategy {
     // Start new auth flow and store the promise so concurrent calls can wait
     logger.debug('[Auth] No valid cached token, starting implicit flow login');
     const authPromise = this.implicitFlowLogin();
-    PENDING_AUTH.set(clientId, authPromise);
+    PENDING_AUTH.set(key, authPromise);
 
     try {
       const tokenResponse = await authPromise;
-      ACCESS_TOKEN_CACHE.set(clientId, tokenResponse);
+      ACCESS_TOKEN_CACHE.set(key, tokenResponse);
       this.persistTokens(tokenResponse);
       this.logSignIn(tokenResponse);
       logger.debug(
@@ -408,7 +412,7 @@ export class ImplicitOAuthStrategy implements AuthStrategy {
       return tokenResponse.accessToken;
     } finally {
       // Clean up pending auth promise
-      PENDING_AUTH.delete(clientId);
+      PENDING_AUTH.delete(key);
     }
   }
 

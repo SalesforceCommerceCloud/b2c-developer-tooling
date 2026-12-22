@@ -20,6 +20,11 @@ import {getLogger} from '../../logging/logger.js';
 /**
  * Fields allowed to be configured in package.json.
  * These are non-sensitive, project-level configuration defaults.
+ *
+ * Service hosts (`mrtOrigin`, `accountManagerHost`, `sandboxApiHost`) are
+ * deliberately excluded: package.json is committed with the project, and a
+ * checkout must not be able to choose where the user's stored credentials
+ * are sent. Configure those hosts in dw.json, environment variables, or flags.
  */
 const ALLOWED_FIELDS: (keyof NormalizedConfig)[] = [
   'shortCode',
@@ -29,9 +34,6 @@ const ALLOWED_FIELDS: (keyof NormalizedConfig)[] = [
   'libraries',
   'assetQuery',
   'mrtProject',
-  'mrtOrigin',
-  'accountManagerHost',
-  'sandboxApiHost',
   'realm',
   'importSetExclude',
   'excludeCartridges',
@@ -50,9 +52,6 @@ interface PackageJsonB2CConfig {
   libraries?: (string | LibraryEntry)[];
   assetQuery?: string[];
   mrtProject?: string;
-  mrtOrigin?: string;
-  accountManagerHost?: string;
-  sandboxApiHost?: string;
   realm?: string;
   importSetExclude?: string[];
   excludeCartridges?: string[];

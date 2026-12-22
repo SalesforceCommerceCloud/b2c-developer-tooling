@@ -140,7 +140,7 @@ export default class AuthLogin extends BaseCommand<typeof AuthLogin> {
         : getDefaultPublicClientId(accountManagerHost));
 
     // The SDK reports new and renewed sign-ins; only a still-valid sign-in that can't renew is reported here.
-    const previous = findAuthSession(clientId);
+    const previous = findAuthSession(clientId, accountManagerHost);
     let token: AccessTokenResponse;
     if (method === 'implicit') {
       this.warn(

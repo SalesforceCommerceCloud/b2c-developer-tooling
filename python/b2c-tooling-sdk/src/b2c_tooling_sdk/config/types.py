@@ -132,6 +132,8 @@ ConfigWarningCode = Literal[
     "DEPRECATED_FIELD",
     "MISSING_REQUIRED",
     "SOURCE_ERROR",
+    "CREDENTIAL_HOST_MISMATCH",
+    "INVALID_VALUE",
 ]
 
 

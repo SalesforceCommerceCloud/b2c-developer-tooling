@@ -460,10 +460,12 @@ Only these fields are read from `package.json` (camelCase and kebab-case are acc
 | API and site defaults | `shortCode`, `clientId`, `siteId`                               |
 | Content and imports   | `contentLibrary`, `libraries`, `assetQuery`, `importSetExclude` |
 | Code                  | `excludeCartridges`, `cartridgeIgnoreDirs`, `maxArchiveSize`    |
-| Managed Runtime       | `mrtProject`, `mrtOrigin`                                       |
-| Platform defaults     | `accountManagerHost`, `sandboxApiHost`, `realm`                 |
+| Managed Runtime       | `mrtProject`                                                    |
+| Platform defaults     | `realm`                                                         |
 
 Other fields, including credentials and instance-specific fields such as `hostname`, `tenantId`, and SLAS client settings, are ignored. Use `dw.json`, environment variables, or a credential plugin for those. `package.json` supplies defaults only when a higher-priority source has not supplied the value.
+
+Service hosts (`mrtOrigin`, `accountManagerHost`, and `sandboxApiHost`) are also ignored in `package.json`. Because `package.json` is committed with the project, a checkout must not be able to choose where your stored MRT API key or Account Manager sign-in is sent. Set these hosts in `dw.json`, with environment variables (`MRT_CLOUD_ORIGIN`, `SFCC_ACCOUNT_MANAGER_HOST`, `SFCC_SANDBOX_API_HOST`), or with flags.
 
 ### Content Libraries Example
 
