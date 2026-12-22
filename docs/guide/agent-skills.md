@@ -40,6 +40,9 @@ For administrator and operator workflows, choose **`b2c-ops`** in your client's
 plugin installer, or substitute `b2c-ops` for the collection in the commands below.
 See [Operations](./operations) for example requests and expected results.
 
+For Agentic Commerce Search (ACS) workflows, such as checking a discovery
+questionnaire or your site's activity data, choose **`b2c-agentic`** the same way.
+
 To install skills directly, choose your assistant. These examples
 install both `b2c` and `b2c-cli`. Add optional collections such as `storefront-next`
 for your project; see [Skill Collections](#available-plugins).
@@ -128,8 +131,8 @@ Tasks on **Home** (formerly Cowork) install plugins separately; see [Claude Desk
 
 1. Open the Command Palette (`Cmd/Ctrl+Shift+P`) and run **Chat: Install Plugin from Source**.
 2. Enter `SalesforceCommerceCloud/b2c-developer-tooling`.
-3. Install **b2c** and **b2c-cli**, repeating the steps as needed. Optionally add **storefront-next** for Storefront Next projects.
-4. Start a new chat after installation.
+3. Install **b2c** and **b2c-cli**, repeating the steps as needed. Optionally add **storefront-next** for Storefront Next projects, or **b2c-agentic** for Agentic Commerce Search.
+4. Start a new chat in **Agent** mode after installation. Skills don't load in Ask or Edit mode.
 
 To update, open the **Extensions** view, select **`···`**, then **Check for Extension Updates**.
 
@@ -218,6 +221,7 @@ copilot plugin marketplace add SalesforceCommerceCloud/b2c-developer-tooling
 copilot plugin install b2c@b2c-developer-tooling
 copilot plugin install b2c-cli@b2c-developer-tooling
 # Optional: copilot plugin install storefront-next@b2c-developer-tooling
+# Optional: copilot plugin install b2c-agentic@b2c-developer-tooling
 ```
 
 Start a new session. Use your client's plugin controls for updates.
