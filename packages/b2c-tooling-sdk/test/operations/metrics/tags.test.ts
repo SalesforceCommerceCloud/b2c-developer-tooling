@@ -317,8 +317,13 @@ describe('enrichMetricsTags', () => {
       'sales',
       CTX,
     );
-    expect(enriched.data[0].dataSeries.map((s) => s.tags.orderStatus)).to.deep.equal(['placed', 'failed', 'cancelled']);
-    expect(enriched.data[0].dataSeries[0].tags).to.include({realm: 'bdpx', environment: 'prd'});
+    const [placed, failed, cancelled] = enriched.data[0].dataSeries;
+    expect([placed.tags.orderStatus, failed.tags.orderStatus, cancelled.tags.orderStatus]).to.deep.equal([
+      'placed',
+      'failed',
+      'cancelled',
+    ]);
+    expect(placed.tags).to.include({realm: 'bdpx', environment: 'prd'});
   });
 
   it('preserves the original id, name, and data verbatim', () => {
