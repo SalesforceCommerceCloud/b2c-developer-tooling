@@ -23,7 +23,7 @@
 import type {AuthMethod} from './types.js';
 import {DEFAULT_ACCOUNT_MANAGER_HOST, getDefaultPublicClientId} from '../defaults.js';
 import {decodeJwtTokenInfo} from './jwt-utils.js';
-import {listAuthSessions, type AuthSession, type AuthSessionFlow} from './session-store.js';
+import {authSessionMatchesHost, listAuthSessions, type AuthSession, type AuthSessionFlow} from './session-store.js';
 
 /** How a request is authenticated. `user` is an Account Manager browser login. */
 export type InstanceAuthMethod = 'basic' | 'client-credentials' | 'jwt' | 'none' | 'user';
@@ -167,8 +167,12 @@ export function describeInstanceAuth(
   config: InstanceAuthConfig,
   options: DescribeInstanceAuthOptions = {},
 ): InstanceAuthSummary {
-  const sessions = options.sessions ?? listAuthSessions();
-  const builtInClientId = getDefaultPublicClientId(config.accountManagerHost ?? DEFAULT_ACCOUNT_MANAGER_HOST);
+  const accountManagerHost = config.accountManagerHost ?? DEFAULT_ACCOUNT_MANAGER_HOST;
+  // Commands never reuse a session issued by another Account Manager host.
+  const sessions = (options.sessions ?? listAuthSessions()).filter((session) =>
+    authSessionMatchesHost(session, accountManagerHost),
+  );
+  const builtInClientId = getDefaultPublicClientId(accountManagerHost);
   const builtInSignIn: InstanceAuthPath = {method: 'user', clientId: builtInClientId, builtInClient: true};
   // With `default-client`, the configured client only serves client credentials and JWT.
   const methods = config.defaultClient ? defaultClientApiMethods(config.authMethods) : config.authMethods;

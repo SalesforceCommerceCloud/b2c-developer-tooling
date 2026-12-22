@@ -15,7 +15,12 @@ import {ImplicitOAuthStrategy} from '../auth/oauth-implicit.js';
 import {createUserAuthStrategy} from '../auth/oauth-pkce-fallback.js';
 import {StatefulOAuthStrategy} from '../auth/stateful-oauth-strategy.js';
 import {JwtOAuthStrategy} from '../auth/oauth-jwt.js';
-import {findAuthSession, isAuthSessionTokenValid, listAuthSessions} from '../auth/session-store.js';
+import {
+  authSessionMatchesHost,
+  findAuthSession,
+  isAuthSessionTokenValid,
+  listAuthSessions,
+} from '../auth/session-store.js';
 import {t} from '../i18n/index.js';
 import {DEFAULT_ACCOUNT_MANAGER_HOST, getDefaultPublicClientId} from '../defaults.js';
 import {normalizeTenantId, toOrganizationId} from '../clients/custom-apis.js';
@@ -236,7 +241,12 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
     // otherwise valid stored session from being reused.
     const configuredClientId = config.clientId;
     // --default-client never reuses another client's stored session.
-    const unconfiguredSessions = configuredClientId || this.useDefaultClient ? [] : listAuthSessions();
+    // Sessions issued by another Account Manager host are never reused: their
+    // tokens must not be sent to a host that did not issue them.
+    const unconfiguredSessions =
+      configuredClientId || this.useDefaultClient
+        ? []
+        : listAuthSessions().filter((session) => authSessionMatchesHost(session, accountManagerHost));
     // The new multi-session store is safe to reuse without a configured client
     // only when the choice is unambiguous. The pre-PKCE auth-session.json file
     // is never loaded, so an upgrade still requires the requested re-login.
@@ -247,7 +257,9 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
     // until expiry. PKCE / implicit sessions are handled inside their flow
     // strategies (which hydrate from the store and refresh themselves), so we
     // only need a special gate for client-credentials here.
-    const storedSession = configuredClientId ? findAuthSession(configuredClientId) : unambiguousStoredSession;
+    const storedSession = configuredClientId
+      ? findAuthSession(configuredClientId, accountManagerHost)
+      : unambiguousStoredSession;
     if (storedSession?.flow === 'client-credentials') {
       const isValid = isAuthSessionTokenValid(storedSession, requiredScopes, undefined, configuredClientId);
       if (isValid && explicitAuthFlags.length === 0) {
@@ -464,7 +476,10 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
     if (this.useDefaultClient) return this.acceptsDefaultClient() || this.hasDefaultClientApiCredentials();
     if (this.resolvedConfig.hasOAuthConfig() || this.getDefaultClientId() !== undefined) return true;
     const clientId = this.resolvedConfig.values.clientId;
-    return clientId ? findAuthSession(clientId) !== null : listAuthSessions().length > 0;
+    const host = this.accountManagerHost;
+    return clientId
+      ? findAuthSession(clientId, host) !== null
+      : listAuthSessions().some((session) => authSessionMatchesHost(session, host));
   }
 
   /**
@@ -486,7 +501,8 @@ export abstract class OAuthCommand<T extends typeof Command> extends BaseCommand
     return authMethods.some(
       (method) =>
         (method === 'client-credentials' &&
-          (Boolean(clientSecret) || findAuthSession(clientId)?.flow === 'client-credentials')) ||
+          (Boolean(clientSecret) ||
+            findAuthSession(clientId, this.accountManagerHost)?.flow === 'client-credentials')) ||
         (method === 'jwt' && Boolean(jwtCertPath && jwtKeyPath)),
     );
   }

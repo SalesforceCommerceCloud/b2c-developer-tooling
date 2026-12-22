@@ -41,12 +41,14 @@ export interface StatefulOAuthStrategyOptions extends HttpTransportOptions {
  * expected to re-authenticate.
  */
 export class StatefulOAuthStrategy implements AuthStrategy {
+  private readonly accountManagerHost: string;
   private _session: AuthSession;
   /** See {@link AuthStrategy.selfSignedApi}. @internal */
   readonly selfSignedApi?: boolean;
 
   constructor(session: AuthSession, options: StatefulOAuthStrategyOptions) {
     this._session = session;
+    this.accountManagerHost = options.accountManagerHost;
     this.selfSignedApi = options.selfSignedApi;
   }
 
@@ -97,7 +99,8 @@ export class StatefulOAuthStrategy implements AuthStrategy {
   }
 
   private getAccessToken(): string {
-    const session = findAuthSession(this._session.clientId);
+    // Only a session issued by this strategy's Account Manager host may be sent.
+    const session = findAuthSession(this._session.clientId, this.accountManagerHost);
     if (session?.accessToken) {
       this._session = session;
       return session.accessToken;

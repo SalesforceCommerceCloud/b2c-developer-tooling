@@ -29,6 +29,7 @@ from b2c_tooling_sdk.clients.models.cdn_zones import (
     ZonesEnvelope,
 )
 from b2c_tooling_sdk.clients.scapi_backend_utils import with_scopes
+from b2c_tooling_sdk.clients.scapi_origin import scapi_origin
 
 #: The typed CDN Zones client. Aliased to :class:`HttpClient` (the
 #: ``openapi-fetch`` ``Client`` analog).
@@ -85,7 +86,7 @@ def create_cdn_zones_client(
     registry = config.middleware_registry or global_middleware_registry
 
     client = HttpClient(
-        f"https://{config.short_code}.api.commercecloud.salesforce.com/cdn/zones/v1",
+        f"{scapi_origin(config.short_code)}/cdn/zones/v1",
         client_type="cdn-zones",
     )
 

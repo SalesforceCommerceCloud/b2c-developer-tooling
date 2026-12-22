@@ -20,6 +20,7 @@ from b2c_tooling_sdk.auth.types import AuthStrategy
 from b2c_tooling_sdk.clients._core import HttpClient
 from b2c_tooling_sdk.clients.middleware import create_auth_middleware, create_logging_middleware
 from b2c_tooling_sdk.clients.middleware_registry import MiddlewareRegistry, global_middleware_registry
+from b2c_tooling_sdk.clients.scapi_origin import scapi_origin
 
 #: The typed SLAS client. Aliased to :class:`HttpClient` (the ``openapi-fetch``
 #: ``Client`` analog).
@@ -46,7 +47,7 @@ def create_slas_client(config: SlasClientConfig, auth: AuthStrategy) -> SlasClie
     registry = config.middleware_registry or global_middleware_registry
 
     client = HttpClient(
-        f"https://{config.short_code}.api.commercecloud.salesforce.com/shopper/auth-admin/v1",
+        f"{scapi_origin(config.short_code)}/shopper/auth-admin/v1",
         client_type="slas",
     )
 

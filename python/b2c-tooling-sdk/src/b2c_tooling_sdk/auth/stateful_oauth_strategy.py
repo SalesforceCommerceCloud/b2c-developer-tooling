@@ -28,6 +28,7 @@ from b2c_tooling_sdk.auth.dispatch_fetch import dispatch_fetch
 from b2c_tooling_sdk.auth.jwt_utils import decode_jwt, decode_jwt_token_info
 from b2c_tooling_sdk.auth.session_store import AuthSession, delete_auth_session, find_auth_session
 from b2c_tooling_sdk.auth.types import AccessTokenResponse, DecodedJWT
+from b2c_tooling_sdk.defaults import DEFAULT_ACCOUNT_MANAGER_HOST
 from b2c_tooling_sdk.logging import get_logger
 
 
@@ -47,8 +48,13 @@ class StatefulOAuthStrategy:
     """
 
     def __init__(self, session: AuthSession, options: StatefulOAuthStrategyOptions | None = None) -> None:
-        # ``options`` is accepted for parity with the TS constructor but unused; the
-        # session already carries the account manager host and scopes.
+        # The host the stored session must have been issued by. Falls back to the
+        # host recorded on the session itself (legacy sessions: default host).
+        self._account_manager_host = (
+            (options.account_manager_host if options else None)
+            or session.account_manager_host
+            or DEFAULT_ACCOUNT_MANAGER_HOST
+        )
         self._session = session
         self._logger = get_logger("auth.stateful")
 
@@ -107,7 +113,7 @@ class StatefulOAuthStrategy:
         )
 
     def _get_access_token(self) -> str:
-        session = find_auth_session(self._session.client_id)
+        session = find_auth_session(self._session.client_id, self._account_manager_host)
         if session is not None and session.access_token:
             self._session = session
             return session.access_token

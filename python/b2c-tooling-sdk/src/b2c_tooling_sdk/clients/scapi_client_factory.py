@@ -30,6 +30,7 @@ from b2c_tooling_sdk.clients.middleware_registry import (
     global_middleware_registry,
 )
 from b2c_tooling_sdk.clients.scapi_backend_utils import with_scopes
+from b2c_tooling_sdk.clients.scapi_origin import scapi_origin
 
 
 @dataclass
@@ -93,7 +94,7 @@ def build_scapi_client(
         )
 
     client = HttpClient(
-        f"https://{config.short_code}.api.commercecloud.salesforce.com/{options.path_segment}",
+        f"{scapi_origin(config.short_code)}/{options.path_segment}",
         client_type=options.domain_key,
     )
 
