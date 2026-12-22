@@ -618,6 +618,47 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
       }
     });
 
+    it('accepts native compact timezone offsets in custom datetime XML values', async () => {
+      for (const value of [
+        '2022-10-10T05:00:00.000+0000',
+        '2022-10-10T10:30:00.000+0530',
+        '2022-10-10T01:30:00.000-0330',
+        '2022-10-10T05:00:00.000Z',
+        '2022-10-10T05:00:00.000+00:00',
+        '2022-10-10T05:00:00.000+1400',
+        '2022-10-10T05:00:00.000-1400',
+      ]) {
+        const checks = await assess(typeDefinition('datetime'), single(value));
+        expect(checks['attribute_type_mismatch'].status, value).to.equal('passed');
+        expect(checks['attribute_type_mismatch'].affectedEntities, value).to.have.length(0);
+      }
+    });
+
+    it('rejects invalid custom datetimes with compact timezone offsets', () => {
+      for (const value of [
+        '2022-02-30T05:00:00.000+0000',
+        '2022-10-10T25:00:00.000+0000',
+        '2022-10-10T05:00:00.000+1401',
+        '2022-10-10T05:00:00.000-1401',
+        '2022-10-10T05:00:00.000+1500',
+        '2022-10-10T05:00:00.000+0560',
+        '2022-10-10T05:00:00.000+530',
+        '2022-10-10T05:00:00.000+00000',
+      ]) {
+        expect(typeValid(value, 'datetime'), value).to.equal(false);
+      }
+    });
+
+    it('preserves unsupported custom datetime ranges with compact offsets', () => {
+      expect(typeValid('12026-10-10T05:00:00.000+0000', 'datetime')).to.equal(null);
+      expect(typeValid('2022-10-10T05:00:00.1234567+0000', 'datetime')).to.equal(null);
+    });
+
+    it('does not accept compact timezone offsets for date-only attributes', () => {
+      expect(typeValid('2022-10-10+0000', 'date')).to.equal(false);
+      expect(typeValid('2022-10-10+00:00', 'date')).to.equal(true);
+    });
+
     it('does not crash on a huge integer', () => {
       expect(typeValid('9'.repeat(10_000), 'int')).to.equal(false);
       expect(typeValid('0'.repeat(10_000) + '1', 'int')).to.equal(true);

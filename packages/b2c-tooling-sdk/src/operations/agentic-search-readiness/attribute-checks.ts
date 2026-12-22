@@ -112,6 +112,9 @@ export function typeValid(rawValue: string, rawKind: string): boolean | null {
       const match = value.match(DATE);
       if (!match) return false;
       text = `${match[1]}T00:00:00${match[2] ?? ''}`;
+    } else {
+      // Custom datetimes use compact offsets in native exports, unlike schema dateTime elements.
+      text = text.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
     }
     const parsed = parseDateTime(text);
     return parsed.unsupported ? null : !parsed.malformed;

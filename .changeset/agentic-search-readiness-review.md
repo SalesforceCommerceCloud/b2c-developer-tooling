@@ -11,7 +11,7 @@ Reports with a missing or non-array `checks` field are rejected with a malformed
 
 The `price_record_invalid` error code identifies price entries with missing product IDs or malformed numeric values; negative prices alone are not flagged.
 
-The `attribute_type_mismatch` error code identifies custom attribute values that conflict with their declared type or single-value and multiple-selection constraints, not just numeric types.
+The `attribute_type_mismatch` error code identifies custom attribute values that conflict with their declared type or single-value and multiple-selection constraints, not just numeric types. Custom datetime attribute checks accept native Business Manager compact timezone offsets, avoiding false type findings without requiring changes to valid catalog exports.
 
 The `variant_definition_missing` error code identifies references to variants or variation groups missing from the supplied catalogs, not variants with missing parents.
 
