@@ -16,8 +16,8 @@ headerPlugin.rules.header.meta.schema = false;
 
 export default [
   includeIgnoreFile(gitignorePath),
-  // Eval fixtures are sample B2C project files, not package source
-  {ignores: ['evals/fixtures/**']},
+  // Eval fixtures and the mock instance's deployed code are sample B2C project files, not package source
+  {ignores: ['evals/fixtures/**', 'evals/mock/code/**']},
   ...oclif,
   prettierPlugin,
   {

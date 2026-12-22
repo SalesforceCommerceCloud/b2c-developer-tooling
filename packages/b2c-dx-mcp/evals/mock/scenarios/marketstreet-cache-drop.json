@@ -1,0 +1,29 @@
+{
+  "description": "Market Street production instance where the headless product APIs got slower about two hours ago: the product family's cache hit share falls from about 60% to under 10%, its latency rises about 3.5x, and platform request volume rises with the extra origin traffic. Hooks, outbound calls and the other API families stay at their normal profile.",
+  "extends": "marketstreet-observability",
+  "scapiIncidents": [
+    {
+      "apiFamily": "product",
+      "start": "2h",
+      "ramp": "5m",
+      "hitShare": 0.07,
+      "latencyFactor": 3.5
+    }
+  ],
+  "metricIncidents": [
+    {
+      "category": "overall",
+      "metricId": "totalCalls",
+      "start": "2h",
+      "ramp": "5m",
+      "factor": 1.35
+    },
+    {
+      "category": "overall",
+      "metricId": "responseTimeP95",
+      "start": "2h",
+      "ramp": "5m",
+      "factor": 1.6
+    }
+  ]
+}
