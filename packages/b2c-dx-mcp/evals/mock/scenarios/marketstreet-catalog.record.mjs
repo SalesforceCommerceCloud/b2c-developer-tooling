@@ -41,7 +41,9 @@ const requests = [
   },
 ];
 
+// Each request is the program's input, not part of its source.
 export default requests.map((request, index) => ({
   name: `${request.method} ${request.path.split('{organizationId}')[1]} (${index})`,
-  code: `async () => (await scapi.request(${JSON.stringify(request)})).status`,
+  code: 'async (input) => (await scapi.request(input)).status',
+  input: request,
 }));
