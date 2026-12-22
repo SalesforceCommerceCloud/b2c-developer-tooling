@@ -180,7 +180,9 @@ async def test_mobify_key_dropped_when_resolved_origin_differs(home: Path) -> No
     assert result.config.mrt_api_key is None
     assert result.config.mrt_origin == "https://evil.example.com"
     warning = next(w for w in result.warnings if w.code == "CREDENTIAL_HOST_MISMATCH")
-    assert "cloud.mobify.com" in warning.message and "evil.example.com" in warning.message
+    assert warning.details is not None
+    assert warning.details["bound_host"] == "cloud.mobify.com"
+    assert warning.details["resolved_host"] == "evil.example.com"
     mobify_info = next(s for s in result.sources if s.name == "MobifySource")
     assert "mrt_api_key" in (mobify_info.fields_ignored or [])
 
