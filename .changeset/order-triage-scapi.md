@@ -2,4 +2,4 @@
 '@salesforce/b2c-agent-plugins': patch
 ---
 
-The failed-order triage runbook now counts failed orders with the Metrics API and samples them from the SCAPI Admin Orders list, instead of an external OCAPI order search.
+The b2c-ops runbooks no longer route through OCAPI: failed-order triage counts failed orders with the Metrics API and samples them from the SCAPI Admin Orders list, and job checks need only the `sfcc.jobs` scope.
