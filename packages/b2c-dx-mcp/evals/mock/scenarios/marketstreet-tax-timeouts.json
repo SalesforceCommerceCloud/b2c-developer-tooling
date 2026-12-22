@@ -1,0 +1,95 @@
+{
+  "description": "Market Street production instance where the external tax provider started timing out about five hours ago. Its p95 climbs to the 10 second service timeout, read timeouts appear as remote exceptions and in the service and custom error logs, and SCAPI shop hook time rises because basket calculation waits on the tax call. Everything else stays at its normal profile.",
+  "extends": "marketstreet-observability",
+  "metricSeries": [
+    {
+      "category": "third-party",
+      "metricId": "remoteExceptions",
+      "series": {
+        "id": "zzmk_prd.api.taxprovider.example.com.socketReadTimeout",
+        "name": "zzmk_prd.api.taxprovider.example.com.socketReadTimeout",
+        "tags": {
+          "realm": "zzmk",
+          "environment": "prd",
+          "host": "api.taxprovider.example.com",
+          "exceptionType": "socketReadTimeout",
+          "serviceType": "external"
+        }
+      }
+    }
+  ],
+  "metricIncidents": [
+    {
+      "category": "third-party",
+      "metricId": "callsP95",
+      "tags": {
+        "host": "api.taxprovider.example.com"
+      },
+      "start": "5h",
+      "ramp": "10m",
+      "set": 9.8,
+      "coverage": 0.9
+    },
+    {
+      "category": "third-party",
+      "metricId": "callsCount",
+      "tags": {
+        "host": "api.taxprovider.example.com"
+      },
+      "start": "5h",
+      "ramp": "10m",
+      "factor": 1.4
+    },
+    {
+      "category": "third-party",
+      "metricId": "remoteExceptions",
+      "tags": {
+        "host": "api.taxprovider.example.com"
+      },
+      "start": "5h",
+      "ramp": "10m",
+      "add": 0.6,
+      "coverage": 0.8
+    },
+    {
+      "category": "scapi-hooks",
+      "metricId": "hookExecutionTimes",
+      "tags": {
+        "hookCategory": "shop"
+      },
+      "start": "5h",
+      "ramp": "15m",
+      "set": 1900
+    }
+  ],
+  "scapiIncidents": [
+    {
+      "apiFamily": "shopper",
+      "start": "5h",
+      "ramp": "15m",
+      "latencyFactor": 5
+    }
+  ],
+  "logTemplates": [
+    {
+      "id": "tax-service-timeout",
+      "file": "service-taxprovider",
+      "severity": "error",
+      "category": "service.taxprovider.http.calculate.COMMUNICATION",
+      "thread": "ShopAPIServlet|{n9}|MarketStreet|/_scapi/checkout/shopper-baskets/v1/organizations/{org}/baskets/{hex26}/shipments/me/shipping-method|PUT|main|{hex16}",
+      "message": "Error calling service taxprovider.http.calculate: java.net.SocketTimeoutException: Read timed out (url: https://api.taxprovider.example.com/v2/tax/calculate, timeout: 10000 ms)",
+      "perHour": 45,
+      "start": "5h"
+    },
+    {
+      "id": "tax-fallback",
+      "file": "customerror",
+      "severity": "error",
+      "category": "custom.tax",
+      "thread": "ShopAPIServlet|{n9}|MarketStreet|/_scapi/checkout/shopper-baskets/v1/organizations/{org}/baskets/{hex26}/shipments/me/shipping-method|PUT|main|{hex16}",
+      "message": "Tax calculation failed for basket {hex26}: service taxprovider.http.calculate returned SERVICE_UNAVAILABLE (Read timed out); using the default tax table.\n\tat app_marketstreet/cartridge/scripts/hooks/cart/calculateTaxes.js:61 (anonymous)",
+      "perHour": 40,
+      "start": "5h"
+    }
+  ]
+}

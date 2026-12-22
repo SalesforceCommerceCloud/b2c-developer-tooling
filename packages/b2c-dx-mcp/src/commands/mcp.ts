@@ -181,7 +181,7 @@ import type {ServicesLoader} from '../tools/adapter.js';
  */
 /** Server instructions sent at initialize; clients show them to the model and Codex also indexes them for tool search. */
 export const SERVER_INSTRUCTIONS =
-  'Salesforce B2C Commerce (SFCC/Demandware) tools. Search for b2c tools whenever a task involves cartridges, code deploys, instance or Managed Runtime logs, script debugging, WebDAV files, Commerce data through SCAPI (products, orders, customers, jobs, sites), B2C docs or XSD schemas, or CIP analytics. ' +
+  'Salesforce B2C Commerce (SFCC/Demandware) tools. Search for b2c tools whenever a task involves cartridges, code deploys, instance or Managed Runtime logs, script debugging, WebDAV files, reading or changing instance data through SCAPI (catalogs, categories, products, orders, customers, jobs, sites), B2C docs or XSD schemas, or CIP analytics. ' +
   'Discover tool schemas before calling. Prefer dedicated tools; otherwise scapi_search/scapi_execute for Commerce APIs. ' +
   'Storefront code questions (which cartridge serves an endpoint, what middleware runs, overrides, hook order, Custom API wiring): project_inspect before reading files; security review: security_scan. ' +
   'Skills: load them through your client when it lists them; otherwise read skill:// URIs as MCP resources or with skills_read({uri: "<URI>"}). ' +
@@ -191,7 +191,7 @@ export const SERVER_INSTRUCTIONS =
   'New sandbox or realm setup (sample data, storefronts, replication): first read skill://b2c-cli/b2c-setup/SKILL.md. ' +
   'Production incidents (slow or failing storefront/APIs, external service failures, jobs, orders): first read skill://b2c-ops/b2c-production-triage/SKILL.md. ' +
   'Target instance, config and auth: config_inspect, not reading dw.json; it masks secrets and resolves multi-instance configurations. ' +
-  'Missing credentials in config do not mean unauthenticated: instance tools may sign in through Account Manager in the browser; resolution.auth and config_inspect show how. ' +
+  'Missing credentials in config do not mean unauthenticated: instance tools may sign in through Account Manager in the browser; config_inspect shows how. ' +
   'Config, auth and deploy prerequisites skill://mcp/b2c-mcp-config/SKILL.md; debugging skill://mcp/b2c-mcp-debugger/SKILL.md; log search and queries skill://mcp/b2c-mcp-logs/SKILL.md; artifacts or dashboards skill://mcp/b2c-mcp-claude-artifacts/SKILL.md; ' +
   'skill index, setup and tool choice skill://mcp/b2c-mcp-server/SKILL.md; full catalog skill://index (b2c-ops runbooks for operations and incidents).';
 

@@ -27,8 +27,8 @@ not as "no errors" or "no runs":
   - A `search` on `logs_get_recent` (CLI `b2c logs get --search`) matches the
     raw line, which includes the thread, so a route, API family path or job ID
     still finds entries. The result is a sample, not a count.
-- **Job executions**: need job read access (the `sfcc.jobs` scope, or OCAPI job
-  execution search) and, for code mode, Safety Mode allowing the search.
+- **Job executions**: need the `sfcc.jobs` scope on the API client and, for code
+  mode, Safety Mode allowing the search.
 - **CIP**: needs its own access and is delayed.
 
 Use whichever sources answer; the sections below say what each join needs.
