@@ -851,8 +851,9 @@ b2c am clients create [FLAGS]
 | `--role-tenant-filter` | Role tenant filter (format: ROLE:realm_instance,realm_instance;ROLE2:... e.g. SALESFORCE_COMMERCE_API:abcd_prd) |
 | `--active` | Create as active (default: false) |
 | `--redirect-urls` | Comma-separated list of allowed redirect URLs for OAuth flows |
-| `--scopes` | Comma-separated OAuth scopes |
-| `--default-scopes` | Comma-separated default OAuth scopes |
+| `--scopes` | Comma-separated OAuth scopes the client may request (Allowed Scopes), such as `sfcc.jobs.rw` |
+| `--default-scopes` | Comma-separated scopes granted when a token request names none (Default Scopes) |
+| `--standard-default-scopes` | Add the standard default scopes (`mail`, `roles`, `tenantFilter`, `openid`, `profile`) to Default Scopes |
 | `--version-control` | Comma-separated version control system identifiers |
 | `--token-endpoint-auth-method` | Token endpoint auth method: `private_key_jwt`, `client_secret_post`, `client_secret_basic` (default), or `none` |
 | `--jwt-public-key` | Public key for JWT authentication (PEM or inline) |
@@ -865,6 +866,10 @@ b2c am clients create [FLAGS]
 b2c am clients create --name my-client --orgs org-id-1 --password "SecureP@ss123"
 b2c am clients create -n my-client -o "My Organization" -p "SecureP@ss123" -r SALESFORCE_COMMERCE_API
 b2c am clients create -n my-client -o org-id-1 -p "SecureP@ss123" --scopes "mail,openid" --default-scopes "mail"
+
+# A SCAPI client: sfcc.* scopes in Allowed Scopes, standard Default Scopes
+b2c am clients create -n my-client -o org-id-1 -p "SecureP@ss123" -r SALESFORCE_COMMERCE_API \
+  --role-tenant-filter "SALESFORCE_COMMERCE_API:abcd_prd" --scopes "sfcc.jobs.rw,sfcc.scripts.rw" --standard-default-scopes
 
 # In a script, skip the confirmation prompt
 b2c am clients create -n my-client -o org-id-1 -p "SecureP@ss123" --force --json

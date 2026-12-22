@@ -111,6 +111,24 @@ describe('B2CHelp', () => {
     expect(help.output.join('\n')).to.not.include('WEBDAV AUTHENTICATION');
   });
 
+  it('lists required scopes for SCAPI-backed commands', async () => {
+    const run = new TestHelp(config).setAgent({});
+    await run.showHelp(['job', 'run']);
+    const text = run.output.join('\n');
+    expect(text).to.include('REQUIRED SCOPES');
+    expect(text).to.include('- sfcc.jobs.rw');
+
+    const deploy = new TestHelp(config).setAgent({});
+    await deploy.showHelp(['code', 'deploy']);
+    expect(deploy.output.join('\n')).to.include('- With --activate or --reload: sfcc.scripts.rw');
+  });
+
+  it('omits required scopes for commands that request none', async () => {
+    const help = new TestHelp(config).setAgent({});
+    await help.showHelp(['sandbox', 'list']);
+    expect(help.output.join('\n')).to.not.include('REQUIRED SCOPES');
+  });
+
   it('omits the confirmation note for commands without --force/--yes', async () => {
     const help = new TestHelp(config).setAgent({SFCC_AGENT: 'test'});
     await help.showHelp(['code', 'list']);

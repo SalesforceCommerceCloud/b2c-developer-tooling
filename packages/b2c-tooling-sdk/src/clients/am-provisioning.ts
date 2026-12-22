@@ -21,6 +21,13 @@ import {
 } from './am-api.js';
 
 /** Account Manager's limits for an API client password. */
+/**
+ * Standard OpenID Connect scopes for an Account Manager API client's Default Scopes
+ * (`mail roles tenantFilter openid profile`), as in the Developer Center Admin API client setup.
+ * SCAPI `sfcc.*` scopes belong in Allowed Scopes instead.
+ */
+export const AM_STANDARD_DEFAULT_SCOPES: readonly string[] = ['mail', 'roles', 'tenantFilter', 'openid', 'profile'];
+
 export const API_CLIENT_PASSWORD_MIN_LENGTH = 12;
 export const API_CLIENT_PASSWORD_MAX_LENGTH = 128;
 
@@ -96,14 +103,13 @@ export interface CommerceApiClientOptions {
   organizationId: string;
   /** Tenants the client may access through SCAPI (e.g. `zzzz_001` or `f_ecom_zzzz_001`). */
   tenants: readonly string[];
-  /**
-   * OAuth scopes the client may request (e.g. `sfcc.products`, `sfcc.catalogs`).
-   * They are also set as the client's default scopes.
-   */
+  /** OAuth scopes the client may request (Allowed Scopes, e.g. `sfcc.products`, `sfcc.catalogs`). */
   scopes: readonly string[];
+  /** Set the client's Default Scopes to {@link AM_STANDARD_DEFAULT_SCOPES}. Default `false` (no default scopes). */
+  standardDefaultScopes?: boolean;
   /** Optional description shown in Account Manager. */
   description?: string;
-  /** How the client authenticates at the token endpoint. Default `client_secret_basic` (Account Manager does not support `client_secret_post`). */
+  /** How the client authenticates at the token endpoint. Default `client_secret_basic`, which the SDK uses unless `clientAuthMethod` is `body`. */
   tokenEndpointAuthMethod?: 'client_secret_basic' | 'client_secret_post';
   /** Client password (secret). Default: {@link generateApiClientPassword}. */
   password?: string;
@@ -114,7 +120,8 @@ export interface CommerceApiClientOptions {
 /**
  * Build the Account Manager create request for a Commerce API client:
  * the `SALESFORCE_COMMERCE_API` role scoped to `tenants`, the given scopes as
- * allowed and default scopes, and a generated password unless one is passed.
+ * Allowed Scopes, optionally the {@link AM_STANDARD_DEFAULT_SCOPES} as Default Scopes,
+ * and a generated password unless one is passed.
  */
 export function buildCommerceApiClientRequest(options: CommerceApiClientOptions): APIClientCreate {
   const name = options.name.trim();
@@ -136,9 +143,9 @@ export function buildCommerceApiClientRequest(options: CommerceApiClientOptions)
     roles: [AM_ROLE_COMMERCE_API],
     roleTenantFilter: buildCommerceApiRoleTenantFilter(options.tenants),
     scopes,
-    defaultScopes: scopes,
     tokenEndpointAuthMethod: options.tokenEndpointAuthMethod ?? 'client_secret_basic',
   };
+  if (options.standardDefaultScopes) body.defaultScopes = [...AM_STANDARD_DEFAULT_SCOPES];
   const description = options.description?.trim();
   if (description) body.description = description;
   return body;

@@ -280,6 +280,7 @@ export {
   NotPermittedError,
 } from './am-api.js';
 export {
+  AM_STANDARD_DEFAULT_SCOPES,
   API_CLIENT_PASSWORD_MIN_LENGTH,
   API_CLIENT_PASSWORD_MAX_LENGTH,
   generateApiClientPassword,
