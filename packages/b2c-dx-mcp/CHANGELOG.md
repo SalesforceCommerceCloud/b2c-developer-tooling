@@ -1,5 +1,26 @@
 # @salesforce/b2c-dx-mcp
 
+## 3.20.0
+
+### Minor Changes
+
+- [#907](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/907) [`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea) - Add the `b2c-agentic` plugin for Agentic Commerce Search (ACS). Its skills check your discovery questionnaire before you submit it and write a completed copy, check GA4 or Adobe Analytics activity data before onboarding and report what to fix, and guide testing ACS with the Shopper Search API and on the storefront search page. Install it with `b2c setup skills b2c-agentic`, or read it through the MCP `skills_read` tool. (Thanks [@dchannegowdaCimulate](https://github.com/dchannegowdaCimulate)!)
+
+- [#917](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/917) [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed) - New code-mode snippet `builtin/order-status-sample` counts order statuses in a time window and returns a small sample of orders, without customer or payment data. (Thanks [@clavery](https://github.com/clavery)!)
+
+### Patch Changes
+
+- [#914](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/914) [`3ac6d54`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/3ac6d54b5d0ae4a76dfc0d612b5cf64733f58ab2) - Scope errors now say which scopes the API client needs, and that SCAPI `sfcc.*` scopes belong in the client's Allowed Scopes, not Default Scopes. The authentication guide is corrected the same way, links the Developer Center Authorization Scopes Catalog, matches its Admin API client setup, and explains how to use a `client_secret_post` client. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#916](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/916) [`7ca60f3`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/7ca60f363f93b44cc560e805ab9350ea95bd82f7) - Agents now use SCAPI for catalog and category changes on an instance, such as assigning a product to a storefront category, instead of looking for local catalog files. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#917](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/917) [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed) - `b2c metrics` and the MCP `metrics_get` tool now label the failed and cancelled `orders` series with their `orderStatus`, using the tags the Metrics API returns. Before, the two series looked the same. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#916](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/916) [`7ca60f3`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/7ca60f363f93b44cc560e805ab9350ea95bd82f7) - Reading recent log entries from WebDAV log files (`b2c logs get` and the MCP `logs_get_recent` tool) now returns the newest entries across all matching files. Before, it could return older entries from the end of a file when the file had many short entries. (Thanks [@clavery](https://github.com/clavery)!)
+
+- Updated dependencies [[`2c365b0`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/2c365b04e443ffa4976c5edf633d5116683ab22b), [`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea), [`3ac6d54`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/3ac6d54b5d0ae4a76dfc0d612b5cf64733f58ab2), [`3ac6d54`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/3ac6d54b5d0ae4a76dfc0d612b5cf64733f58ab2), [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed), [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed), [`0159172`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/0159172c7225c8224303784049d56ab213599cde), [`7ca60f3`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/7ca60f363f93b44cc560e805ab9350ea95bd82f7), [`b13009d`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b13009dc14e3df9a4ea0204d3641805c9639b669)]:
+  - @salesforce/b2c-tooling-sdk@2.20.0
+
 ## 3.19.1
 
 ### Patch Changes

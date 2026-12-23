@@ -1,5 +1,13 @@
 # @salesforce/b2c-dx-docs
 
+## 0.4.18
+
+### Patch Changes
+
+- [#919](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/919) [`b20da9c`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b20da9c1bcf6ff74ab8ac2934fa3bda58b0577ee) - The agent skills install guide now covers the `b2c-agentic` plugin, including GitHub Copilot, and notes that Copilot in VS Code loads skills only in Agent mode. (Thanks [@dchannegowdaCimulate](https://github.com/dchannegowdaCimulate)!)
+
+- [#914](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/914) [`3ac6d54`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/3ac6d54b5d0ae4a76dfc0d612b5cf64733f58ab2) - Scope errors now say which scopes the API client needs, and that SCAPI `sfcc.*` scopes belong in the client's Allowed Scopes, not Default Scopes. The authentication guide is corrected the same way, links the Developer Center Authorization Scopes Catalog, matches its Admin API client setup, and explains how to use a `client_secret_post` client. (Thanks [@clavery](https://github.com/clavery)!)
+
 ## 0.4.17
 
 ### Patch Changes
