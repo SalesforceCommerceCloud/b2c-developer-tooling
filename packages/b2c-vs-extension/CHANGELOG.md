@@ -1,5 +1,13 @@
 # Change Log
 
+## 1.13.1
+
+### Patch Changes
+
+- Updated dependencies [[`2c365b0`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/2c365b04e443ffa4976c5edf633d5116683ab22b), [`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea), [`3ac6d54`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/3ac6d54b5d0ae4a76dfc0d612b5cf64733f58ab2), [`3ac6d54`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/3ac6d54b5d0ae4a76dfc0d612b5cf64733f58ab2), [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed), [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed), [`0159172`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/0159172c7225c8224303784049d56ab213599cde), [`7ca60f3`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/7ca60f363f93b44cc560e805ab9350ea95bd82f7), [`b13009d`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b13009dc14e3df9a4ea0204d3641805c9639b669)]:
+  - @salesforce/b2c-tooling-sdk@2.20.0
+  - @salesforce/b2c-script-types@26.9.0
+
 ## 1.13.0
 
 ### Minor Changes

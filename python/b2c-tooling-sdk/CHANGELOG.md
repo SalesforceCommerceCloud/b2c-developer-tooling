@@ -1,5 +1,11 @@
 # @salesforce/b2c-tooling-sdk-python
 
+## 0.5.0
+
+### Minor Changes
+
+- [#918](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/918) [`0159172`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/0159172c7225c8224303784049d56ab213599cde) - Stored credentials now go only to the host that issued them. `package.json` can no longer set `mrtOrigin`, `accountManagerHost`, or `sandboxApiHost`, because a checkout could use them to send your MRT API key or Account Manager sign-in elsewhere; move these hosts to `dw.json`, environment variables, or flags. Account Manager sessions and `~/.mobify` keys are no longer reused for a different host, and malformed short codes are rejected. (Thanks [@clavery](https://github.com/clavery)!)
+
 ## 0.4.4
 
 ### Patch Changes

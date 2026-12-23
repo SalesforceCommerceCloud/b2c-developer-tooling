@@ -1,5 +1,19 @@
 # @salesforce/b2c-agent-plugins
 
+## 1.17.0
+
+### Minor Changes
+
+- [#907](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/907) [`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea) - Add the `b2c-agentic` plugin for Agentic Commerce Search (ACS). Its skills check your discovery questionnaire before you submit it and write a completed copy, check GA4 or Adobe Analytics activity data before onboarding and report what to fix, and guide testing ACS with the Shopper Search API and on the storefront search page. Install it with `b2c setup skills b2c-agentic`, or read it through the MCP `skills_read` tool. (Thanks [@dchannegowdaCimulate](https://github.com/dchannegowdaCimulate)!)
+
+### Patch Changes
+
+- [#914](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/914) [`3ac6d54`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/3ac6d54b5d0ae4a76dfc0d612b5cf64733f58ab2) - The Account Manager skill now creates API clients with `sfcc.*` scopes in Allowed Scopes and the standard Default Scopes, and points to the REQUIRED SCOPES section of command help. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#917](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/917) [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed) - The b2c-ops runbooks no longer route through OCAPI: failed-order triage counts failed orders with the Metrics API and samples them from the SCAPI Admin Orders list, and job checks need only the `sfcc.jobs` scope. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#918](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/918) [`0159172`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/0159172c7225c8224303784049d56ab213599cde) - Stored credentials now go only to the host that issued them. `package.json` can no longer set `mrtOrigin`, `accountManagerHost`, or `sandboxApiHost`, because a checkout could use them to send your MRT API key or Account Manager sign-in elsewhere; move these hosts to `dw.json`, environment variables, or flags. Account Manager sessions and `~/.mobify` keys are no longer reused for a different host, and malformed short codes are rejected. (Thanks [@clavery](https://github.com/clavery)!)
+
 ## 1.16.4
 
 ### Patch Changes
