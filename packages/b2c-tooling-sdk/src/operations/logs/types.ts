@@ -124,6 +124,7 @@ export interface TailLogsOptions extends TailLogsCallbacks {
   /**
    * Number of recent entries to show per file on startup.
    * Set to 0 to skip initial entries and only show new ones.
+   * Files created after startup are always read from the beginning.
    * @default 1
    */
   lastEntries?: number;

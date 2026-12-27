@@ -415,6 +415,94 @@ Stack trace line 2
       expect(errors.length).to.be.greaterThan(0);
       expect(errors[0].message).to.include('500');
     });
+
+    describe('files created while tailing', () => {
+      const EXISTING = 'error-blade1-20250125.log';
+      const CREATED = 'customerror-blade1-20250125.log';
+      const existing = {[EXISTING]: log('old 1', 'old 2')};
+
+      function log(...messages: string[]): string {
+        return messages.map((message) => `[2025-01-25 10:30:45.123 GMT] ERROR ${message}\n`).join('');
+      }
+
+      /**
+       * Tails a Logs directory that moves one step on each listing and returns the emitted messages.
+       * A step maps file names to content; null is a listing that fails.
+       */
+      async function tailSteps(steps: (null | Record<string, string>)[], lastEntries?: number): Promise<string[]> {
+        let files: Record<string, string> = {};
+        let listings = 0;
+        let finish: () => void;
+        const finished = new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+
+        server.use(
+          http.all(`${BASE_URL}/*`, ({request}) => {
+            if (request.method === 'PROPFIND') {
+              const step = steps[listings++];
+              if (step === null) return new HttpResponse(null, {status: 500});
+              // The listing after the last step: every step has been read by now
+              if (step === undefined) finish();
+              else files = step;
+              const entries = Object.entries(files).map(([name, content]) => ({
+                name,
+                size: content.length,
+                date: new Date(),
+              }));
+              return new HttpResponse(generatePropfindXml(entries), {
+                status: 207,
+                headers: {'Content-Type': 'application/xml'},
+              });
+            }
+
+            const content = files[new URL(request.url).pathname.split('/').pop()!];
+            const range = /^bytes=(\d+)-$/.exec(request.headers.get('Range') ?? '');
+            return new HttpResponse(content.slice(Number(range?.[1] ?? 0)), {status: range ? 206 : 200});
+          }),
+        );
+
+        const messages: string[] = [];
+        const result = await tailLogs(createMockInstance() as never, {
+          pollInterval: 10,
+          lastEntries,
+          onEntry: (entry) => messages.push(entry.message),
+        });
+        await finished;
+        await result.stop();
+        await result.done;
+        return messages;
+      }
+
+      it('emits every entry when lastEntries is 0', async () => {
+        const messages = await tailSteps(
+          [
+            existing,
+            existing,
+            {...existing, [CREATED]: log('new 1', 'new 2')},
+            {...existing, [CREATED]: log('new 1', 'new 2', 'new 3')},
+          ],
+          0,
+        );
+
+        expect(messages).to.deep.equal(['new 1', 'new 2', 'new 3']);
+      });
+
+      it('limits only the files found at startup to lastEntries', async () => {
+        const messages = await tailSteps(
+          [existing, existing, {...existing, [CREATED]: log('new 1', 'new 2', 'new 3')}],
+          1,
+        );
+
+        expect(messages).to.deep.equal(['old 2', 'new 1', 'new 2', 'new 3']);
+      });
+
+      it('does not replay existing files when the first poll fails to list them', async () => {
+        const messages = await tailSteps([existing, null, existing, {...existing, [CREATED]: log('new 1')}], 0);
+
+        expect(messages).to.deep.equal(['new 1']);
+      });
+    });
   });
 
   describe('getRecentLogs', () => {

@@ -212,6 +212,9 @@ export async function tailLogs(instance: B2CInstance, options: TailLogsOptions =
   const trackedFiles: LogFile[] = [];
   const collectedEntries: LogEntry[] = [];
 
+  // Files that already existed when tailing started; lastEntries applies only to these
+  const startupFiles = new Set<string>();
+
   // Control state
   let running = true;
   let resolveComplete: () => void;
@@ -340,6 +343,12 @@ export async function tailLogs(instance: B2CInstance, options: TailLogsOptions =
           // Notify about discovery first
           if (onFileDiscovered) {
             onFileDiscovered(file);
+          }
+
+          // A file created while tailing is all new content, so read it from the start
+          if (!startupFiles.has(file.name)) {
+            filePositions.set(file.name, 0);
+            continue;
           }
 
           // Fetch and emit last N entries if requested
@@ -503,7 +512,9 @@ export async function tailLogs(instance: B2CInstance, options: TailLogsOptions =
   // Fail fast if the Logs directory can't be listed at all (refused credentials,
   // missing WebDAV permissions) instead of polling silently. Later discovery
   // failures are reported through onError and polling continues.
-  await listLogFiles(instance, {prefixes});
+  for (const file of await listLogFiles(instance, {prefixes})) {
+    startupFiles.add(file.name);
+  }
 
   // Start polling (don't await - runs in background)
   poll().catch((error) => {
