@@ -19,7 +19,7 @@ The report is the result. This skill gets the review the right inputs, explains 
 
 ## Rules for the whole run
 
-- Read only. Never change Business Manager or the customer's data. The only job the skill runs on the instance is the export in step 2 (route B), and only when the user agrees.
+- Read only. Never change Business Manager or the customer's data. The only jobs the skill runs on the instance are the exports in step 2 (route B), and only when the user agrees.
 - Report what the commands report. Don't re-score results or write your own checks in their place. When the report leaves something open, say so.
 - Keep exports and reports in the working folder, outside any repository. Never upload or post them. Don't paste raw XML or whole CSV files into the chat: use `inspect` and `show`. Product, category, catalog, and price book IDs are fine.
 - Never ask for passwords, client secrets, or access keys in the chat. When instance setup is missing, give the user the command to run in their own terminal, and wait until they say it's done.
@@ -40,7 +40,7 @@ Check that `b2c agentic-search readiness --help` lists the `inspect`, `check`, a
 
 Ask which route fits:
 
-- **A. The user already has exports.** Native Business Manager files: `site.zip` (Site Import & Export with the site and global data), the catalog XML files, `pricebooks.xml`, `inventory.xml`, or a site archive that holds them. Ask which instance and when each file was exported. Copy them unchanged into `exports/<round>`.
+- **A. The user already has exports.** Native Business Manager files: `site.zip` (Site Import & Export with the site's settings and the metadata), the catalog XML files, `pricebooks.xml`, `inventory.xml`, or a site archive that holds them. Ask which instance and when each file was exported. Copy them unchanged into `exports/<round>`.
 - **B. Export with the b2c CLI.** You run the exports with the user's agreement (below).
 - **C. Download from Business Manager by hand.** Give the user the screens in [references/EXPORTS.md](references/EXPORTS.md), part 1, and wait for the files in `exports/<round>`.
 
@@ -50,28 +50,37 @@ When the user intends to supply only some export types, run the review anyway, a
 
 ### Route B: export with the b2c CLI
 
-Each export runs a job on the instance, and the CLI deletes the archive from the instance after downloading it. Say so and wait for a yes before the first export.
+Each export runs a job on the instance, usually production, and the CLI deletes the archive from the instance after downloading it. Say so and wait for a yes before the first export. For a large catalog, suggest running the exports off-peak.
 
-1. **Check the instance.** Run `b2c setup inspect --json` and confirm the hostname is the instance to review. When it shows no instance or the wrong one, the user sets it up in their own terminal; the `b2c-cli:b2c-config` skill has the commands and the precedence rules. The API client needs the `sfcc.jobs.rw` and `sfcc.sites` scopes and WebDAV access to Impex.
+1. **Check the instance.** Run `b2c setup inspect --json` and confirm the hostname is the instance to review. When it shows no instance or the wrong one, put this command in your reply (not a pointer to another skill) for the user to run in their own terminal, and wait until they say it's done:
+
+   ```bash
+   cd <working folder>
+   b2c setup instance create <name> --active
+   ```
+
+   It prompts for the instance hostname and the API client ID and secret, and saves them in `dw.json` in the working folder. The API client comes from Account Manager: the customer's admin creates one or names one. It needs the `sfcc.jobs.rw` and `sfcc.sites` scopes, and WebDAV access to Impex. Then run `b2c setup inspect` again. When it still shows no hostname, the command was probably run in another folder; ask the user to run it again from the working folder.
 2. **Pick the site.** Run `b2c sites list`, show the IDs, and ask which one.
-3. **Export the site settings, price books, and inventory.** These don't need the catalog IDs:
+3. **Export the site settings.** This doesn't need the catalog IDs:
 
    ```bash
    b2c job export --site <site-id> \
      --site-data site_descriptor,site_preferences,search_settings,sorting_rules \
      --global-data meta_data,sorting_rules \
-     --price-book all --inventory-list all \
      --output ./exports/<round>/site.zip
    ```
 
-   This selects only the units the review reads. Don't add `--global-data all` or other site units: they bring users, service credentials, and customer data into the folder and add nothing to the review.
-4. **Read the site's catalog.** Run `b2c agentic-search readiness inspect ./exports/<round> --site-id <site-id>`. It shows the site's assigned catalog, price books, and inventory list. The assigned catalog is the storefront catalog. Its products are often defined in a separate master catalog, which the site settings don't name. Ask the user for the master catalog IDs (Business Manager > Merchant Tools > Products and Catalogs > Catalogs lists every catalog). When the user doesn't know, export the storefront catalog first: when `inspect` shows it defines no products, a master catalog is missing.
-5. **Export the catalogs.**
+   This selects only the units the review reads. Don't add `--global-data all` or other site units: they bring users, service credentials, and customer data into the folder and add nothing to the review. The site preferences in this archive can hold API keys, so keep it in the working folder and don't send it on.
+4. **Read the site's catalog.** Run `b2c agentic-search readiness inspect ./exports/<round> --site-id <site-id>`. It shows the site's assigned catalog, price books, and inventory list; until step 5 it also lists them as not supplied. The assigned catalog is the storefront catalog. Its products are often defined in a separate master catalog, which the site settings don't name. Ask the user for the master catalog IDs (Business Manager > Merchant Tools > Products and Catalogs > Catalogs lists every catalog). When the user doesn't know, run step 5 with the storefront catalog only. When `inspect` then shows it defines no products, a master catalog is missing: export it on its own with `b2c job export --catalog <master-catalog-id> --output ./exports/<round>/master-catalog.zip`.
+5. **Export the catalogs, price books, and inventory.**
 
    ```bash
    b2c job export --catalog <storefront-catalog-id>,<master-catalog-id> \
-     --output ./exports/<round>/catalogs.zip
+     --price-book all --inventory-list all \
+     --output ./exports/<round>/catalog-data.zip
    ```
+
+   `all` exports every price book and inventory list on the instance, which catches parent price books. [references/EXPORTS.md](references/EXPORTS.md), part 2, says how to narrow it.
 
 Add `-i <instance>` to each `b2c` command when the CLI has more than one instance set up. A large catalog can take many minutes to export. Run the command in the background when your agent supports that, and don't start a second export while one is running. For errors and sizes, see [references/EXPORTS.md](references/EXPORTS.md), part 2.
 
@@ -162,11 +171,11 @@ The HTML report lists optional coverage limitations in separate expandable **Che
 
 Tell the user what is in the working folder: the exports in `exports/<round>`, and the report in `reports/<round>` (`results.html`, `results.json`, `checks.csv`, and `affected-products.csv` when a check has affected items).
 
-**Send to the onboarding team:** `results.html` (or `checks.csv`), the rules version (1.2.0, shown by `show`), the site ID, the instance, and the export date. Send the exports themselves only if they ask.
+**Send to the onboarding team:** `results.html` (or `checks.csv`), the rules version (1.2.0, shown by `show`), the site ID, the instance, and the export date. When they ask for the exports, send only the catalog, price book, and inventory files (from route B, `catalog-data.zip`). Don't send the site archive: its site preferences can hold API keys, and a full Business Manager site export also holds users and service credentials.
 
 **After fixes:** export fresh files into a new `exports/<round>` and run again into a new `reports/<round>`. Keep the earlier rounds. Take any configuration question the report can't settle to the site owner or the onboarding team.
 
-The folder holds customer data: keep it out of version control, and delete it when the customer asks. When an instance was set up only for this review, the user can remove it with `b2c setup instance remove <name>` when it's no longer needed.
+The folder holds customer data: keep it out of version control, and delete it when the customer asks. `dw.json` in the working folder holds the API client secret. When the instance was set up only for this review, the user removes it from `dw.json` with `b2c setup instance remove <name>` when it's no longer needed.
 
 ## Related Skills
 

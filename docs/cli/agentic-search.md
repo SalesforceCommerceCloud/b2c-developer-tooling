@@ -132,13 +132,14 @@ The review runs locally on the files you supply. It needs no credentials or inst
 A typical review:
 
 ```bash
-# 1. Export the site settings, price books, and inventory, then the catalogs
+# 1. Export the site settings, then the catalogs, price books, and inventory
 b2c job export --site RefArch \
   --site-data site_descriptor,site_preferences,search_settings,sorting_rules \
   --global-data meta_data,sorting_rules \
-  --price-book all --inventory-list all \
   --output ./exports/round-1/site.zip
-b2c job export --catalog storefront-catalog,master-catalog --output ./exports/round-1/catalogs.zip
+b2c job export --catalog storefront-catalog,master-catalog \
+  --price-book all --inventory-list all \
+  --output ./exports/round-1/catalog-data.zip
 
 # 2. See what the exports hold and what a complete review still needs
 b2c agentic-search readiness inspect ./exports/round-1 --site-id RefArch
@@ -150,6 +151,8 @@ b2c agentic-search readiness check ./exports/round-1 --site-id RefArch --output 
 b2c agentic-search readiness show ./reports/round-1
 b2c agentic-search readiness show ./reports/round-1 --check missing_image_url
 ```
+
+Keep `site.zip` in the working folder and don't send it on: its site preferences can hold API keys. The catalog, price book, and inventory files in `catalog-data.zip` are the ones to share when the onboarding team asks for the exports.
 
 The `agentic-search-catalog-readiness` skill in the `b2c-agentic` plugin walks through the same steps, including the Business Manager screens for exporting by hand. See [Agent Skills](/guide/agent-skills).
 
