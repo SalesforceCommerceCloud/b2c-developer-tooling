@@ -38,7 +38,8 @@ function expectedSections(): string[] {
 }
 
 describe('operations/agentic-search-readiness validation reference', () => {
-  const reference = fs.readFileSync(REFERENCE, 'utf8');
+  // Windows checkouts can convert the reference to CRLF line endings.
+  const reference = fs.readFileSync(REFERENCE, 'utf8').replaceAll('\r\n', '\n');
 
   it('states the number of checks', () => {
     expect(reference).to.include(`This version has ${CHECK_DEFINITIONS.size} native BM data checks.`);
