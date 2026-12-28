@@ -397,44 +397,49 @@ export function ancestorValues(
   return values;
 }
 
-/** Product IDs that take part in a reference cycle. Iterative, so long chains cannot overflow the stack. */
-function cycles(products: Product[]): string[] {
+/** Closed reference paths and their product IDs. Iterative, so long chains cannot overflow the stack. */
+function cycles(products: Product[]): {chains: string[]; members: Set<string>} {
   const graph = new Map<string, Set<string>>();
   for (const product of products) {
     const edges = getOrCreate(graph, product.productId, () => new Set());
     for (const [, target] of refs(product)) if (target !== product.productId) edges.add(target);
   }
-  const color = new Map<string, number>();
+  const VISITING = 1;
+  const VISITED = 2;
+  const visitState = new Map<string, number>();
   const members = new Set<string>();
+  const chains: string[] = [];
   for (const start of sortedStrings(graph.keys())) {
-    if (color.get(start)) continue;
+    if (visitState.get(start)) continue;
     const stack: Array<{node: string; edges: string[]; next: number}> = [
       {node: start, edges: sortedStrings(graph.get(start)!), next: 0},
     ];
-    color.set(start, 1);
+    visitState.set(start, VISITING);
     const path = [start];
     const positions = new Map<string, number>([[start, 0]]);
     while (stack.length > 0) {
       const top = stack.at(-1)!;
       if (top.next >= top.edges.length) {
-        color.set(top.node, 2);
+        visitState.set(top.node, VISITED);
         stack.pop();
         positions.delete(top.node);
         path.pop();
         continue;
       }
       const target = top.edges[top.next++];
-      if (color.get(target) === 1) {
-        for (const member of path.slice(positions.get(target)!)) members.add(member);
-      } else if (!color.get(target)) {
-        color.set(target, 1);
+      if (visitState.get(target) === VISITING) {
+        const cycle = path.slice(positions.get(target)!);
+        for (const member of cycle) members.add(member);
+        chains.push([...cycle, target].join(' > '));
+      } else if (!visitState.get(target)) {
+        visitState.set(target, VISITING);
         positions.set(target, path.length);
         path.push(target);
         stack.push({node: target, edges: sortedStrings(graph.get(target) ?? []), next: 0});
       }
     }
   }
-  return sortedStrings(members);
+  return {chains: sortedStrings(chains), members};
 }
 
 /** Inspects selected source definitions for explicit or inherited content. */
@@ -1034,9 +1039,9 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
 
   // VARIATION_GRAPH_CYCLE
   const relationshipGap = graphScopeGap(products);
-  const cycleIds = new Set(cycles(products));
+  const {chains, members: cycleIds} = cycles(products);
   checks.push(
-    create(VARIATION_GRAPH_CYCLE, sortedStrings(cycleIds), {
+    create(VARIATION_GRAPH_CYCLE, chains, {
       missingInputs: relationshipGap,
       blocking: [...catalogGap, ...scopeMissing],
       metrics: definitionMetrics(
@@ -1231,23 +1236,28 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
 
   // IMAGE_PATH_INVALID
   const malformedPaths: string[] = [];
-  const malformedImageProducts: Product[] = [];
-  for (const p of products) {
+  const imageProducts = products.filter((p) => p.images.length > 0);
+  const malformedImageMetrics = definitionMetrics(imageProducts, [], 'images');
+  for (const [index, p] of imageProducts.entries()) {
     for (const image of p.images) {
       const imagePath = image.path ?? '';
       if (isInvalidImagePath(imagePath).invalid) {
-        malformedImageProducts.push(p);
-        malformedPaths.push(`${label(p)}: ${image.view_type ?? '(no view)'} path=${repr(imagePath)}`);
+        malformedPaths.push(
+          `${label(p)}: view=${image.view_type || '(unspecified)'}, locale=${image.locale || '(unspecified)'}, path=${repr(imagePath)}`,
+        );
+        malformedImageMetrics.flag([p.source, index], {
+          productId: p.productId,
+          catalogId: p.catalogId,
+          attributeId: 'images',
+          locale: image.locale ?? '',
+          source: p.source,
+        });
       }
     }
   }
   checks.push(
     create(IMAGE_PATH_INVALID, malformedPaths, {
-      metrics: definitionMetrics(
-        products.filter((p) => p.images.length > 0),
-        malformedImageProducts,
-        'images',
-      ),
+      metrics: malformedImageMetrics,
     }),
   );
 

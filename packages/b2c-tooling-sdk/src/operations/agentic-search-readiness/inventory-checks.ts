@@ -320,30 +320,31 @@ export function runInventoryChecks(dataset: Dataset): CheckResult[] {
   const listId = site ? site.inventoryListId : '';
   const matches = listId ? lists.filter((item) => item.listId === listId) : [];
   const selected: Inventory | null = matches.length === 1 ? matches[0] : null;
-  const selectedMissing = !listId
-    ? [
-        'The supplied site export does not identify its assigned inventory list. Provide a site export containing the inventory-list assignment to enable this check.',
-      ]
-    : selected === null
-      ? [
-          `This check requires exactly one inventory export for the site's assigned list, ${listId}. Provide the matching export and exclude duplicate snapshots.`,
-        ]
-      : [];
-  const emptyDefaultFalse =
-    selected && selected.records.length === 0 && ['false', '0'].includes(selected.defaultInstock.toLowerCase())
-      ? [`List ${selected.listId} has no stock records and Default In Stock is turned off.`]
-      : [];
+  const selectedMissing: string[] = [];
   const stockDefaultKnown = selected !== null && BOOLEAN_FLAGS.has(selected.defaultInstock.toLowerCase());
+
+  if (!listId) {
+    selectedMissing.push(
+      'The supplied site export does not identify its assigned inventory list. Provide a site export containing the inventory-list assignment to enable this check.',
+    );
+  } else if (selected === null) {
+    selectedMissing.push(
+      `This check requires exactly one inventory export for the site's assigned list, ${listId}. Provide the matching export and exclude duplicate snapshots.`,
+    );
+  } else if (!stockDefaultKnown) {
+    selectedMissing.push(
+      `The supplied export for inventory list ${selected.listId} has a missing or invalid Default In Stock value. Check the setting on the list's General tab in Business Manager, then provide a fresh export of that list.`,
+    );
+  }
+
+  const emptyDefaultFalse: string[] = [];
+  if (selected && selected.records.length === 0 && ['false', '0'].includes(selected.defaultInstock.toLowerCase())) {
+    emptyDefaultFalse.push(`List ${selected.listId} has no stock records and Default In Stock is turned off.`);
+  }
+
   checks.push(
     createResult(INVENTORY_EMPTY_BLACKOUT, emptyDefaultFalse, {
-      missingInputs:
-        selectedMissing.length > 0
-          ? selectedMissing
-          : selected && !stockDefaultKnown
-            ? [
-                'Confirm whether Default In Stock is turned on or off for the assigned inventory list, then provide a fresh inventory export.',
-              ]
-            : [],
+      missingInputs: selectedMissing,
       available: stockDefaultKnown,
     }),
   );

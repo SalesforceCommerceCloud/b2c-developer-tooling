@@ -381,9 +381,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
         const check = checks['attribute_required_missing'];
         expect(check.status).to.equal('review');
         expect(check.findings[0].count).to.equal(1);
-        expect(check.findings[0].examples[0]).to.include(
-          'No value found in the supplied product records and resolved source fallbacks',
-        );
+        expect(check.findings[0].examples).to.deep.equal(['p: material']);
         expect(check.missingInputs).to.have.length(0);
         expect(check.affectedScope!.assessedCount).to.equal(1);
         expect(check.affectedScope!.affectedCount).to.equal(1);

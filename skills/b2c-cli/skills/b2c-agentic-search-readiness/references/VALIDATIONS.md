@@ -50,10 +50,10 @@ Each check uses one canonical error code, serialized as `error_code` in reports.
 
 | Error code | What is checked | Potential impact |
 | --- | --- | --- |
-| description_equals_name | Description only repeats the product name | Agentic commerce search uses description text to improve search results. A product with repeated text doesn't provide additional product detail, which may lower the quality of contextual search results. |
-| content_placeholder | Description contains placeholder text | Agentic commerce search uses description text to improve search results. A product with placeholder text doesn't provide useful product detail, which may lower the quality of contextual search results. |
-| content_media_only | Description contains media | Agentic commerce search uses description text to improve search results. A product with media in the description doesn't provide product detail, which may lower the quality of contextual search results. |
-| product_name_missing | Missing Product Name | Agentic commerce search uses product name to improve search results. A missing name may lower the quality of contextual search results.. |
+| description_equals_name | Content field only repeats the product name | Agentic commerce search uses description text to improve search results. A product with repeated text doesn't provide additional product detail, which may lower the quality of contextual search results. |
+| content_placeholder | Content field contains placeholder text | Agentic commerce search uses text fields to improve search results. A product with placeholder text doesn't provide useful product detail, which may lower the quality of contextual search results. |
+| content_media_only | Content field contains only media | Agentic commerce search uses text fields to improve search results. A product with only media doesn't provide product details, which may lower the quality of contextual search results. |
+| product_name_missing | Missing Product Name | Agentic commerce search uses product name to improve search results. A missing name may lower the quality of contextual search results. |
 | content_short_description_coverage | Missing Description | Agentic commerce search uses description text to improve search results. A missing description impacts search quality. |
 | content_long_description_coverage | Missing Product Details | Agentic commerce search uses product details text to improve search results. Missing product details impacts search quality. |
 | missing_image_url | Product has no images | Agentic commerce search may use images to increase contextual search quality. |

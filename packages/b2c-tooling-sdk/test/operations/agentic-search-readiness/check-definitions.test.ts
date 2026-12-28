@@ -159,7 +159,7 @@ describe('operations/agentic-search-readiness/check-definitions', () => {
 
       expect(result).to.have.property('recommendation');
       expect(result.recommendation).to.equal(
-        'Review the description field in Business Manager. Update the description to include details about the product.',
+        'Review the field in Business Manager and replace the value with details about the product.',
       );
       expect(result).to.not.have.property('action');
       expect(result).to.not.have.property('owner');
@@ -185,14 +185,15 @@ describe('operations/agentic-search-readiness/check-definitions', () => {
       }
       const expected: CheckDefinition = {
         group: 'product_information',
-        title: 'Description only repeats the product name',
-        description: "A product description repeats the product's name in the same locale.",
-        recommendation:
-          'Review the description field in Business Manager. Update the description to include details about the product.',
+        title: 'Content field only repeats the product name',
+        description: "A product field repeats the product's name in the same locale.",
+        recommendation: 'Review the field in Business Manager and replace the value with details about the product.',
         errorCode: 'description_equals_name',
         steps: [
-          'Find the product in Business Manager and review the description.',
-          'Update the description to include details about the product.',
+          'Find the product in Business Manager.',
+          'Select the indicated locale.',
+          'Review the field listed in the example.',
+          'After confirming the field value, replace the value with details about the product.',
         ],
         reviewPolicy: {
           importance: 'Low',

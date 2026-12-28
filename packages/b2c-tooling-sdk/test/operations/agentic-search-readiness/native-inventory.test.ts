@@ -219,15 +219,22 @@ describe('search-readiness inventory and pricing', () => {
     expect(byId(runInventoryChecks(data))['inventory_empty_blackout'].status).to.equal('not_assessed');
   });
 
-  it('cannot pass the blackout assessment with an invalid stock default', () => {
-    const data = createDataset({
-      inventories: [inventory('online', 'stock.xml', 'unknown')],
-      sites: [createSite({siteId: 'US', source: 'site.xml', inventoryListId: 'online'})],
-      selectedSiteId: 'US',
-    });
-    const checks = byId(runInventoryChecks(data));
-    expect(checks['inventory_availability_invalid_bool'].status).to.equal('failed');
-    expect(checks['inventory_empty_blackout'].status).to.equal('not_assessed');
+  it('identifies the list when the blackout assessment has a missing or invalid stock default', () => {
+    for (const defaultInstock of ['', 'unknown']) {
+      const data = createDataset({
+        inventories: [inventory('online', 'stock.xml', defaultInstock)],
+        sites: [createSite({siteId: 'US', source: 'site.xml', inventoryListId: 'online'})],
+        selectedSiteId: 'US',
+      });
+      const checks = byId(runInventoryChecks(data));
+      expect(checks['inventory_availability_invalid_bool'].status).to.equal(defaultInstock ? 'failed' : 'passed');
+      const blackout = checks['inventory_empty_blackout'];
+      expect(blackout.status).to.equal('not_assessed');
+      expect(blackout.findings).to.deep.equal([]);
+      expect(blackout.missingInputs).to.deep.equal([
+        "The supplied export for inventory list online has a missing or invalid Default In Stock value. Check the setting on the list's General tab in Business Manager, then provide a fresh export of that list.",
+      ]);
+    }
   });
 
   it('checks parent references against the supplied pricebooks', () => {

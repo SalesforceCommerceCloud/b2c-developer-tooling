@@ -558,6 +558,24 @@ describe('search-readiness variation checks', () => {
     expect(result['variation_value_missing'].status).to.equal('not_assessed');
   });
 
+  for (const [attribute, variation, example] of [
+    ['color', 'size', null],
+    ['', '', 'tshirt: missing attribute-id and variation-attribute-id'],
+    ['', 'size', 'tshirt: missing attribute-id; variation-attribute-id=size'],
+    ['color', '', 'tshirt: missing variation-attribute-id; attribute-id=color'],
+    ['   ', 'size', 'tshirt: missing attribute-id; variation-attribute-id=size'],
+    ['color', '   ', 'tshirt: missing variation-attribute-id; attribute-id=color'],
+  ] as const) {
+    it(`identifies available variation identifiers for attribute=${JSON.stringify(attribute)}, variation=${JSON.stringify(variation)}`, () => {
+      const data = dataset([
+        product('tshirt', {}, {variationAttributes: [dimension(attribute, undefined, {variation})]}),
+      ]);
+      const check = checks(data)['variation_definition_invalid'];
+      expect(check.status).to.equal(example === null ? 'passed' : 'failed');
+      expect(check.findings).to.deep.equal(example === null ? [] : [{examples: [example], count: 1}]);
+    });
+  }
+
   it('reports duplicate allowed value IDs', () => {
     const data = dataset([product('master', {}, {variationAttributes: [dimension('color', ['red', 'red'])]})]);
     expect(checks(data)['variation_definition_invalid'].status).to.equal('failed');

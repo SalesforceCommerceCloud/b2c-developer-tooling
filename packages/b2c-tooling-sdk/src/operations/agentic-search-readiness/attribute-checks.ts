@@ -666,9 +666,7 @@ export function requiredCheck(
       };
       metrics.inspect(productId, context);
       if (!present) {
-        findings.push(
-          `${productId}: ${attributeId}: No value found in the supplied product records and resolved source fallbacks`,
-        );
+        findings.push(`${productId}: ${attributeId}`);
         metrics.flag(productId, context);
       }
     }

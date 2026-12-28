@@ -270,7 +270,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
 
       const cycle = checks['variation_graph_cycle'];
       expect(cycle.status).to.equal('failed');
-      expect(cycle.findings[0].examples).to.deep.equal(['a', 'b']);
+      expect(cycle.findings[0].examples).to.deep.equal(['a > b > a']);
       expect(cycle.missing_inputs).to.deep.equal([]);
 
       const placeholder = checks['content_placeholder'];

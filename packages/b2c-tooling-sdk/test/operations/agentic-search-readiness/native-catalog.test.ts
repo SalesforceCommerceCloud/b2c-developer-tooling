@@ -505,7 +505,28 @@ describe('search-readiness native catalog checks', () => {
     products.push(product('1500', {variants: ['1498']}));
     const result = checksById(dataset(products));
     expect(result['variation_graph_cycle'].status).to.equal('failed');
-    expect(result['variation_graph_cycle'].findings[0].count).to.equal(3);
+    expect(result['variation_graph_cycle'].findings).to.deep.equal([
+      {examples: ['1498 > 1499 > 1500 > 1498'], count: 1},
+    ]);
+    expect(result['variation_graph_cycle'].affectedScope!.affectedCount).to.equal(3);
+  });
+
+  it('shows closed cycle chains without incoming products or relationship types', () => {
+    const products = [
+      product('entry', {variants: ['a']}),
+      product('a', {setProducts: ['b']}),
+      product('b', {bundledProducts: ['c']}),
+      product('c', {variationGroups: ['a']}),
+      product('x', {variants: ['y']}),
+      product('y', {variants: ['x']}),
+      product('self', {variants: ['self']}),
+    ];
+    for (const ordered of [products, [...products].reverse()]) {
+      const check = checksById(dataset(ordered))['variation_graph_cycle'];
+      expect(check.findings).to.deep.equal([{examples: ['a > b > c > a', 'x > y > x'], count: 2}]);
+      expect(check.affectedScope!.affectedCount).to.equal(5);
+      expect(check.affectedEntities.map((entity) => entity.productId).sort()).to.deep.equal(['a', 'b', 'c', 'x', 'y']);
+    }
   });
 
   it('does not invent cycles from cross-catalog relationship conflicts', () => {
@@ -933,6 +954,48 @@ describe('search-readiness native catalog checks', () => {
     } finally {
       net.Socket.prototype.connect = original;
     }
+  });
+
+  it('preserves malformed image locales in examples and affected entities', () => {
+    const result = checksById(
+      dataset([
+        product('p', {
+          images: [
+            img({view_type: 'large', locale: 'en-us', path: 'javascript:bad'}),
+            img({view_type: 'large', locale: 'fr-fr', path: 'javascript:bad'}),
+            img({view_type: 'small', path: 'javascript:other'}),
+          ],
+        }),
+        product('valid', {images: [img({path: 'valid.jpg'})]}),
+      ]),
+    )['image_path_invalid'];
+
+    expect(result.status).to.equal('failed');
+    expect(result.findings).to.deep.equal([
+      {
+        examples: [
+          "catalog/p: view=large, locale=en-us, path='javascript:bad'",
+          "catalog/p: view=large, locale=fr-fr, path='javascript:bad'",
+          "catalog/p: view=small, locale=(unspecified), path='javascript:other'",
+        ],
+        count: 3,
+      },
+    ]);
+    expect(result.affectedScope!.assessedCount).to.equal(2);
+    expect(result.affectedScope!.affectedCount).to.equal(1);
+    expect(result.affectedScope!.locales).to.deep.equal(['en-us', 'fr-fr']);
+    expect(
+      result.affectedEntities.map(({productId, attributeId, locale, source}) => ({
+        productId,
+        attributeId,
+        locale,
+        source,
+      })),
+    ).to.deep.equal([
+      {productId: 'p', attributeId: 'images', locale: '', source: 'catalog.xml'},
+      {productId: 'p', attributeId: 'images', locale: 'en-us', source: 'catalog.xml'},
+      {productId: 'p', attributeId: 'images', locale: 'fr-fr', source: 'catalog.xml'},
+    ]);
   });
 
   it('treats source sort values as observations, not target configuration', () => {

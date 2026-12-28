@@ -104,7 +104,10 @@ function resolveDimensions(
     const attribute = raw.attribute_id;
     const variation = raw.variation_attribute_id;
     if (!strip(attribute) || !strip(variation)) {
-      findings.push(`${product.productId}: a variation declaration has an empty attribute or variation ID`);
+      let example = `${product.productId}: missing attribute-id and variation-attribute-id`;
+      if (strip(attribute)) example = `${product.productId}: missing variation-attribute-id; attribute-id=${attribute}`;
+      if (strip(variation)) example = `${product.productId}: missing attribute-id; variation-attribute-id=${variation}`;
+      findings.push(example);
       continue;
     }
     let values = [...raw.values];

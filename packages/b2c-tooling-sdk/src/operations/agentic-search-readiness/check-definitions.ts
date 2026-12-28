@@ -10,14 +10,15 @@ import type {CheckDefinition} from './model.js';
 
 export const DESCRIPTION_EQUALS_NAME: CheckDefinition = {
   group: 'product_information',
-  title: 'Description only repeats the product name',
-  description: "A product description repeats the product's name in the same locale.",
-  recommendation:
-    'Review the description field in Business Manager. Update the description to include details about the product.',
+  title: 'Content field only repeats the product name',
+  description: "A product field repeats the product's name in the same locale.",
+  recommendation: 'Review the field in Business Manager and replace the value with details about the product.',
   errorCode: 'description_equals_name',
   steps: [
-    'Find the product in Business Manager and review the description.',
-    'Update the description to include details about the product.',
+    'Find the product in Business Manager.',
+    'Select the indicated locale.',
+    'Review the field listed in the example.',
+    'After confirming the field value, replace the value with details about the product.',
   ],
   reviewPolicy: {
     importance: 'Low',
@@ -30,18 +31,20 @@ export const DESCRIPTION_EQUALS_NAME: CheckDefinition = {
 
 export const CONTENT_PLACEHOLDER: CheckDefinition = {
   group: 'product_information',
-  title: 'Description contains placeholder text',
-  description: 'A product description contains placeholder text.',
-  recommendation: 'Review the description in Business Manager and replace placeholder text.',
+  title: 'Content field contains placeholder text',
+  description: 'A product field contains placeholder text.',
+  recommendation: 'Review the field in Business Manager and replace placeholder text.',
   errorCode: 'content_placeholder',
   steps: [
-    "Open the indicated product and locale's description in Business Manager.",
-    'Replace the placeholder with a description of the product.',
+    'Find the product in Business Manager.',
+    'Select the indicated locale.',
+    'Review the field listed in the example.',
+    'After confirming the field value, replace the placeholder text with a description of the product.',
   ],
   reviewPolicy: {
     importance: 'Medium',
     potentialImpact:
-      "Agentic commerce search uses description text to improve search results. A product with placeholder text doesn't provide useful product detail, which may lower the quality of contextual search results.",
+      "Agentic commerce search uses text fields to improve search results. A product with placeholder text doesn't provide useful product detail, which may lower the quality of contextual search results.",
     actionKind: 'review_in_bm',
   },
   blocking: false,
@@ -49,19 +52,24 @@ export const CONTENT_PLACEHOLDER: CheckDefinition = {
 
 export const CONTENT_MEDIA_ONLY: CheckDefinition = {
   group: 'product_information',
-  title: 'Description contains media',
-  description: 'A product description contains media without readable text.',
+  title: 'Content field contains only media',
+  description:
+    'A product field contains only media without readable text. The field may contain an HTML block that only has an image or video. Media availability and shopper presentation were not checked.',
   recommendation:
-    'Preview the named description in Business Manager. Confirm the media is intentional and useful and add text only if needed. Media availability and shopper presentation were not checked.',
+    'Review the field for the product in Business Manager. Confirm whether the media is intentional and add text only if needed.',
   errorCode: 'content_media_only',
   steps: [
-    'Preview the indicated description in Business Manager or the storefront and confirm that the referenced media is intentional.',
-    'Add readable text only if the business requires it. This tool does not fetch media or declare media-only content invalid.',
+    'Find the product in Business Manager.',
+    'Select the indicated locale.',
+    'Review the field listed in the example.',
+    'Confirm that the referenced media is intentional.',
+    'Review the product with the site owner and confirm whether the media in the field is intentional and whether descriptive text is needed.',
+    'After confirming the field requires text, add descriptive information about the product to the field.',
   ],
   reviewPolicy: {
     importance: 'Low',
     potentialImpact:
-      "Agentic commerce search uses description text to improve search results. A product with media in the description doesn't provide product detail, which may lower the quality of contextual search results.",
+      "Agentic commerce search uses text fields to improve search results. A product with only media doesn't provide product details, which may lower the quality of contextual search results.",
     actionKind: 'review_in_bm',
   },
   blocking: false,
@@ -206,13 +214,15 @@ export const ATTRIBUTE_VALUE_PATTERN_MISMATCH: CheckDefinition = {
 export const ATTRIBUTE_REQUIRED_MISSING: CheckDefinition = {
   group: 'product_setup',
   title: 'Missing Mandatory Product Attribute Value',
-  description: 'A product attribute marked mandatory has no value in the data set.',
+  description: 'A product has no value for an attribute marked as mandatory.',
   recommendation:
-    'Confirm the current attribute definition and original export, then correct an unintended value or constraint. Do not change business requirements solely to clear a finding.',
+    'Review the field value and provide a value, if necessary. Do not change business requirements solely to clear a finding.',
   errorCode: 'attribute_required_missing',
   steps: [
-    'Confirm matching current product and Product metadata exports, then review the example product, locale and attribute in BM, including classification, applicable attribute groups and inherited values. Metadata defaults do not populate missing product data.',
-    'Supply a genuinely required missing value or correct an inaccurate applicability expectation. Do not populate unrelated master and variant fields automatically.',
+    'Find the product in Business Manager.',
+    'Review the attribute listed in the example.',
+    'Review the product with the site owner and confirm whether the attribute should have a value.',
+    'After confirming the attribute requires a value, add the value to the attribute.',
   ],
   reviewPolicy: {
     importance: 'Medium',
@@ -330,8 +340,10 @@ export const LINK_SELF_REFERENCE: CheckDefinition = {
     'Review the identified product(s) and remove all self-references. Ensure product structure represents business intent.',
   errorCode: 'link_self_reference',
   steps: [
-    'Find the product in Business ManagerReview the Variations Products and Variation Groups in the Variations tab.',
-    'Remove any unintended references back to the same product.',
+    'Find the product identified in the example in Business Manager.',
+    "Review the indicated relationship: variants under Variations > Variation Products, variation groups under Variations > Variation Groups, bundle components under Bundles > Bundled Products, or set members on the owning product set's Products tab.",
+    'Confirm that the association is unintended, then lock the owning product for editing.',
+    'For variants or variation groups, select the association and click Unassign. For bundle components or set members, select the association in the corresponding list and click Delete. Do not delete the underlying product.',
   ],
   reviewPolicy: {
     importance: 'High',
@@ -387,13 +399,16 @@ export const VARIATION_GRAPH_CYCLE: CheckDefinition = {
 export const VARIANT_DEFINITION_MISSING: CheckDefinition = {
   group: 'product_setup',
   title: 'Variant or group definition is missing',
-  description: 'A product has no definition in the supplied data set.',
+  description:
+    'A product references a variant or variation group whose definition is missing from the supplied data set.',
   recommendation:
-    'Confirm the export includes all relevant base/storefront catalogs; then correct a genuinely dangling source reference.',
+    'Confirm the exports include the referenced variant or variation group before changing an association in Business Manager.',
   errorCode: 'variant_definition_missing',
   steps: [
     'Confirm that all relevant base and storefront catalogs were exported in full.',
-    'If the product is still absent from that complete set, correct the genuinely dangling variation or group reference in Business Manager.',
+    'Find the owning product identified in the example in Business Manager. Review variants under Variations > Variation Products or variation groups under Variations > Variation Groups.',
+    'Confirm whether the referenced product should exist. If it exists but was omitted from the exports, include its definition before reassessing the finding.',
+    'If the association is unintended, lock the owning product for editing, select the association, and click Unassign. Do not delete the underlying product.',
   ],
   reviewPolicy: {
     importance: 'High',
@@ -406,13 +421,15 @@ export const VARIANT_DEFINITION_MISSING: CheckDefinition = {
 export const LINK_COMPONENT_MISSING: CheckDefinition = {
   group: 'product_setup',
   title: 'Bundle or set member definition is missing',
-  description: 'A bundle or set references a product not found in the data set.',
+  description: 'A bundle or product set references a product whose definition is missing from the supplied data set.',
   recommendation:
-    'Confirm the export includes all relevant base/storefront catalogs; then correct all bundles or sets with missing members.',
+    'Confirm the exports include the referenced product before changing bundle or product set membership in Business Manager.',
   errorCode: 'link_component_missing',
   steps: [
-    'Include all relevant base and storefront catalogs before changing product relationships.',
-    'If a referenced product is genuinely absent, correct the bundle or set membership in Business Manager.',
+    'Confirm that all relevant base and storefront catalogs were exported in full.',
+    "Find the owning bundle or product set identified in the example in Business Manager. Review bundle components under Bundles > Bundled Products or set members on the product set's Products tab.",
+    'Confirm whether the referenced product should exist. If it exists but was omitted from the exports, include its definition before reassessing the finding.',
+    'If the membership is unintended, lock the owning bundle or product set for editing, select the association in the corresponding list, and click Delete. Do not delete the underlying product.',
   ],
   reviewPolicy: {
     importance: 'High',
@@ -426,12 +443,13 @@ export const LINK_COMPONENT_MISSING: CheckDefinition = {
 export const CATEGORY_DUPLICATE: CheckDefinition = {
   group: 'exports',
   title: 'Category ID is defined more than once',
-  description: 'A catalog ID is found multiple times in the data set.',
-  recommendation: 'Check for overlapping files/snapshots before correcting duplicate native category definitions.',
+  description: 'A category ID is defined more than once within a catalog in the supplied data set.',
+  recommendation:
+    'Check for duplicate files or overlapping snapshots of the same catalog before changing category definitions.',
   errorCode: 'category_duplicate',
   steps: [
     'Check for duplicate files or overlapping snapshots of the same catalog.',
-    'If the duplicate is present in the original catalog, correct the category definitions in Business Manager and export again.',
+    'Use the catalog and category IDs in the example to locate the repeated definitions in the supplied files. Confirm which definition should be retained and provide a single, consistent catalog snapshot.',
   ],
   reviewPolicy: {
     importance: 'Medium',
@@ -484,13 +502,15 @@ export const CATEGORY_PRODUCT_UNKNOWN: CheckDefinition = {
 export const CATEGORY_MISSING_UNKNOWN: CheckDefinition = {
   group: 'search_and_selling',
   title: 'Product has no category assignment',
-  description: 'No category assignment was found for a product in the data.',
+  description:
+    'No category assignment was found for the identified product or its related base product, variants, or variation groups in the supplied data.',
   recommendation:
-    'Review whether this product should have a category assignment. Confirm the relevant exports were supplied before changing Business Manager.',
+    'Confirm the relevant exports were supplied, then review whether the identified product or a related product should have a category assignment in Business Manager.',
   errorCode: 'category_missing_unknown',
   steps: [
     'Confirm the relevant catalogs and category assignments were included in the exports.',
-    'Review whether this family should have a category assignment before changing Business Manager.',
+    'Find the product identified in the example in Business Manager. Review its category assignments and those of its related base product, variants, or variation groups.',
+    'Confirm whether a category assignment is intended. An assignment on a related product can satisfy this check; do not assign every variant solely to clear the finding.',
   ],
   reviewPolicy: {
     importance: 'Medium',
@@ -503,19 +523,17 @@ export const CATEGORY_MISSING_UNKNOWN: CheckDefinition = {
 export const PRODUCT_NAME_MISSING: CheckDefinition = {
   group: 'product_information',
   title: 'Missing Product Name',
-  description: 'The product name is absent for a locale. Variant inheritance is taken into account..',
+  description: 'A product is missing a name. Variant/group inheritance has been taken into account.',
   recommendation: 'Update product in Business Manager to include a product name.',
   errorCode: 'product_name_missing',
   steps: [
     'Find the product in Business Manager',
-    'Select the indicated locale',
-    'Confirm inheritance and language fallback settings',
     'After confirming the product name is missing, fill in the product name.',
   ],
   reviewPolicy: {
     importance: 'High',
     potentialImpact:
-      'Agentic commerce search uses product name to improve search results. A missing name may lower the quality of contextual search results..',
+      'Agentic commerce search uses product name to improve search results. A missing name may lower the quality of contextual search results.',
     actionKind: 'check_in_bm',
   },
   blocking: false,
@@ -525,14 +543,13 @@ export const CONTENT_SHORT_DESCRIPTION_COVERAGE: CheckDefinition = {
   group: 'product_information',
   title: 'Missing Description',
   description:
-    'A product is missing a description for a locale. Variant/group inheritance has been taken into account.',
-  recommendation: 'Confirm the product has product details for the locale.',
+    'A product is missing a description. Variant/group inheritance has been taken into account. An empty description may not indicate an error as some sites use a different field for describing a product.',
+  recommendation: 'Confirm the product has product description if needed.',
   errorCode: 'content_short_description_coverage',
   steps: [
-    'Find the product in Business Manager',
-    'Select the indicated locale',
-    'Confirm inheritance and language fallback settings',
-    'After confirming the Description field is empty or only whitespace, fill in the description.',
+    'Find the product in Business Manager.',
+    'Review the product with the site owner and confirm whether the description should be populated.',
+    'After confirming the Description field should have a value and is empty or only whitespace, fill in the description.',
   ],
   reviewPolicy: {
     importance: 'Medium',
@@ -547,14 +564,13 @@ export const CONTENT_LONG_DESCRIPTION_COVERAGE: CheckDefinition = {
   group: 'product_information',
   title: 'Missing Product Details',
   description:
-    'A product is missing product details for a locale. Variant/group inheritance has been taken into account.',
-  recommendation: 'Confirm the product has product details for the locale.',
+    'A product is missing product details. Variant/group inheritance has been taken into account. An empty product details field may not indicate an error as some sites use a different field for details of a product.',
+  recommendation: 'Confirm the product has product details.',
   errorCode: 'content_long_description_coverage',
   steps: [
-    'Find the product in Business Manager',
-    'Select the indicated locale',
-    'Confirm inheritance and language fallback settings',
-    'After confirming the Product Details field is empty or only whitespace, fill in the details.',
+    'Find the product in Business Manager.',
+    'Review the product with the site owner and confirm whether the product details should be populated.',
+    'After confirming the Product Details field should have a value and is empty or only whitespace, fill in the details.',
   ],
   reviewPolicy: {
     importance: 'Medium',
@@ -965,12 +981,15 @@ export const VARIATION_DEFINITION_INVALID: CheckDefinition = {
   group: 'product_setup',
   title: 'Variation definitions are empty, repeated or inconsistent',
   description: 'A supplied base product has empty or repeated variation dimension identifiers or allowed-value IDs.',
-  recommendation:
-    "In Business Manager, open the base product's Variations tab and review its local/shared variation attributes. Confirm the original exports are complete and from one snapshot, then correct genuinely empty or repeated dimension identifiers or value definitions.",
+  recommendation: "In Business Manager, open the base product's Variations tab and review the variation attributes.",
   errorCode: 'variation_definition_invalid',
   steps: [
-    "In Business Manager, open the base product's Variations tab and review its local/shared variation attributes.",
-    'Confirm the original exports are complete and from one snapshot, then correct genuinely empty or repeated dimension identifiers or value definitions.',
+    'Confirm the original exports are complete and from one snapshot. If not, export the site again and rerun the checks.',
+    'See the example for the product, failure reason and available identifiers.',
+    'Find the product in Business Manager.',
+    "Open the product's Variations tab.",
+    'Review the variation attributes.',
+    'Correct the missing or repeated identifiers, or invalid value definitions.',
   ],
   reviewPolicy: {
     importance: 'Medium',
