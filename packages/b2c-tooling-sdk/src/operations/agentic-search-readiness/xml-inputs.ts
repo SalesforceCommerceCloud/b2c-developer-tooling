@@ -1453,6 +1453,13 @@ async function statOrNull(target: string): Promise<null | Stats> {
 
 const WINDOWS = nodePath.sep === '\\';
 
+/** Removes trailing "/" and "\" characters, without a regular expression that backtracks on long runs. */
+function trimTrailingSeparators(value: string): string {
+  let end = value.length;
+  while (end > 0 && (value[end - 1] === '/' || value[end - 1] === '\\')) end--;
+  return value.slice(0, end);
+}
+
 /**
  * A path in the lexical form a file system path object holds: repeated
  * separators, "." components and trailing separators removed, ".." kept.
@@ -1460,7 +1467,7 @@ const WINDOWS = nodePath.sep === '\\';
 function normalizeInputPath(value: string): string {
   if (WINDOWS) {
     const normalized = nodePath.normalize(value);
-    return normalized.length > 3 ? normalized.replace(/[\\/]+$/, '') : normalized;
+    return normalized.length > 3 ? trimTrailingSeparators(normalized) : normalized;
   }
   const joined = value
     .split('/')
