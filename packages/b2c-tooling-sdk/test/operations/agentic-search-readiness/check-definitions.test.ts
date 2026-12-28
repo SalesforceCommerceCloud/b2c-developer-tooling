@@ -67,6 +67,7 @@ const CANONICAL_CODES = [
   'price_parent_cycle',
   'price_parent_missing',
   'price_base_qty_one_missing',
+  'variation_attribute_missing',
   'variation_definition_invalid',
   'variation_value_missing',
   'variation_value_invalid',
@@ -86,10 +87,10 @@ function definitionFor(id: string): CheckDefinition {
 
 describe('operations/agentic-search-readiness/check-definitions', () => {
   describe('CheckDefinitionTests', () => {
-    it('registers all 59 canonical error codes as the sole registry keys', () => {
+    it('registers all 60 canonical error codes as the sole registry keys', () => {
       expect([...CHECK_DEFINITIONS.keys()]).to.deep.equal(CANONICAL_CODES);
       for (const [code, definition] of CHECK_DEFINITIONS) expect(definition.errorCode).to.equal(code);
-      expect(CHECK_DEFINITIONS.size).to.equal(59);
+      expect(CHECK_DEFINITIONS.size).to.equal(60);
     });
 
     it('exports each registered definition under its uppercase canonical error code', () => {

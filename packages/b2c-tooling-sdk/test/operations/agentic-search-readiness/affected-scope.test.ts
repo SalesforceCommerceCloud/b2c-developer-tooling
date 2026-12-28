@@ -147,6 +147,27 @@ describe('search-readiness affected scope', () => {
     expect(result.occurrence_count).to.equal(0);
   });
 
+  it('preserves assessed scope and requests missing information for a partial result', () => {
+    const metrics = new ScopeMetrics();
+    metrics.inspect('p');
+    const check = new CheckResult({
+      definition: DEFINITION,
+      status: 'partial',
+      description: 'Some comparisons remain unverified.',
+      missingInputs: ['Export the remaining products.'],
+      affectedScope: metrics.summary(0),
+    });
+    const result = check.toJson();
+    expect(result.status).to.equal('partial');
+    expect(result.affected_scope.assessed_count).to.equal(1);
+    expect(result.affected_scope.affected_count).to.equal(0);
+    expect(result.missing_inputs).to.deep.equal(['Export the remaining products.']);
+    expect(result.customer_advice.action_kind).to.equal('provide_information');
+    expect(result.customer_advice.importance).to.equal(null);
+    expect(result.priority).to.equal('WARNING');
+    expect(check.with({description: 'Updated description'}).status).to.equal('partial');
+  });
+
   it('never turns legacy unstructured counts into product counts', () => {
     const result = new CheckResult({
       definition: DEFINITION,

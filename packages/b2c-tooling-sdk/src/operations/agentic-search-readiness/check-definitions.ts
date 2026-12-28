@@ -977,6 +977,26 @@ export const PRICE_BASE_QTY_ONE_MISSING: CheckDefinition = {
   blocking: false,
 };
 
+export const VARIATION_ATTRIBUTE_MISSING: CheckDefinition = {
+  group: 'product_setup',
+  title: 'A variation family has no variation attribute definitions',
+  description:
+    'A supplied base product declares variants or variation groups but supplies no variation attribute definitions. This finding describes the exports, not the live Business Manager configuration.',
+  recommendation:
+    'Verify the exports are complete, then review the indicated base product in Business Manager. Supply its local or shared variation attribute declarations before comparing variant values.',
+  errorCode: 'variation_attribute_missing',
+  steps: [
+    'Confirm the supplied catalog exports are complete and from one snapshot.',
+    "Open the indicated base product's Variations tab in Business Manager and verify its local or shared variation attributes. Correct genuinely missing declarations, then export fresh files.",
+  ],
+  reviewPolicy: {
+    importance: 'Medium',
+    potentialImpact: 'Missing variation definitions prevent interpreting product options and comparing variant values.',
+    actionKind: 'check_in_bm',
+  },
+  blocking: false,
+};
+
 export const VARIATION_DEFINITION_INVALID: CheckDefinition = {
   group: 'product_setup',
   title: 'Variation definitions are empty, repeated or inconsistent',
@@ -1254,6 +1274,7 @@ export const CHECK_DEFINITIONS: ReadonlyMap<string, CheckDefinition> = new Map(
     PRICE_PARENT_CYCLE,
     PRICE_PARENT_MISSING,
     PRICE_BASE_QTY_ONE_MISSING,
+    VARIATION_ATTRIBUTE_MISSING,
     VARIATION_DEFINITION_INVALID,
     VARIATION_VALUE_MISSING,
     VARIATION_VALUE_INVALID,

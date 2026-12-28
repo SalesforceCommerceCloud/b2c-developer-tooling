@@ -15,6 +15,7 @@
 import {getOrCreate, repr, sortedStrings, strip, tupleKey, unique} from './compat.js';
 import {
   CHECK_DEFINITIONS,
+  VARIATION_ATTRIBUTE_MISSING,
   VARIATION_COMBINATION_DUPLICATE,
   VARIATION_DEFINITION_INVALID,
   VARIATION_GROUP_MISMATCH,
@@ -38,6 +39,7 @@ import {buildSourceScope, relationshipScopeGap} from './source-scope.js';
 export const GUIDANCE_ADDITIONS: ReadonlyMap<string, CheckDefinition> = new Map(
   [
     'variation_definition_invalid',
+    'variation_attribute_missing',
     'variation_value_missing',
     'variation_value_invalid',
     'variation_combination_duplicate',
@@ -150,65 +152,111 @@ function resolveDimensions(
   return {dimensions, findings, gaps: unique(gaps)};
 }
 
-type Selection = {state: 'known'; value: string} | {state: 'missing' | 'unknown'; value: null};
+type VariationValue =
+  | {state: 'known'; value: string}
+  | {state: 'missing'; value: null}
+  | {state: 'unknown'; value: null};
 
-const UNKNOWN: Selection = {state: 'unknown', value: null};
+const UNKNOWN: VariationValue = {state: 'unknown', value: null};
 
 function nonBlank(values: readonly string[]): string[] {
   return values.filter((value) => strip(value) !== '');
 }
 
 /** Resolves exported context values; metadata enum defaults are not product values. */
-function selection(definitions: Product[], attribute: string, siteId: string): Selection {
-  const selections: string[] = [];
-  let emptyObservation = false;
-  for (const product of definitions) {
-    const records = product.customAttributeRecords.filter((record) => record.attributeId === attribute);
-    let observed: boolean;
-    let variants: Map<string, string[]>;
-    if (records.length > 0) {
-      observed = true;
-      let matching = records.filter((record) => siteId && record.siteId === siteId);
-      if (matching.length === 0) matching = records.filter((record) => record.siteId === 'default');
-      if (matching.length === 0) return UNKNOWN;
-      variants = new Map(matching.map((record) => [tupleKey(nonBlank(record.values)), nonBlank(record.values)]));
-    } else {
-      const localized = product.customAttributes.get(attribute) ?? new Map<string, string[]>();
-      observed = product.customAttributes.has(attribute);
-      variants = new Map([...localized.values()].map((values) => [tupleKey(nonBlank(values)), nonBlank(values)]));
-      if (variants.size > 1) return UNKNOWN;
+function resolveVariationValues(
+  definitions: Product[],
+  attributeIds: string[],
+  siteId: string,
+): Map<string, VariationValue> {
+  const requested = new Set(attributeIds);
+  const indexedDefinitions = definitions.map((product) => {
+    const attrsById = new Map<string, Product['customAttributeRecords']>();
+    for (const record of product.customAttributeRecords) {
+      if (requested.has(record.attributeId)) {
+        getOrCreate(attrsById, record.attributeId, () => []).push(record);
+      }
     }
-    if (records.length > 0 && variants.size !== 1) return UNKNOWN;
-    const values = variants.size > 0 ? [...variants.values()][0] : [];
-    if (new Set(values).size > 1) return UNKNOWN;
-    if (values.length > 0) selections.push(values[0]);
-    else if (observed) emptyObservation = true;
+    return {product, attrsById};
+  });
+
+  return new Map(
+    [...requested].map((attributeId): [string, VariationValue] => {
+      const result = resolveValue(attributeId);
+      return [attributeId, result];
+    }),
+  );
+
+  function resolveValue(attributeId: string): VariationValue {
+    const selections: string[] = [];
+    let emptyObservation = false;
+    for (const {product, attrsById} of indexedDefinitions) {
+      const attrs = attrsById.get(attributeId) ?? [];
+      let observed: boolean;
+      let distinctValueLists: Map<string, string[]>;
+      if (attrs.length > 0) {
+        // The attribute ID was found
+        observed = true;
+        let matching = attrs.filter((record) => siteId && record.siteId === siteId);
+        if (matching.length === 0) matching = attrs.filter((record) => record.siteId === 'default');
+        if (matching.length === 0) return UNKNOWN;
+        distinctValueLists = new Map(
+          matching.map((record) => [tupleKey(nonBlank(record.values)), nonBlank(record.values)]),
+        );
+      } else {
+        // The attribute ID could not be found
+        const localized = product.customAttributes.get(attributeId) ?? new Map<string, string[]>();
+        observed = product.customAttributes.has(attributeId);
+        distinctValueLists = new Map(
+          [...localized.values()].map((values) => [tupleKey(nonBlank(values)), nonBlank(values)]),
+        );
+        if (distinctValueLists.size > 1) return UNKNOWN;
+      }
+      if (attrs.length > 0 && distinctValueLists.size !== 1) return UNKNOWN;
+      const values = distinctValueLists.size > 0 ? [...distinctValueLists.values()][0] : [];
+      if (new Set(values).size > 1) return UNKNOWN;
+      if (values.length > 0) selections.push(values[0]);
+      else if (observed) emptyObservation = true;
+    }
+    if (new Set(selections).size > 1 || (selections.length > 0 && emptyObservation)) return UNKNOWN;
+    if (selections.length > 0) return {state: 'known', value: selections[0]};
+    return {state: 'missing', value: null};
   }
-  if (new Set(selections).size > 1 || (selections.length > 0 && emptyObservation)) return UNKNOWN;
-  if (selections.length > 0) return {state: 'known', value: selections[0]};
-  return {state: 'missing', value: null};
 }
 
 /**
  * Builds one variation check result from its examples and gaps. Examples are sorted and deduplicated;
- * without examples, gaps leave the check not assessed.
+ * without examples, gaps distinguish partial from wholly unassessed comparisons.
  */
 export function createResult(
   definition: CheckDefinition,
   findings: string[],
   gaps: string[],
   metrics: ScopeMetrics,
-  options: {findingStatus?: 'failed' | 'review'; scopeNotes?: string[]} = {},
+  options: {findingStatus?: 'failed' | 'review'; scopeNotes?: string[]; excludedFamilies?: string[]} = {},
 ): CheckResult {
   const examples = sortedStrings(new Set(findings));
   const missing = unique(gaps);
+  const exclusions = options.excludedFamilies ?? [];
+  const exclusionNotes =
+    exclusions.length > 0
+      ? [
+          `Excluded ${exclusions.length} base-product ${exclusions.length === 1 ? 'family' : 'families'} (examples: ${sortedStrings(exclusions).slice(0, 10).map(repr).join(', ')}): missing variation definitions are reported by ${VARIATION_ATTRIBUTE_MISSING.errorCode}; they are not compared here.`,
+        ]
+      : [];
+  if (exclusions.length > 0 && metrics.assessed.size === 0) missing.push(...exclusionNotes);
+  if (exclusions.length > 0) {
+    metrics.excluded ??= new Set();
+    for (const id of exclusions) metrics.excluded.add(id);
+  }
   let status: CheckStatus;
   if (examples.length > 0) status = options.findingStatus ?? 'failed';
-  else if (missing.length > 0) status = 'not_assessed';
+  else if (missing.length > 0) status = metrics.assessed.size > 0 ? 'partial' : 'not_assessed';
   else status = metrics.assessed.size > 0 ? 'passed' : 'not_applicable';
   const descriptions: Record<string, string> = {
     failed: definition.description,
     review: definition.description,
+    partial: 'No issues found in assessed comparisons; however, other comparisons remain unverified.',
     not_assessed: `Not assessed: ${missing.join('; ')}`,
     passed:
       'No issue found in the assessed supplied base-product families; omitted catalogs and live data were not assessed.',
@@ -220,7 +268,9 @@ export function createResult(
     description: descriptions[status],
     findings: examples.length > 0 ? [{examples: examples.slice(0, 10), count: examples.length}] : [],
     missingInputs: missing,
-    affectedScope: metrics.summary(examples.length, {scopeNotes: [...missing, ...(options.scopeNotes ?? [])]}),
+    affectedScope: metrics.summary(examples.length, {
+      scopeNotes: [...missing, ...exclusionNotes, ...(options.scopeNotes ?? [])],
+    }),
     affectedEntities: examples.length > 0 ? metrics.entities() : [],
   });
 }
@@ -232,10 +282,16 @@ function familyMetrics(): ScopeMetrics {
   return new ScopeMetrics({unit: 'product_families', basis: BASIS});
 }
 
-/** Runs the five variation checks (definition, missing value, invalid value, duplicate combination, group mismatch). */
+/** Runs definition presence, definition validity, and variation value and relationship checks. */
 export function runVariationChecks(dataset: Dataset): CheckResult[] {
   const catalogs = dataset.catalogs;
   const scope = buildSourceScope(dataset);
+
+  const definitionMissingFindings: string[] = [];
+  const definitionMissingGaps: string[] = [];
+  const definitionMissingMetrics = familyMetrics();
+  const excludedFamilies: string[] = [];
+  const excludedGroupFamilies: string[] = [];
 
   const definitionFindings: string[] = [];
   const definitionGaps: string[] = [];
@@ -255,8 +311,9 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
 
   const valueGaps = [valueMissingGaps, valueInvalidGaps, combinationDuplicateGaps, groupMismatchGaps];
   const comparisonGaps = [valueInvalidGaps, combinationDuplicateGaps, groupMismatchGaps];
-  const allGaps = [definitionGaps, ...valueGaps];
+  const allGaps = [definitionMissingGaps, definitionGaps, ...valueGaps];
   const allMetrics = [
+    definitionMissingMetrics,
     definitionMetrics,
     valueMissingMetrics,
     valueInvalidMetrics,
@@ -285,18 +342,59 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
   );
   const repeated = (product: Product): boolean =>
     (counts.get(tupleKey([product.catalogId, product.productId])) ?? 0) > 1;
-  const groupIds = new Set([...definitions.values()].flatMap((products) => products.flatMap((p) => p.variationGroups)));
+  const referencedGroupIds = new Set(
+    [...definitions.values()].flatMap((products) => products.flatMap((p) => p.variationGroups)),
+  );
+  const groupIds = new Set<string>();
+  for (const products of definitions.values()) {
+    for (const product of products) {
+      if (['variation-group', 'variation_group', 'variationgroup'].includes(product.productType.toLowerCase())) {
+        groupIds.add(product.productId);
+      }
+    }
+  }
+  const allGroupIds = new Set([...referencedGroupIds, ...groupIds]);
   const represented = new Set<string>();
   for (const members of scope.members.values()) for (const productId of members) represented.add(productId);
   for (const products of scope.contentDefinitions.values()) for (const p of products) represented.add(p.productId);
-  const masters = sortedStrings(
+  // Source scope omits master shells whose children are all groups, including omitted group exports.
+  const storefrontIds = new Set(
+    catalogs
+      .filter((catalog) => catalog.catalogId === site?.catalogId)
+      .flatMap((catalog) => [
+        ...catalog.products.map((product) => product.productId),
+        ...catalog.assignments.map(([id]) => id),
+      ]),
+  );
+  for (const catalog of catalogs) {
+    for (const product of catalog.products) {
+      if (scope.offline.has(product.productId) || product.variationGroups.length === 0) continue;
+      const siteConnected =
+        !site ||
+        !site.catalogId ||
+        storefrontIds.has(product.productId) ||
+        product.variationGroups.some((id) => storefrontIds.has(id));
+      if (siteConnected) represented.add(product.productId);
+    }
+  }
+
+  // Variation groups with no base products
+  for (const groupId of allGroupIds) {
+    if (!represented.has(groupId) || referencedGroupIds.has(groupId)) continue;
+    for (const gaps of allGaps)
+      gaps.push(
+        `Supply the base product that references variation group ${repr(groupId)}, including its variation attribute definitions.`,
+      );
+  }
+
+  const baseProductIds = sortedStrings(
     new Set(
       catalogs.flatMap((catalog) =>
         catalog.products
           .filter(
             (p) =>
               represented.has(p.productId) &&
-              !groupIds.has(p.productId) &&
+              !allGroupIds.has(p.productId) &&
               (p.variants.length > 0 || p.variationGroups.length > 0 || p.variationAttributes.length > 0),
           )
           .map((p) => p.productId),
@@ -319,111 +417,209 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
   }
   for (const gaps of allGaps) gaps.push(...ambiguousScope);
 
-  for (const masterId of masters) {
+  for (const baseProductId of baseProductIds) {
     if (ambiguousScope.length > 0) continue;
-    const family = definitionsOf(masterId);
-    const declarations = family.filter((p) => p.variationAttributes.length > 0);
-    const variants = new Set(family.flatMap((p) => p.variants));
-    const groups = new Set(family.flatMap((p) => p.variationGroups));
+    const baseProducts = definitionsOf(baseProductId);
+    const declarations = baseProducts.filter((p) => p.variationAttributes.length > 0);
+    const groups = new Set(baseProducts.flatMap((p) => p.variationGroups));
+    const familyValueGaps = groups.size > 0 ? valueGaps : valueGaps.filter((gaps) => gaps !== groupMismatchGaps);
+    const familyGaps = [definitionGaps, ...familyValueGaps];
+    const familyComparisonGaps = groups.size > 0 ? comparisonGaps : [valueInvalidGaps, combinationDuplicateGaps];
+
+    const variants = new Set(baseProducts.flatMap((p) => p.variants));
     for (const groupId of groups)
       for (const group of definitionsOf(groupId)) for (const v of group.variants) variants.add(v);
-    const ambiguousFamily = family.some(repeated);
-    const ambiguousGroups = [...groups].some(
-      (groupId) => relationshipScopeGap(definitionsOf(groupId)).length > 0 || definitionsOf(groupId).some(repeated),
-    );
+
+    const ambiguityGaps: string[] = [];
+
+    const repeatedBaseCatalogIds = sortedStrings(new Set(baseProducts.filter(repeated).map((p) => p.catalogId)));
+    for (const catalogId of repeatedBaseCatalogIds) {
+      ambiguityGaps.push(
+        `Base product ${repr(baseProductId)} appears more than once in supplied catalog ${repr(catalogId)}. Supply one matching export snapshot with one record per product ID in each catalog.`,
+      );
+    }
+
+    for (const groupId of sortedStrings(groups)) {
+      const groupProducts = definitionsOf(groupId);
+      const repeatedGroupCatalogIds = sortedStrings(new Set(groupProducts.filter(repeated).map((p) => p.catalogId)));
+
+      for (const catalogId of repeatedGroupCatalogIds) {
+        ambiguityGaps.push(
+          `Variation group ${repr(groupId)} appears more than once in supplied catalog ${repr(catalogId)}. Supply one matching export snapshot with one record per product ID in each catalog.`,
+        );
+      }
+
+      if (relationshipScopeGap(groupProducts).length > 0) {
+        ambiguityGaps.push(
+          `Supplied records for variation group ${repr(groupId)} list different product relationships. Export matching files with consistent relationships.`,
+        );
+      }
+    }
+
     const metadataSignatures = new Set(
       declarations.map((p) => sortedStrings(p.variationAttributes.map(signature)).join('\u0000')),
     );
-    if (ambiguousFamily || ambiguousGroups || metadataSignatures.size > 1 || relationshipScopeGap(family).length > 0) {
-      for (const gaps of allGaps) {
-        gaps.push(`Unambiguous native definitions and variation relationships for base product ${repr(masterId)}`);
+    if (metadataSignatures.size > 1) {
+      ambiguityGaps.push(
+        `Supplied records for base product ${repr(baseProductId)} contain different variation attribute definitions. Export matching files with consistent definitions.`,
+      );
+    }
+
+    if (relationshipScopeGap(baseProducts).length > 0) {
+      ambiguityGaps.push(
+        `Supplied records for base product ${repr(baseProductId)} list different product relationships. Export matching files with consistent relationships.`,
+      );
+    }
+
+    if (ambiguityGaps.length > 0) {
+      for (const gaps of [definitionMissingGaps, ...familyGaps]) {
+        gaps.push(...ambiguityGaps);
       }
       continue;
     }
+
+    const presenceContext = {catalogId: baseProducts[0].catalogId, siteId};
+    definitionMissingMetrics.inspect(baseProductId, presenceContext);
     if (declarations.length === 0) {
-      for (const gaps of allGaps) {
-        gaps.push(`Review product ${repr(masterId)} and provide the variation attribute definitions`);
-      }
+      definitionMissingFindings.push(
+        `${baseProductId}: variants or variation groups are declared without variation attribute definitions in the supplied exports`,
+      );
+      definitionMissingMetrics.flag(baseProductId, {...presenceContext, source: baseProducts[0].source});
+      excludedFamilies.push(baseProductId);
+      if (groups.size > 0) excludedGroupFamilies.push(baseProductId);
       continue;
     }
+
     const resolved = declarations.map((p) => resolveDimensions(p, catalogs));
-    const dimensions = resolved[0].dimensions;
     const resolvedFindings = resolved.flatMap((r) => r.findings);
     const resolvedGaps = resolved.flatMap((r) => r.gaps);
     const dimensionSets = new Set(
       resolved.map((r) => sortedStrings(new Set(r.dimensions.map(dimensionKey))).join('\u0000')),
     );
     if (dimensionSets.size > 1) {
-      for (const gaps of allGaps) {
+      for (const gaps of familyGaps) {
         gaps.push(
-          `Unambiguous resolved variation dimensions across supplied catalogs for base product ${repr(masterId)}`,
+          `Supplied catalogs disagree on the variation attributes or allowed values for base product ${repr(baseProductId)}. Export matching files with consistent definitions.`,
         );
       }
       definitionGaps.push(...resolvedGaps);
       continue;
     }
+
+    const dimensions = resolved[0].dimensions;
     const familyContext = {catalogId: declarations[0].catalogId, siteId};
-    if (resolvedGaps.length === 0) definitionMetrics.inspect(masterId, familyContext);
-    if (resolvedFindings.length > 0) definitionMetrics.flag(masterId, familyContext);
+    const valueCheckGaps: string[] = [];
+
+    if (resolvedGaps.length === 0) definitionMetrics.inspect(baseProductId, familyContext);
+
+    if (resolvedFindings.length > 0) definitionMetrics.flag(baseProductId, familyContext);
+
     definitionFindings.push(...resolvedFindings);
     definitionGaps.push(...resolvedGaps);
-    if (resolvedFindings.length > 0 || resolvedGaps.length > 0 || dimensions.length === 0) {
-      for (const gaps of valueGaps) {
-        gaps.push(`Complete valid unambiguous variation dimensions for base product ${repr(masterId)}`);
+
+    if (resolvedFindings.length > 0) {
+      valueCheckGaps.push(
+        `Variant and group values cannot be checked because the variation attribute definitions for base product ${repr(baseProductId)} contain errors.`,
+      );
+    }
+
+    if (resolvedGaps.length > 0) {
+      valueCheckGaps.push(
+        `Variant and group values cannot be checked because information needed to interpret the variation attribute definitions for base product ${repr(baseProductId)} is missing or conflicting.`,
+      );
+    }
+
+    if (dimensions.length === 0 && valueCheckGaps.length === 0) {
+      valueCheckGaps.push(
+        `Variant and group values cannot be checked because no usable variation attributes could be determined for base product ${repr(baseProductId)}.`,
+      );
+    }
+
+    if (valueCheckGaps.length > 0) {
+      for (const gaps of familyValueGaps) {
+        gaps.push(...valueCheckGaps);
       }
       continue;
     }
+
     const selected = new Map<string, Map<string, string>>();
+    const attributeIds = dimensions.map((dimension) => dimension.attributeId);
+    let baseVariationValues: Map<string, VariationValue> | undefined;
     for (const childId of sortedStrings(new Set([...variants, ...groups]))) {
-      const isGroup = groups.has(childId);
       if (scope.offline.has(childId)) continue;
+
+      const isGroup = groups.has(childId);
       const children = definitionsOf(childId);
-      if (children.length === 0 || children.some(repeated)) {
-        for (const gaps of valueGaps) {
-          gaps.push(`One complete unambiguous definition for referenced product ${repr(childId)}`);
+      const repeatedCatalogIds = sortedStrings(new Set(children.filter(repeated).map((p) => p.catalogId)));
+
+      if (children.length === 0) {
+        for (const gaps of familyValueGaps) {
+          gaps.push(
+            `Referenced product ${repr(childId)} is missing from the supplied exports. Supply an export that includes this product.`,
+          );
         }
         continue;
       }
+
+      if (repeatedCatalogIds.length > 0) {
+        for (const catalogId of repeatedCatalogIds) {
+          for (const gaps of familyValueGaps) {
+            gaps.push(
+              `Referenced product ${repr(childId)} appears more than once in supplied catalog ${repr(catalogId)}. Supply one matching export snapshot with one record per product ID in each catalog.`,
+            );
+          }
+        }
+        continue;
+      }
+
       const childValues = new Map<string, string>();
+      const variationValues = resolveVariationValues(children, attributeIds, siteId);
       selected.set(childId, childValues);
       const child = children[0];
       for (const dimension of dimensions) {
-        let result = selection(children, dimension.attributeId, siteId);
-        if (result.state === 'missing' && !isGroup) {
+        let variationValueResult = variationValues.get(dimension.attributeId)!;
+        if (variationValueResult.state === 'missing' && !isGroup) {
           // Native Variant.custom falls back to the base product. An absent own value is not proof that the
           // effective value is absent when the supplied base defines it.
-          result = selection(family, dimension.attributeId, siteId);
+          baseVariationValues ??= resolveVariationValues(baseProducts, attributeIds, siteId);
+          variationValueResult = baseVariationValues.get(dimension.attributeId)!;
         }
-        if (result.state === 'unknown') {
-          for (const gaps of valueGaps) {
+
+        if (variationValueResult.state === 'unknown') {
+          for (const gaps of familyValueGaps) {
             gaps.push(
-              `Unambiguous exported/default value for ${repr(childId)}, dimension ${repr(dimension.variationId)}`,
+              `The value of variation attribute ${repr(dimension.variationId)} for product ${repr(childId)} cannot be determined from the supplied records. Supply matching exports with a single consistent value for the selected site.`,
             );
           }
           continue;
         }
-        if (result.state === 'missing') {
+
+        if (variationValueResult.state === 'missing') {
           if (!isGroup) {
             valueMissingFindings.push(
-              `${masterId}/${childId}: ${dimension.variationId} is absent from the supplied exports after base fallback`,
+              `${baseProductId}/${childId}: ${dimension.variationId} is absent from the supplied exports, even after checking the base product for a fallback value.`,
             );
-            valueMissingMetrics.flag(masterId, {
+            valueMissingMetrics.flag(baseProductId, {
               catalogId: child.catalogId,
               siteId,
               attributeId: dimension.attributeId,
               productId: childId,
               source: child.source,
             });
-            valueInvalidGaps.push(`An exported value for ${repr(childId)}, dimension ${repr(dimension.variationId)}`);
-            combinationDuplicateGaps.push(`Complete dimension values for supplied variant ${repr(childId)}`);
+            valueInvalidGaps.push(
+              `Variant ${repr(childId)} cannot be checked for invalid variation values because variation attribute ${repr(dimension.variationId)} is missing from the supplied exports, even after checking the base product for a fallback value.`,
+            );
+            combinationDuplicateGaps.push(
+              `Variant ${repr(childId)} cannot be checked for duplicate variation combinations because a variation attribute value is missing from the supplied exports, even after checking the base product for a fallback value.`,
+            );
           }
           continue; // A group intentionally specifies only a subset.
         }
-        if (result.state !== 'known') continue;
-        const value = result.value;
+
+        const value = variationValueResult.value;
         childValues.set(dimension.attributeId, value);
         if (!isGroup) {
-          valueMissingMetrics.inspect(masterId, {
+          valueMissingMetrics.inspect(baseProductId, {
             catalogId: child.catalogId,
             siteId,
             attributeId: dimension.attributeId,
@@ -431,19 +627,19 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
         }
         if (dimension.allowed === null) {
           valueInvalidGaps.push(
-            `Explicit allowed values for ${repr(masterId)}, dimension ${repr(dimension.variationId)}`,
+            `Values for variation attribute ${repr(dimension.variationId)} cannot be validated because the supplied exports do not list allowed values for base product ${repr(baseProductId)}.`,
           );
         } else if (!dimension.allowed.has(value)) {
           if ([...dimension.allowed].some((allowed) => possiblySameInteger(value, allowed))) {
-            for (const gaps of comparisonGaps) {
+            for (const gaps of familyComparisonGaps) {
               gaps.push(`Confirmed string/integer comparison semantics for dimension ${repr(dimension.variationId)}`);
             }
             childValues.delete(dimension.attributeId);
           } else {
             valueInvalidFindings.push(
-              `${masterId}/${childId}: ${dimension.variationId}=${repr(value)} is outside the explicit allowed values in the supplied exports`,
+              `${baseProductId}/${childId}: ${dimension.variationId}=${repr(value)} is outside the explicit allowed values in the supplied exports`,
             );
-            valueInvalidMetrics.flag(masterId, {
+            valueInvalidMetrics.flag(baseProductId, {
               catalogId: child.catalogId,
               siteId,
               attributeId: dimension.attributeId,
@@ -453,7 +649,7 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
           }
         }
         if (dimension.allowed !== null && childValues.has(dimension.attributeId)) {
-          valueInvalidMetrics.inspect(masterId, {
+          valueInvalidMetrics.inspect(baseProductId, {
             catalogId: child.catalogId,
             siteId,
             attributeId: dimension.attributeId,
@@ -470,13 +666,13 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
       }
     }
     if ([...combinations.values()].reduce((total, entry) => total + entry.ids.length, 0) > 1) {
-      combinationDuplicateMetrics.inspect(masterId, familyContext);
+      combinationDuplicateMetrics.inspect(baseProductId, familyContext);
     }
     for (const {combination, ids} of combinations.values()) {
       if (ids.length <= 1) continue;
       for (const variantId of ids) {
         const product = definitionsOf(variantId)[0];
-        combinationDuplicateMetrics.flag(masterId, {
+        combinationDuplicateMetrics.flag(baseProductId, {
           siteId,
           productId: variantId,
           catalogId: product.catalogId,
@@ -484,7 +680,7 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
         });
       }
       combinationDuplicateFindings.push(
-        `${masterId}: supplied variants ${ids.join(', ')} share ` +
+        `${baseProductId}: supplied variants ${ids.join(', ')} share ` +
           dimensions.map((dimension, index) => `${dimension.variationId}=${repr(combination[index])}`).join(', '),
       );
     }
@@ -497,23 +693,25 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
           const memberValue = memberValues.get(attribute);
           if (memberValue === undefined) {
             groupMismatchGaps.push(
-              `An unambiguous exported value for explicit group member ${repr(variantId)}, dimension ${repr(attribute)}`,
+              `Variant ${repr(variantId)} cannot be compared with variation group ${repr(groupId)} because its value for attribute ${repr(attribute)} could not be determined from the supplied exports.`,
             );
             continue;
           }
+
           if (memberValue !== restricted && possiblySameInteger(memberValue, restricted)) {
             groupMismatchGaps.push(
-              `Confirmed string/integer comparison semantics for group ${repr(groupId)}, dimension ${repr(attribute)}`,
+              `Variant ${repr(variantId)} and variation group ${repr(groupId)} have different text values for attribute ${repr(attribute)} that represent the same integer. Confirm whether this attribute should be compared as text or as an integer.`,
             );
             continue;
           }
+
           const product = definitionsOf(variantId)[0];
-          groupMismatchMetrics.inspect(masterId, {catalogId: product.catalogId, siteId, attributeId: attribute});
+          groupMismatchMetrics.inspect(baseProductId, {catalogId: product.catalogId, siteId, attributeId: attribute});
           if (memberValue !== restricted) {
             groupMismatchFindings.push(
-              `${masterId}/${groupId}: supplied linked variant ${variantId} has ${attribute}=${repr(memberValue)}, group requires ${repr(restricted)}`,
+              `${baseProductId}/${groupId}: supplied linked variant ${variantId} has ${attribute}=${repr(memberValue)}, group requires ${repr(restricted)}`,
             );
-            groupMismatchMetrics.flag(masterId, {
+            groupMismatchMetrics.flag(baseProductId, {
               siteId,
               attributeId: attribute,
               productId: variantId,
@@ -526,18 +724,39 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
     }
   }
   return [
-    createResult(VARIATION_DEFINITION_INVALID, definitionFindings, definitionGaps, definitionMetrics, {scopeNotes}),
-    createResult(VARIATION_VALUE_MISSING, valueMissingFindings, valueMissingGaps, valueMissingMetrics, {scopeNotes}),
-    createResult(VARIATION_VALUE_INVALID, valueInvalidFindings, valueInvalidGaps, valueInvalidMetrics, {scopeNotes}),
+    createResult(
+      VARIATION_ATTRIBUTE_MISSING,
+      definitionMissingFindings,
+      definitionMissingGaps,
+      definitionMissingMetrics,
+      {scopeNotes},
+    ),
+    createResult(VARIATION_DEFINITION_INVALID, definitionFindings, definitionGaps, definitionMetrics, {
+      scopeNotes,
+      excludedFamilies,
+    }),
+    createResult(VARIATION_VALUE_MISSING, valueMissingFindings, valueMissingGaps, valueMissingMetrics, {
+      scopeNotes,
+      excludedFamilies,
+    }),
+    createResult(VARIATION_VALUE_INVALID, valueInvalidFindings, valueInvalidGaps, valueInvalidMetrics, {
+      scopeNotes,
+      excludedFamilies,
+    }),
     createResult(
       VARIATION_COMBINATION_DUPLICATE,
       combinationDuplicateFindings,
       combinationDuplicateGaps,
       combinationDuplicateMetrics,
-      {findingStatus: 'review', scopeNotes},
+      {findingStatus: 'review', scopeNotes, excludedFamilies},
     ),
     createResult(VARIATION_GROUP_MISMATCH, groupMismatchFindings, groupMismatchGaps, groupMismatchMetrics, {
       scopeNotes,
-    }),
+      excludedFamilies: excludedGroupFamilies,
+    }).with(
+      groupMismatchMetrics.assessed.size === 0 && groupMismatchGaps.length === 0 && allGroupIds.size === 0
+        ? {description: 'No variation groups were represented in the supplied exports.'}
+        : {},
+    ),
   ];
 }

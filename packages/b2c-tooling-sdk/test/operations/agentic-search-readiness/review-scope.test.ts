@@ -7,9 +7,10 @@ import {expect} from 'chai';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import sinon from 'sinon';
 import {CHECK_DEFINITIONS} from '../../../src/operations/agentic-search-readiness/check-definitions.js';
 import {analyze, InputError} from '../../../src/operations/agentic-search-readiness/engine.js';
-import {CheckResult} from '../../../src/operations/agentic-search-readiness/model.js';
+import {CheckResult, type CheckStatus} from '../../../src/operations/agentic-search-readiness/model.js';
 import {loadInputs} from '../../../src/operations/agentic-search-readiness/xml-inputs.js';
 
 const STARTED_AT = new Date(Date.UTC(2026, 10, 17));
@@ -47,6 +48,41 @@ describe('operations/agentic-search-readiness/review-scope', () => {
   }
 
   describe('ReviewScopeTests', () => {
+    for (const [status, required] of [
+      ['partial', true],
+      ['partial', false],
+    ] as const) {
+      it(`counts ${status} results with gaps as incomplete ${required ? 'required' : 'optional'} coverage`, async () => {
+        const file = write('catalog.xml', '<catalog catalog-id="store"><product product-id="sku"/></catalog>');
+        const target = required ? 'missing_id' : 'variation_definition_invalid';
+        const original = CheckResult.prototype.toJson;
+        const serialize = sinon.stub(CheckResult.prototype, 'toJson').callsFake(function (this: CheckResult) {
+          const result = original.call(this);
+          return {
+            ...result,
+            status: (result.error_code === target ? status : 'passed') as CheckStatus,
+            findings: result.error_code === target && status !== 'partial' ? [{count: 1, examples: ['sku']}] : [],
+            missing_inputs: result.error_code === target ? ['Supply remaining source units.'] : [],
+            affected_scope: {
+              ...result.affected_scope,
+              assessed_count: 1,
+              affected_count: result.error_code === target && status !== 'partial' ? 1 : 0,
+            },
+          };
+        });
+        try {
+          const result = await review([file]);
+          expect(result.counts[status]).to.equal(1);
+          expect(result.all_registered_checks_assessed).to.equal(false);
+          expect(result.assessment_complete).to.equal(!required);
+          expect(result.review_scope.incomplete_check_ids).to.deep.equal(required ? [target] : []);
+          expect(result.review_scope.optional_unassessed_count).to.equal(required ? 0 : 1);
+        } finally {
+          serialize.restore();
+        }
+      });
+    }
+
     it('a missing reference is not required for the source review', async () => {
       const file = write(
         'catalog.xml',

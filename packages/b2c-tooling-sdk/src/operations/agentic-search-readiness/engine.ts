@@ -166,7 +166,7 @@ function reviewScope(dataset: Dataset, checks: ReportCheck[], gaps: string[]): R
   const incomplete = sortedStrings(
     [...required].filter((id) => {
       const check = available.get(id)!;
-      return check.status === 'not_assessed' || check.missing_inputs.length > 0;
+      return check.status === 'not_assessed' || check.status === 'partial' || check.missing_inputs.length > 0;
     }),
   );
   return {
@@ -175,7 +175,7 @@ function reviewScope(dataset: Dataset, checks: ReportCheck[], gaps: string[]): R
     incomplete_check_ids: incomplete,
     scope_gaps: [...new Set(gaps)],
     optional_unassessed_count: checks.filter(
-      (check) => check.status === 'not_assessed' && !required.has(check.error_code),
+      (check) => (check.status === 'not_assessed' || check.status === 'partial') && !required.has(check.error_code),
     ).length,
   };
 }
@@ -352,7 +352,9 @@ export async function analyze(parsed: DatasetParsingResult, options: AnalyzeOpti
     _affected_entities: affectedEntities,
     review_scope: scope,
     assessment_complete: scope.incomplete_check_ids.length === 0 && scope.scope_gaps.length === 0,
-    all_registered_checks_assessed: !serializedChecks.some((check) => check.status === 'not_assessed'),
+    all_registered_checks_assessed: !serializedChecks.some(
+      (check) => check.status === 'not_assessed' || check.status === 'partial',
+    ),
     measurements: {
       source_scope: sourceMeasurements,
       catalogs: selectedCatalogs.length,

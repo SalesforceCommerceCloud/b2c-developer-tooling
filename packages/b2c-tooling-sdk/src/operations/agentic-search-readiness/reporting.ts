@@ -180,6 +180,7 @@ function missingChecks(result: ReportInput): ReportCheckInput[] {
   return (result.checks ?? []).filter(
     (check) =>
       check.status === 'not_assessed' ||
+      check.status === 'partial' ||
       (required.has(check.error_code ?? '') && (check.missing_inputs ?? []).length > 0),
   );
 }
@@ -234,7 +235,7 @@ function reviewStatus(result: ReportInput, rows: FindingRow[]): [string, string]
     return [
       'Export review completed',
       'No findings were produced in the selected review.' +
-        (missing ? ' Additional checks remain unassessed; see the coverage limitations below.' : '') +
+        (missing ? ' Additional checks remain incomplete; see the coverage limitations below.' : '') +
         ' This does not certify overall Agentic Commerce Search readiness or model quality.',
     ];
   }
@@ -285,6 +286,14 @@ const SINGULAR_UNITS: Record<string, string> = {
   categories: 'category',
   'price entries': 'price entry',
 };
+
+/** The assessed portion of a partial check, without implying complete coverage. */
+export function partialAssessmentSummary(scope: ReportScopeInput): string {
+  const assessed = scope.assessed_count ?? 0;
+  const unit = UNIT_LABELS[scope.unit ?? ''] ?? 'entities';
+  const label = assessed === 1 ? (SINGULAR_UNITS[unit] ?? unit) : unit;
+  return `No issues found in ${grouped(assessed)} ${label}; however, other comparisons remain unverified.`;
+}
 
 /**
  * How much of the data a flagged check affects, as the report states it:
@@ -406,8 +415,11 @@ function missingSection(result: ReportInput): string {
   const item = (check: ReportCheckInput): string => {
     let inputs = unique(check.missing_inputs ?? []);
     if (!inputs.length) inputs = ['Confirm the complete exports and intended setup for the selected site.'];
+    const partial =
+      check.status === 'partial' ? `<p>${escapeHtml(partialAssessmentSummary(check.affected_scope ?? {}))}</p>` : '';
     return (
       `<li><strong>${escapeHtml(check.title === undefined ? 'Check not completed' : check.title)}</strong>` +
+      partial +
       htmlList(inputs) +
       '</li>'
     );
@@ -416,7 +428,7 @@ function missingSection(result: ReportInput): string {
     const required = new Set(result.review_scope.incomplete_check_ids ?? []);
     const requiredRows = gaps.map((gap) => `<li>${escapeHtml(gap)}</li>`);
     requiredRows.push(...missing.filter((check) => required.has(check.error_code ?? '')).map(item));
-    const optionalRows = missing.filter((check) => !required.has(check.error_code ?? '')).map(item);
+    const optional = missing.filter((check) => !required.has(check.error_code ?? ''));
     const requiredHtml = requiredRows.length
       ? '<section class="missing"><h2>Information Needed</h2>' +
         '<p>This review needs the following information to complete. The missing information isn’t related to defects in the data.</p>' +
@@ -424,12 +436,32 @@ function missingSection(result: ReportInput): string {
         requiredRows.join('') +
         '</ul></details></section>'
       : '';
-    const optionalHtml = optionalRows.length
-      ? '<section class="missing"><details><summary>Checks not assessed</summary><p>These checks weren’t assessed because they’re beyond the scope of this review or because they need information that wasn&#x27;t supplied.</p>' +
-        '<ul class="missing-list">' +
-        optionalRows.join('') +
-        '</ul></details></section>'
-      : '';
+    const optionalHtml = [
+      {
+        status: 'partial',
+        summary: 'Checks partially assessed',
+        description:
+          "These checks assessed some of the data but wasn't able to assess all data due to the scope of this review or because needed information wasn't supplied.",
+      },
+      {
+        status: 'not_assessed',
+        summary: 'Checks not assessed',
+        description:
+          "These checks could not be fully assessed because they're beyond the scope of this review or because needed information wasn't supplied.",
+      },
+    ]
+      .map(({status, summary, description}) => {
+        const rows = optional.filter((check) => check.status === status).map(item);
+        return rows.length
+          ? '<section class="missing"><details>' +
+              `<summary>${escapeHtml(summary)}</summary>` +
+              `<p>${escapeHtml(description)}</p>` +
+              '<ul class="missing-list">' +
+              rows.join('') +
+              '</ul></details></section>'
+          : '';
+      })
+      .join('');
     return requiredHtml + optionalHtml;
   }
   const rows = missing.map(item);

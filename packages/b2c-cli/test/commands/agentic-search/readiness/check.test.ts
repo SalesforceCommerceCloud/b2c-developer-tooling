@@ -162,7 +162,7 @@ describe('agentic-search readiness check', () => {
     const written = JSON.parse(fs.readFileSync(path.join(reportDirectory, 'results.json'), 'utf8'));
     expect(written).to.deep.equal(result.report);
     expect(written.site_id).to.equal('RefArch');
-    expect(written.checks).to.have.length(59);
+    expect(written.checks).to.have.length(60);
     expect(JSON.stringify(written)).not.to.include('validation_id');
     expect(written.checks.every((check: any) => typeof check.error_code === 'string')).to.equal(true);
     const csvHeader = fs.readFileSync(path.join(reportDirectory, 'checks.csv'), 'utf8').split('\n')[0].split(',');

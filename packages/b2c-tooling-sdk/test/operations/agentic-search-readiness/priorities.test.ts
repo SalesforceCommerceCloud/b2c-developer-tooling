@@ -15,7 +15,7 @@ import {
 import {GROUPS} from '../../../src/operations/agentic-search-readiness/priorities.js';
 import {findingRows, renderHtml} from '../../../src/operations/agentic-search-readiness/reporting.js';
 
-const STATUSES: CheckStatus[] = ['failed', 'review', 'passed', 'not_assessed', 'not_applicable'];
+const STATUSES: CheckStatus[] = ['failed', 'review', 'passed', 'partial', 'not_assessed', 'not_applicable'];
 
 function definitionOf(key: string) {
   const definition = CHECK_DEFINITIONS.get(key);
@@ -91,6 +91,7 @@ describe('operations/agentic-search-readiness/priorities', () => {
         ['flag_online_invalid_bool', 'passed', 'Medium', 'check_in_bm'],
         ['flag_online_invalid_bool', 'review', 'Medium', 'review_in_bm'],
         ['flag_online_invalid_bool', 'not_assessed', null, 'provide_information'],
+        ['flag_online_invalid_bool', 'partial', null, 'provide_information'],
         ['flag_online_invalid_bool', 'not_applicable', null, 'none'],
         ['id_duplicate', 'review', 'High', 'verify_exports'],
         ['id_duplicate', 'not_assessed', null, 'provide_information'],

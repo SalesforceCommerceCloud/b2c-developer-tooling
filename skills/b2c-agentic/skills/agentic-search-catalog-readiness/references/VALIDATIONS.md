@@ -1,6 +1,6 @@
 # Supported validations
 
-This version has 59 native BM data checks. These are tool checks, not a percentage of all onboarding requirements.
+This version has 60 native BM data checks. These are tool checks, not a percentage of all onboarding requirements.
 
 File-reading, parsing and input-selection errors are CLI diagnostics, not report findings. They stop `b2c agentic-search readiness check` with exit code 2, and no report is written.
 
@@ -41,6 +41,7 @@ Each check uses one canonical error code, serialized as `error_code` in reports.
 | id_emoji | Product ID contains emoji or pictographic characters | Unclear product IDs can prevent catalog records, prices, stock and product families from matching. |
 | id_control_char | Product ID contains control characters | Invisible control characters make product IDs difficult to inspect and can prevent catalog records, prices, stock and product families from matching consistently. |
 | id_non_ascii | Product ID contains other non-ASCII characters | Intentional identifier formats need consistent representation across product-related data and integrations. |
+| variation_attribute_missing | A variation family has no variation attribute definitions | Missing variation definitions prevent interpreting product options and comparing variant values. |
 | variation_definition_invalid | Variation definitions are empty, repeated or inconsistent | Inconsistent variation definitions or values can make product options and family relationships unclear. |
 | variation_value_missing | A referenced variant has no value for a defined dimension | Inconsistent variation definitions or values can make product options and family relationships unclear. |
 | variation_value_invalid | A variant or group value is outside the explicit allowed values | Inconsistent variation definitions or values can make product options and family relationships unclear. |
