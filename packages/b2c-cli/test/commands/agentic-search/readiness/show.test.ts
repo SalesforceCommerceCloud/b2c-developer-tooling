@@ -199,6 +199,6 @@ describe('agentic-search readiness show', () => {
 
     const failure = await runExpectingFailure(command);
 
-    expect(failure.message).to.include('is not an export review report');
+    expect(failure.message).to.include('Malformed readiness report');
   });
 });
