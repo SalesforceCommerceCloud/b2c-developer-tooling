@@ -407,29 +407,41 @@ function missingSection(result: ReportInput): string {
   const missing = missingChecks(result);
   const gaps = result.review_scope?.scope_gaps ?? [];
   if (!missing.length && !gaps.length) return '';
-  const item = (check: ReportCheckInput): string => {
+  const inputKeys = new Map<string, number>();
+  const item = (check: ReportCheckInput, groupable = false): string => {
     let inputs = [...new Set(check.missing_inputs ?? [])];
     if (!inputs.length) inputs = ['Confirm the complete exports and intended setup for the selected site.'];
     const partial =
       check.status === 'partial' ? `<p>${escapeHtml(partialAssessmentSummary(check.affected_scope ?? {}))}</p>` : '';
     return (
-      `<li><strong>${escapeHtml(check.title === undefined ? 'Check not completed' : check.title)}</strong>` +
+      `<div><strong>${escapeHtml(check.title === undefined ? 'Check not completed' : check.title)}</strong>` +
+      `<p class="reference">Error code: <code>${escapeHtml(check.error_code ?? '')}</code></p>` +
       partial +
-      htmlList(inputs) +
-      '</li>'
+      (groupable
+        ? '<ul>' +
+          inputs
+            .map((input) => {
+              // Preserve exact identity even when the displayed input exceeds the report's text limit.
+              if (!inputKeys.has(input)) inputKeys.set(input, inputKeys.size);
+              return `<li data-missing-key="${inputKeys.get(input)}">${escapeHtml(input)}</li>`;
+            })
+            .join('') +
+          '</ul>'
+        : htmlList(inputs)) +
+      '</div>'
     );
   };
   if (result.review_scope !== undefined) {
     const required = new Set(result.review_scope.incomplete_check_ids ?? []);
-    const requiredRows = gaps.map((gap) => `<li>${escapeHtml(gap)}</li>`);
-    requiredRows.push(...missing.filter((check) => required.has(check.error_code ?? '')).map(item));
+    const requiredRows = gaps.map((gap) => `<div>${escapeHtml(gap)}</div>`);
+    requiredRows.push(...missing.filter((check) => required.has(check.error_code ?? '')).map((check) => item(check)));
     const optional = missing.filter((check) => !required.has(check.error_code ?? ''));
     const requiredHtml = requiredRows.length
       ? '<section class="missing"><h2>Information Needed</h2>' +
         '<p>This review needs the following information to complete. The missing information isn’t related to defects in the data.</p>' +
-        '<details><summary>Show the information needed</summary><ul class="missing-list">' +
+        '<details><summary>Show the information needed</summary><div class="missing-list">' +
         requiredRows.join('') +
-        '</ul></details></section>'
+        '</div></details></section>'
       : '';
     const optionalHtml = [
       {
@@ -446,28 +458,79 @@ function missingSection(result: ReportInput): string {
       },
     ]
       .map(({status, summary, description}) => {
-        const rows = optional.filter((check) => check.status === status).map(item);
+        const groupable = status === 'not_assessed';
+        const rows = optional.filter((check) => check.status === status).map((check) => item(check, groupable));
         return rows.length
           ? '<section class="missing"><details>' +
               `<summary>${escapeHtml(summary)}</summary>` +
               `<p>${escapeHtml(description)}</p>` +
-              '<ul class="missing-list">' +
+              (groupable
+                ? '<p><a href="#unassessed-checks" id="missing-view-toggle" aria-controls="unassessed-checks" hidden>Group by missing information</a></p><div class="missing-list" id="unassessed-checks">'
+                : '<div class="missing-list">') +
               rows.join('') +
-              '</ul></details></section>'
+              '</div></details></section>' +
+              (groupable ? MISSING_VIEW_SCRIPT : '')
           : '';
       })
       .join('');
     return requiredHtml + optionalHtml;
   }
-  const rows = missing.map(item);
+  const rows = missing.map((check) => item(check));
   return (
     '<section class="missing"><h2>What we could not check</h2>' +
     `<p>${missing.length} check${plural(missing.length)} need${missing.length === 1 ? 's' : ''} more information. This does not mean those checks passed or that the customer data is wrong.</p>` +
-    '<details><summary>Show the information needed to complete these checks</summary><ul class="missing-list">' +
+    '<details><summary>Show the information needed to complete these checks</summary><div class="missing-list">' +
     rows.join('') +
-    '</ul></details></section>'
+    '</div></details></section>'
   );
 }
+
+const MISSING_VIEW_SCRIPT = `<script>
+(() => {
+  const toggle = document.getElementById('missing-view-toggle');
+  const list = document.getElementById('unassessed-checks');
+  const checks = Array.from(list.children);
+  let byMissing = false;
+  toggle.hidden = false;
+  toggle.onclick = (event) => {
+    event.preventDefault();
+    byMissing = !byMissing;
+    if (byMissing) {
+      const groups = new Map();
+      for (const check of checks) {
+        const title = check.children[0].textContent;
+        const code = check.querySelectorAll('code')[0].textContent;
+        for (const input of check.querySelectorAll('li')) {
+          const key = input.dataset.missingKey;
+          if (!groups.has(key)) groups.set(key, {text: input.textContent, titles: []});
+          groups.get(key).titles.push({title, code});
+        }
+      }
+      const rows = Array.from(groups.values()).sort((a, b) => b.titles.length - a.titles.length).map(({text, titles}) => {
+        const row = document.createElement('div');
+        const heading = document.createElement('strong');
+        heading.textContent = text;
+        const members = document.createElement('ul');
+        for (const {title, code} of titles) {
+          const member = document.createElement('li');
+          member.textContent = title;
+          const reference = document.createElement('span');
+          reference.className = 'reference';
+          reference.textContent = ' [' + code + ']';
+          member.append(reference);
+          members.append(member);
+        }
+        row.append(heading, members);
+        return row;
+      });
+      list.replaceChildren(...rows);
+    } else {
+      list.replaceChildren(...checks);
+    }
+    toggle.textContent = byMissing ? 'Group by check' : 'Group by missing information';
+  };
+})();
+</script>`;
 
 function exportNotes(result: ReportInput): Array<[string, string]> {
   const notes: Array<[string, string]> = [];
@@ -570,7 +633,7 @@ nav{display:flex;gap:20px;flex-wrap:wrap;margin-bottom:20px}.scope,.muted,.refer
 .table-wrap{background:#fff;border:1px solid var(--line);border-radius:5px;overflow:hidden}.worklist{width:100%;border-collapse:collapse}.worklist th{text-align:left;background:#e7eff6;font-size:12px;padding:12px}.worklist th:first-child{width:12%}.worklist th:nth-child(2){width:38%}.worklist th:nth-child(3){width:22%}.worklist th:last-child{width:28%}.worklist td{padding:0;border-top:1px solid var(--line)}
 .worklist summary{list-style:none;cursor:pointer;padding:17px 12px}.worklist summary::-webkit-details-marker{display:none}.action-row{display:grid;grid-template-columns:12fr 38fr 22fr 28fr;gap:14px;font-size:14px}.action-row small{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:7px;overflow-wrap:anywhere}.action-title{font-weight:650}.next-step{display:block;font-weight:400;margin-top:9px}.extent{font-weight:600}
 .action-body{display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:22px;background:#f7fafc;border-top:1px solid var(--line)}.action-body ol,.action-body ul{padding-left:21px}.action-body li{margin:0 0 9px;overflow-wrap:anywhere}.action-body .support{grid-column:1/-1;border-left:3px solid #91aebe;padding-left:13px;font-size:13px;margin:0}
-.missing{margin:24px 0;padding:18px 22px;background:#fff;border:1px solid var(--line)}.missing h2{margin-top:0}.missing summary,.priority-help summary{cursor:pointer;color:var(--blue)}.missing-list>li{margin:18px 0}.missing-list ul{margin-top:6px}.priority-help{margin:24px 0}.reference{font-size:11px}.reference code,code{overflow-wrap:anywhere}footer{border-top:1px solid var(--line);padding-top:15px;margin-top:26px;font-size:13px;color:var(--muted)}
+.missing{margin:24px 0;padding:18px 22px;background:#fff;border:1px solid var(--line)}.missing h2{margin-top:0}.missing summary,.priority-help summary{cursor:pointer;color:var(--blue)}.missing-list>div{margin:18px 0}.missing-list ul{margin-top:6px}.missing-list .reference{margin:0}.priority-help{margin:24px 0}.reference{font-size:11px}.reference code,code{overflow-wrap:anywhere}footer{border-top:1px solid var(--line);padding-top:15px;margin-top:26px;font-size:13px;color:var(--muted)}
 a:focus-visible,summary:focus-visible{outline:3px solid #367abe;outline-offset:4px}details[open]>summary{background:#f8fbfe}
 @media(max-width:850px){main{padding:16px}h1{font-size:27px}.worklist thead{display:none}.action-row{grid-template-columns:1fr}.action-row small{margin-top:4px}.action-body{grid-template-columns:1fr;padding:16px}.action-body .support{grid-column:auto}.status,.missing,.start{padding:16px}.task-priority{display:inline-block}.extent::before{content:"Affected scope: ";font-weight:600}}
 @media print{@page{size:A4;margin:13mm}body{background:#fff;font-size:10pt}main{padding:0;max-width:none}nav,.priority-help{display:none}h1{font-size:22pt}.worklist summary{padding:10px;break-inside:avoid;break-after:avoid}.action-row{font-size:9pt;break-inside:avoid}.action-body{font-size:9pt;gap:14px;padding:12px;break-inside:auto}.table-wrap{overflow:visible}.priority{font-size:8pt}.worklist th{font-size:8pt;padding:8px}.worklist tr,.worklist td,.worklist details{break-inside:auto;page-break-inside:auto}h1,h2,h3,h4{break-after:avoid}.action-body p,.action-body li{orphans:2;widows:2}.start{break-inside:avoid}footer,.scope,.muted{font-size:8pt}a{color:inherit}.status{margin:15px 0;padding:12px}.start{margin:15px 0}details:not([open])>.action-body{display:none}}
