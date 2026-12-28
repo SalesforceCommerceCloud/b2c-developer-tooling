@@ -470,6 +470,35 @@ describe('tools/adapter', () => {
       expect(contextReceived?.b2cInstance).to.be.undefined;
     });
 
+    it('passes the call signal and progress reporter to execute', async () => {
+      let contextReceived: ToolExecutionContext | undefined;
+      const tool = createToolAdapter(
+        {
+          name: 'long_tool',
+          description: 'Long-running tool',
+          effect: 'read',
+          idempotent: true,
+          openWorld: false,
+          toolsets: ['PWAV3'],
+          requiresInstance: false,
+          inputSchema: {},
+          async execute(_args, context) {
+            contextReceived = context;
+            return 'ok';
+          },
+          formatOutput: (output) => textResult(output),
+        },
+        createMockLoadServices(),
+      );
+      const controller = new AbortController();
+      const reportProgress = () => {};
+
+      await tool.handler({}, {signal: controller.signal, reportProgress});
+
+      expect(contextReceived?.signal).to.equal(controller.signal);
+      expect(contextReceived?.reportProgress).to.equal(reportProgress);
+    });
+
     it('should use jsonResult for complex output', async () => {
       const loadServices = createMockLoadServices();
 

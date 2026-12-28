@@ -561,11 +561,15 @@ export async function getRecentLogs(instance: B2CInstance, options: GetRecentLog
     signal,
   });
 
-  const allEntries: LogEntry[] = [];
+  let allEntries: LogEntry[] = [];
 
-  // Read from files until we have enough entries
+  // Files come newest first by modification time. Once maxEntries are held, a file last modified
+  // before the oldest held entry can't hold anything newer, so reading stops there.
   for (const file of files) {
-    if (allEntries.length >= maxEntries) break;
+    if (allEntries.length >= maxEntries) {
+      const oldest = entryTime(allEntries.at(-1)!);
+      if (oldest === undefined || file.lastModified.getTime() <= oldest) break;
+    }
     signal?.throwIfAborted();
 
     try {
@@ -618,14 +622,11 @@ export async function getRecentLogs(instance: B2CInstance, options: GetRecentLog
       // Also include pending as the last entry if it has content
       const allRawEntries = pending.length > 0 ? [...rawEntries, pending] : rawEntries;
 
-      for (const entryLines of allRawEntries) {
-        const firstLine = entryLines[0];
-        const fullMessage = entryLines.join('\n');
-        const entry = parseLogEntry(firstLine, file.name, fullMessage, pathNormalizer);
-        allEntries.push(entry);
-
-        if (allEntries.length >= maxEntries) break;
-      }
+      // The tail is oldest first; its newest entries compete with those already held.
+      const fileEntries = allRawEntries
+        .slice(-maxEntries)
+        .map((entryLines) => parseLogEntry(entryLines[0], file.name, entryLines.join('\n'), pathNormalizer));
+      allEntries = newestFirst([...allEntries, ...fileEntries.reverse()]).slice(0, maxEntries);
     } catch (error) {
       if (signal?.aborted) throw error;
       logger.error({error, file: file.name}, `Error reading ${file.name}`);
@@ -633,6 +634,20 @@ export async function getRecentLogs(instance: B2CInstance, options: GetRecentLog
     }
   }
 
-  // Return entries in reverse order (most recent first)
-  return allEntries.reverse().slice(0, maxEntries);
+  return allEntries;
+}
+
+/** Milliseconds since the epoch for an entry's `YYYY-MM-DD HH:MM:SS.mmm GMT` timestamp. */
+function entryTime(entry: LogEntry): number | undefined {
+  if (!entry.timestamp) return undefined;
+  const time = Date.parse(entry.timestamp.replace(' ', 'T').replace(/ GMT$/, 'Z'));
+  return Number.isNaN(time) ? undefined : time;
+}
+
+/** Most recent first; entries without a parseable timestamp keep their order after dated ones. */
+function newestFirst(entries: LogEntry[]): LogEntry[] {
+  return entries
+    .map((entry, index) => ({entry, index, time: entryTime(entry) ?? -Infinity}))
+    .sort((a, b) => b.time - a.time || a.index - b.index)
+    .map(({entry}) => entry);
 }

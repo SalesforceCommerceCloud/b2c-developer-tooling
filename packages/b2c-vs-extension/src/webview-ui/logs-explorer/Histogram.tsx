@@ -9,6 +9,7 @@
 // older part of the range is shaded as not loaded rather than left blank.
 import * as React from 'react';
 import {useMemo, useState} from 'react';
+import {xPct} from './chart-geometry.js';
 import {formatUtc} from './time.js';
 import type {ExplorerRow} from './protocol.js';
 
@@ -87,16 +88,17 @@ interface Props {
   onSelectRange: (from: number, to: number) => void;
   /** Time of the entry at the top of the list, marked on the chart while scrolled. */
   position?: number;
+  /** Drawn over the plot, such as event markers. */
+  overlay?: React.ReactNode;
   rows: ExplorerRow[];
   to: number;
   truncated?: boolean;
 }
 
-export function Histogram({from, onSelectRange, position, rows, to, truncated = false}: Props) {
+export function Histogram({from, onSelectRange, overlay, position, rows, to, truncated = false}: Props) {
   const {buckets, stepMs} = useMemo(() => bucketRows(rows, from, to), [rows, from, to]);
   const [hover, setHover] = useState<Bucket>();
   const max = Math.max(1, ...buckets.map((b) => b.total));
-  const width = 100 / Math.max(1, buckets.length);
   const span = Math.max(1, to - from);
   const notLoadedUntil = loadedFrom(rows, from, truncated);
   const notLoadedPct = notLoadedUntil === undefined ? 0 : ((notLoadedUntil - from) / span) * 100;
@@ -136,6 +138,7 @@ export function Histogram({from, onSelectRange, position, rows, to, truncated = 
             title={`Viewing entries from ${formatUtc(position!)} UTC`}
           />
         )}
+        {overlay}
         <svg
           className="lx-histogram__chart"
           viewBox={`0 0 100 ${HEIGHT}`}
@@ -144,7 +147,10 @@ export function Histogram({from, onSelectRange, position, rows, to, truncated = 
           aria-label="Loaded entries over time"
           onMouseLeave={() => setHover(undefined)}
         >
-          {buckets.map((bucket, i) => {
+          {buckets.map((bucket) => {
+            // Placed on the same time axis as the metric lanes and job markers.
+            const left = Math.max(0, xPct(bucket.start, from, to));
+            const width = Math.max(0, Math.min(100, xPct(bucket.end, from, to)) - left);
             let y = HEIGHT;
             const segments = (['other', 'warn', 'error'] as Group[]).map((group) => {
               const h = (bucket.counts[group] / max) * (HEIGHT - 2);
@@ -153,7 +159,7 @@ export function Histogram({from, onSelectRange, position, rows, to, truncated = 
                 <rect
                   key={group}
                   className={`lx-bar lx-bar--${group}`}
-                  x={i * width + width * 0.1}
+                  x={left + width * 0.1}
                   y={y}
                   width={width * 0.8}
                   height={h}
@@ -166,15 +172,9 @@ export function Histogram({from, onSelectRange, position, rows, to, truncated = 
                 onMouseEnter={() => setHover(bucket)}
                 onClick={() => bucket.total && onSelectRange(bucket.start, bucket.end)}
               >
-                <rect className="lx-bar-hit" x={i * width} y={0} width={width} height={HEIGHT} />
+                <rect className="lx-bar-hit" x={left} y={0} width={width} height={HEIGHT} />
                 {bucket.total === 0 && bucket.end > (notLoadedUntil ?? from) ? (
-                  <rect
-                    className="lx-bar-empty"
-                    x={i * width + width * 0.1}
-                    y={HEIGHT - 1}
-                    width={width * 0.8}
-                    height={1}
-                  />
+                  <rect className="lx-bar-empty" x={left + width * 0.1} y={HEIGHT - 1} width={width * 0.8} height={1} />
                 ) : null}
                 {segments}
               </g>

@@ -393,7 +393,7 @@ Put non-sensitive defaults shared by the project under the `b2c` key. `siteId` s
 }
 ```
 
-With this configuration, `b2c content list` and `b2c content export homepage` default to the `RefArch` site-private library without `--library` or `--site-library`. CLI flags, environment variables, and `dw.json` remain higher-priority overrides. Keep credentials, passwords, secrets, hostnames, and other environment-specific connection data out of `package.json`.
+With this configuration, `b2c content list` and `b2c content export homepage` default to the `RefArch` site-private library without `--library` or `--site-library`. CLI flags, environment variables, and `dw.json` remain higher-priority overrides. Keep credentials, passwords, secrets, hostnames, and other environment-specific connection data out of `package.json`. Service hosts (`mrtOrigin`, `accountManagerHost`, `sandboxApiHost`) are ignored there so a checkout cannot redirect stored credentials; set them in `dw.json`, environment variables, or flags.
 
 ## Troubleshooting
 

@@ -8,9 +8,19 @@
 // workspace files.
 import * as React from 'react';
 import {formatUtc, relativeTime} from './time.js';
-import {FILTER_FIELD_LABELS, type ExplorerFilterField, type ExplorerRow, type ExplorerSourceRef} from './protocol.js';
+import {EntryContext} from './EntryContext.js';
+import {
+  FILTER_FIELD_LABELS,
+  type EntryMetricsContext,
+  type ExplorerFilterField,
+  type ExplorerRow,
+  type ExplorerSourceRef,
+  type LogSearchQuery,
+} from './protocol.js';
 
 interface Props {
+  /** Metrics around the entry and the job run behind it, when there are any. */
+  around?: EntryMetricsContext;
   now: number;
   onClose: () => void;
   onCopy: (text: string) => void;
@@ -18,6 +28,7 @@ interface Props {
   onOpen: (row: ExplorerRow) => void;
   onOpenSource: (ref: ExplorerSourceRef) => void;
   onPeekFrames: (row: ExplorerRow) => void;
+  onShowJob?: (query: LogSearchQuery) => void;
   onStackTrace: (stackTraceId: string) => void;
   row: ExplorerRow;
 }
@@ -25,6 +36,7 @@ interface Props {
 const FIELDS: ExplorerFilterField[] = ['category', 'thread', 'requestId', 'sessionId', 'activityId', 'externalId'];
 
 export function EntryDetail({
+  around,
   now,
   onClose,
   onCopy,
@@ -32,6 +44,7 @@ export function EntryDetail({
   onOpen,
   onOpenSource,
   onPeekFrames,
+  onShowJob,
   onStackTrace,
   row,
 }: Props) {
@@ -124,6 +137,9 @@ export function EntryDetail({
           </>
         ) : null}
       </dl>
+      {around && around.key === row.key ? (
+        <EntryContext context={around} onShowJob={(query) => onShowJob?.(query)} />
+      ) : null}
       <pre className="lx-message">
         <MessageText message={row.message} sources={row.sources} onOpenSource={onOpenSource} />
       </pre>

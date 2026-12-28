@@ -680,6 +680,95 @@ describe('operations/code/deploy', () => {
       expect(record.unzips).to.have.length(1);
     });
 
+    it('stops between parts when the signal aborts', async () => {
+      const cartridges = [makeCartridge('a_one', 3, 20_000), makeCartridge('b_two', 3, 20_000)];
+      const record = {puts: [] as {path: string; zip: Buffer}[], unzips: [] as string[], deletes: [] as string[]};
+      server.use(recordingHandlers(record));
+      const controller = new AbortController();
+
+      const error = await uploadCartridges(mockInstance, cartridges, {
+        maxArchiveBytes: 70_000,
+        signal: controller.signal,
+        onProgress(info) {
+          if (info.phase === 'cleanup') controller.abort(new Error('stopped by user'));
+        },
+      }).then(
+        () => undefined,
+        (error_: Error) => error_,
+      );
+
+      expect(error?.message).to.equal('stopped by user');
+      expect(record.puts).to.have.length(1);
+      expect(record.unzips).to.have.length(1);
+    });
+
+    it('does not retry an upload the signal aborted', async () => {
+      const cartridges = [makeCartridge('a_one', 1, 1000)];
+      const controller = new AbortController();
+      let putAttempts = 0;
+      class AbortingPutAuth implements AuthStrategy {
+        async fetch(url: string, init?: RequestInit): Promise<Response> {
+          if (init?.method === 'PUT') {
+            putAttempts++;
+            controller.abort(new Error('stopped by user'));
+            throw new DOMException('This operation was aborted', 'AbortError');
+          }
+          return fetch(url, init);
+        }
+
+        async getAuthorizationHeader(): Promise<string> {
+          return 'Bearer test-token';
+        }
+      }
+      const record = {puts: [] as {path: string; zip: Buffer}[], unzips: [] as string[], deletes: [] as string[]};
+      server.use(recordingHandlers(record));
+
+      const error = await uploadCartridges(
+        {...mockInstance, webdav: new WebDavClient(TEST_HOST, new AbortingPutAuth())},
+        cartridges,
+        {signal: controller.signal},
+      ).then(
+        () => undefined,
+        (error_: Error) => error_,
+      );
+
+      expect(error?.message).to.equal('stopped by user');
+      expect(putAttempts).to.equal(1);
+      expect(record.unzips).to.have.length(0);
+    });
+
+    it('skips the reload when the signal aborts during the upload', async () => {
+      const dir = path.join(tempDir, 'deploy-root', 'my_cartridge');
+      fs.mkdirSync(dir, {recursive: true});
+      fs.writeFileSync(path.join(dir, '.project'), '<projectDescription/>');
+      fs.writeFileSync(path.join(dir, 'test.js'), 'test');
+      const record = {puts: [] as {path: string; zip: Buffer}[], unzips: [] as string[], deletes: [] as string[]};
+      let codeVersionCalls = 0;
+      server.use(
+        recordingHandlers(record),
+        http.all(`${OCAPI_BASE}/code_versions*`, () => {
+          codeVersionCalls++;
+          return HttpResponse.json({data: []});
+        }),
+      );
+      const controller = new AbortController();
+
+      const error = await findAndDeployCartridges(mockInstance, path.join(tempDir, 'deploy-root'), {
+        reload: true,
+        signal: controller.signal,
+        onProgress(info) {
+          if (info.phase === 'cleanup') controller.abort(new Error('stopped by user'));
+        },
+      }).then(
+        () => undefined,
+        (error_: Error) => error_,
+      );
+
+      expect(error?.message).to.equal('stopped by user');
+      expect(record.unzips).to.have.length(1);
+      expect(codeVersionCalls).to.equal(0);
+    });
+
     it('explains a 413 for a small archive as a likely stopped sandbox', async () => {
       const cartridges = [makeCartridge('a_one', 1, 1000)];
       server.use(

@@ -544,7 +544,45 @@ Continuation line 2
         maxEntries: 2,
       });
 
-      expect(entries).to.have.length(2);
+      expect(entries.map((entry) => entry.message)).to.deep.equal(['Error 3', 'Error 2']);
+    });
+
+    it('returns the newest entries across files, most recent first', async () => {
+      const now = new Date();
+      const files: Record<string, string> = {
+        'error-blade1-20250125.log': `[2025-01-25 10:00:00.000 GMT] ERROR A1
+[2025-01-25 10:30:00.000 GMT] ERROR A2
+[2025-01-25 11:00:00.000 GMT] ERROR A3
+`,
+        'error-blade2-20250125.log': `[2025-01-25 10:45:00.000 GMT] ERROR B1
+[2025-01-25 10:50:00.000 GMT] ERROR B2
+`,
+      };
+
+      server.use(
+        http.all(`${BASE_URL}/*`, ({request}) => {
+          if (request.method === 'PROPFIND') {
+            return new HttpResponse(
+              generatePropfindXml(
+                Object.entries(files).map(([name, content], index) => ({
+                  name,
+                  size: content.length,
+                  date: new Date(now.getTime() - index * 1000),
+                })),
+              ),
+              {status: 207, headers: {'Content-Type': 'application/xml'}},
+            );
+          }
+          const name = new URL(request.url).pathname.split('/').pop()!;
+          return files[name]
+            ? new HttpResponse(files[name], {status: 200, headers: {'Content-Type': 'text/plain'}})
+            : new HttpResponse(null, {status: 404});
+        }),
+      );
+
+      const entries = await getRecentLogs(createMockInstance() as never, {prefixes: ['error'], maxEntries: 4});
+
+      expect(entries.map((entry) => entry.message)).to.deep.equal(['A3', 'B2', 'B1', 'A2']);
     });
 
     it('applies path normalizer to entries', async () => {

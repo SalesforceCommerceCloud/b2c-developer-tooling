@@ -16,16 +16,18 @@ b2c bm users list
 b2c bm roles get Administrator
 ```
 
-| Command                                  | Backend                                      | Scope                           |
-| ---------------------------------------- | -------------------------------------------- | ------------------------------- |
-| `bm users list/get/create/update/delete` | SCAPI                                        | `sfcc.users.rw`                 |
-| `bm users search` (portable flags)       | SCAPI, client-side filtering over user pages | `sfcc.users` or `sfcc.users.rw` |
-| `bm roles list/get/create/delete`        | SCAPI                                        | `sfcc.roles.rw`                 |
-| `bm roles grant/revoke`                  | SCAPI                                        | `sfcc.roles.rw`                 |
-| `bm roles permissions get/set`           | SCAPI                                        | `sfcc.roles.rw`                 |
-| `bm users search --query`                | OCAPI only (raw OCAPI query DSL)             | —                               |
-| `bm whoami`                              | OCAPI only                                   | —                               |
-| `bm access-key *`                        | OCAPI only                                   | —                               |
+| Command                               | Backend                                      | Scope                           |
+| ------------------------------------- | -------------------------------------------- | ------------------------------- |
+| `bm users list/get`                   | SCAPI                                        | `sfcc.users` or `sfcc.users.rw` |
+| `bm users create/update/delete`       | SCAPI                                        | `sfcc.users.rw`                 |
+| `bm users search` (portable flags)    | SCAPI, client-side filtering over user pages | `sfcc.users` or `sfcc.users.rw` |
+| `bm roles list/get`                   | SCAPI                                        | `sfcc.roles` or `sfcc.roles.rw` |
+| `bm roles create/delete/grant/revoke` | SCAPI                                        | `sfcc.roles.rw`                 |
+| `bm roles permissions get`            | SCAPI                                        | `sfcc.roles` or `sfcc.roles.rw` |
+| `bm roles permissions set`            | SCAPI                                        | `sfcc.roles.rw`                 |
+| `bm users search --query`             | OCAPI only (raw OCAPI query DSL)             | —                               |
+| `bm whoami`                           | OCAPI only                                   | —                               |
+| `bm access-key *`                     | OCAPI only                                   | —                               |
 
 ::: details Legacy OCAPI backend (deprecated)
 OCAPI is deprecated and disabled on newer instances. The CLI defaults to `--api-backend auto`, which falls back to OCAPI on safe SCAPI capability/auth/request rejections. Force a backend if needed:

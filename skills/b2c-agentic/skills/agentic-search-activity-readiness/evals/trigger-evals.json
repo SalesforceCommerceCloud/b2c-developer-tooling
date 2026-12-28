@@ -1,0 +1,29 @@
+[
+  {
+    "query": "Before we onboard this merchant to Agentic Commerce Search, check whether their GA4 BigQuery export is good enough.",
+    "should_trigger": true
+  },
+  {
+    "query": "The customer sends an Adobe Analytics data feed to their GCS bucket. Is the clickstream ready for onboarding?",
+    "should_trigger": true
+  },
+  {
+    "query": "Is this site's shopper activity data fresh enough, with enough search clicks, for semantic search?",
+    "should_trigger": true
+  },
+  {
+    "query": "What should the merchant fix in their analytics tracking before search onboarding starts?",
+    "should_trigger": true
+  },
+  {
+    "query": "Do the product IDs in the customer's GA4 events match the product IDs in their catalog?",
+    "should_trigger": true
+  },
+  {
+    "query": "Compare Agentic Commerce Search results with native search for my query list.",
+    "should_trigger": false
+  },
+  {"query": "Show me last week's revenue by channel from CIP.", "should_trigger": false},
+  {"query": "Export the master catalog from staging to a local folder.", "should_trigger": false},
+  {"query": "Set up GA4 tracking on my Storefront Next storefront.", "should_trigger": false}
+]

@@ -27,9 +27,7 @@ function createMockServer(): B2CDxMcpServer & {registeredTools: string[]} {
   const registeredTools: string[] = [];
   const server = {
     registeredTools,
-    registerResource: stub(),
-    addResourceReader: stub(),
-    addSkillsExtension: stub(),
+    serveSkills: stub(),
     addTool(name: string) {
       registeredTools.push(name);
       return {name, enabled: true};

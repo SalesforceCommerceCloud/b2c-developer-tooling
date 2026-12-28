@@ -43,6 +43,14 @@ export const SKILL_SOURCES: Record<SkillSet, SkillSourceConfig> = {
     assetName: 'b2c-ops-skills.zip',
     tagPattern: pluginsTag,
   },
+  'b2c-agentic': {
+    id: 'b2c-agentic',
+    displayName: 'Agentic Commerce Search (ACS) workflows for customers and partners',
+    type: 'release-artifact',
+    repo: 'SalesforceCommerceCloud/b2c-developer-tooling',
+    assetName: 'b2c-agentic-skills.zip',
+    tagPattern: pluginsTag,
+  },
   'b2c-python-sdk': {
     id: 'b2c-python-sdk',
     displayName: 'B2C Python tooling SDK usage (salesforce-b2c-tooling-sdk)',

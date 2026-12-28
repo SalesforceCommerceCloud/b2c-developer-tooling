@@ -1,0 +1,94 @@
+diff --git a/dist/mcp-BAvBRc_4.cjs b/dist/mcp-BAvBRc_4.cjs
+index e657abb8da47fcf6d7121144bf032ed95a9dbd35..f35bda95074571ef31a56216f5b44e55273aa24b 100644
+--- a/dist/mcp-BAvBRc_4.cjs
++++ b/dist/mcp-BAvBRc_4.cjs
+@@ -653,7 +653,7 @@ const DEFAULT_LEGACY_SHIM_ROUND_TIMEOUT_MS = 6e5;
+ /** Resolves and validates `ServerOptions.inputRequired`, failing loudly at construction time. */
+ function resolveLegacyShimOptions(options) {
+ 	if (options?.maxRounds !== void 0 && (!Number.isInteger(options.maxRounds) || options.maxRounds < 1)) throw new RangeError(`inputRequired.maxRounds must be a positive integer (got ${options.maxRounds})`);
+-	if (options?.roundTimeoutMs !== void 0 && (!Number.isFinite(options.roundTimeoutMs) || options.roundTimeoutMs <= 0)) throw new RangeError(`inputRequired.roundTimeoutMs must be a positive number (got ${options.roundTimeoutMs})`);
++	if (options?.roundTimeoutMs !== void 0 && (!Number.isFinite(options.roundTimeoutMs) || options.roundTimeoutMs < 0)) throw new RangeError(`inputRequired.roundTimeoutMs must be a non-negative number (got ${options.roundTimeoutMs})`);
+ 	return {
+ 		maxRounds: options?.maxRounds ?? DEFAULT_LEGACY_SHIM_MAX_ROUNDS,
+ 		roundTimeoutMs: options?.roundTimeoutMs ?? DEFAULT_LEGACY_SHIM_ROUND_TIMEOUT_MS,
+diff --git a/dist/mcp-C_n7pHSr.d.cts b/dist/mcp-C_n7pHSr.d.cts
+index 0327125226251e41cb1711054607d9e6eabe1ed5..fb01e7fb599d3784dd738a7c4f0b786d275ffe6b 100644
+--- a/dist/mcp-C_n7pHSr.d.cts
++++ b/dist/mcp-C_n7pHSr.d.cts
+@@ -1826,6 +1826,7 @@ type RequestOptions = {
+   /**
+    * A timeout (in milliseconds) for this request. If exceeded, an {@linkcode SdkError} with code {@linkcode SdkErrorCode.RequestTimeout} will be raised from {@linkcode Protocol.request | request()}.
+    *
++   * Zero disables the timeout; explicit cancellation remains available.
+    * If not specified, {@linkcode DEFAULT_REQUEST_TIMEOUT_MSEC} will be used as the timeout.
+    */
+   timeout?: number;
+@@ -3073,7 +3074,7 @@ type ServerOptions = ProtocolOptions & {
+     /**
+      * Per-leg timeout (ms) for the shim's embedded server→client
+      * requests, sent with `resetTimeoutOnProgress: true`. Human-paced —
+-     * deliberately far above the 60s protocol default.
++     * deliberately far above the 60s protocol default. Zero disables the timeout.
+      * @default 600_000
+      */
+     roundTimeoutMs?: number;
+diff --git a/dist/mcp-CmoAeoeF.mjs b/dist/mcp-CmoAeoeF.mjs
+index ce83c048a49e7f59c45e8de643fd822280e837c8..66a713488738a6df8432d65af784d3e569f87033 100644
+--- a/dist/mcp-CmoAeoeF.mjs
++++ b/dist/mcp-CmoAeoeF.mjs
+@@ -651,7 +651,7 @@ const DEFAULT_LEGACY_SHIM_ROUND_TIMEOUT_MS = 6e5;
+ /** Resolves and validates `ServerOptions.inputRequired`, failing loudly at construction time. */
+ function resolveLegacyShimOptions(options) {
+ 	if (options?.maxRounds !== void 0 && (!Number.isInteger(options.maxRounds) || options.maxRounds < 1)) throw new RangeError(`inputRequired.maxRounds must be a positive integer (got ${options.maxRounds})`);
+-	if (options?.roundTimeoutMs !== void 0 && (!Number.isFinite(options.roundTimeoutMs) || options.roundTimeoutMs <= 0)) throw new RangeError(`inputRequired.roundTimeoutMs must be a positive number (got ${options.roundTimeoutMs})`);
++	if (options?.roundTimeoutMs !== void 0 && (!Number.isFinite(options.roundTimeoutMs) || options.roundTimeoutMs < 0)) throw new RangeError(`inputRequired.roundTimeoutMs must be a non-negative number (got ${options.roundTimeoutMs})`);
+ 	return {
+ 		maxRounds: options?.maxRounds ?? DEFAULT_LEGACY_SHIM_MAX_ROUNDS,
+ 		roundTimeoutMs: options?.roundTimeoutMs ?? DEFAULT_LEGACY_SHIM_ROUND_TIMEOUT_MS,
+diff --git a/dist/mcp-D9M_zza4.d.mts b/dist/mcp-D9M_zza4.d.mts
+index bd6a65de19a4b60d26f3b39921f8697eb4782562..1c017f1151086f04d0af7bdf2a54ad4bf83ee65b 100644
+--- a/dist/mcp-D9M_zza4.d.mts
++++ b/dist/mcp-D9M_zza4.d.mts
+@@ -1824,6 +1824,7 @@ type RequestOptions = {
+   /**
+    * A timeout (in milliseconds) for this request. If exceeded, an {@linkcode SdkError} with code {@linkcode SdkErrorCode.RequestTimeout} will be raised from {@linkcode Protocol.request | request()}.
+    *
++   * Zero disables the timeout; explicit cancellation remains available.
+    * If not specified, {@linkcode DEFAULT_REQUEST_TIMEOUT_MSEC} will be used as the timeout.
+    */
+   timeout?: number;
+@@ -3071,7 +3072,7 @@ type ServerOptions = ProtocolOptions & {
+     /**
+      * Per-leg timeout (ms) for the shim's embedded server→client
+      * requests, sent with `resetTimeoutOnProgress: true`. Human-paced —
+-     * deliberately far above the 60s protocol default.
++     * deliberately far above the 60s protocol default. Zero disables the timeout.
+      * @default 600_000
+      */
+     roundTimeoutMs?: number;
+diff --git a/dist/src-DVkcFPAa.mjs b/dist/src-DVkcFPAa.mjs
+index c7caaab19a84a0fd707c909ff577d676886ab010..61be7795293d933f1e8272302abe41acb4023afb 100644
+--- a/dist/src-DVkcFPAa.mjs
++++ b/dist/src-DVkcFPAa.mjs
+@@ -6505,6 +6505,8 @@ var Protocol = class {
+ 		this._requestHandlerAbortControllers.get(notification.params.requestId)?.abort(notification.params.reason);
+ 	}
+ 	_setupTimeout(messageId, timeout, maxTotalTimeout, onTimeout, resetTimeoutOnProgress = false) {
++		// Zero disables the deadline for human-paced elicitation; cancellation remains active.
++		if (timeout === 0) return;
+ 		this._timeoutInfo.set(messageId, {
+ 			timeoutId: setTimeout(onTimeout, timeout),
+ 			startTime: Date.now(),
+diff --git a/dist/src-ouF5icqn.cjs b/dist/src-ouF5icqn.cjs
+index f1d8a8548fa26fe09e488a0c85a58b92324398b0..d80719b2a11cc5db4bdfefefa895e6e5d18a3302 100644
+--- a/dist/src-ouF5icqn.cjs
++++ b/dist/src-ouF5icqn.cjs
+@@ -6506,6 +6506,8 @@ var Protocol = class {
+ 		this._requestHandlerAbortControllers.get(notification.params.requestId)?.abort(notification.params.reason);
+ 	}
+ 	_setupTimeout(messageId, timeout, maxTotalTimeout, onTimeout, resetTimeoutOnProgress = false) {
++		// Zero disables the deadline for human-paced elicitation; cancellation remains active.
++		if (timeout === 0) return;
+ 		this._timeoutInfo.set(messageId, {
+ 			timeoutId: setTimeout(onTimeout, timeout),
+ 			startTime: Date.now(),

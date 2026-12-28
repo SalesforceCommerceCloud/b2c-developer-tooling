@@ -99,6 +99,8 @@ export interface DwJsonConfig {
   autoUpload?: boolean;
   /** Cartridge names to include in deploy/watch (string with colon/comma separators, or array) */
   cartridges?: string | string[];
+  /** Cartridge names to leave out of deploy/watch (string with colon/comma separators, or array) */
+  excludeCartridges?: string | string[];
   /** Directory paths to exclude recursively from import-set source discovery */
   importSetExclude?: string[];
   /** `b2c security scan` settings (same shape as `.b2c-security.json`) */

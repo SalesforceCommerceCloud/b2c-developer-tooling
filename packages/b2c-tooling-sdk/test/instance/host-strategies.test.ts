@@ -66,4 +66,46 @@ describe('instance/B2CInstance host-owned strategies', () => {
     void instance.webdav;
     expect(instance.webdavUsesUserAuth).to.equal(true);
   });
+
+  describe('authenticate', () => {
+    function strategy(header = 'Bearer x') {
+      const calls = {count: 0};
+      const auth = {
+        fetch: async () => new Response(),
+        async getAuthorizationHeader() {
+          calls.count++;
+          return header;
+        },
+      } as unknown as AuthStrategy;
+      return {auth, calls};
+    }
+
+    it('gets credentials for WebDAV from the strategy its client uses, and for the API client', async () => {
+      const webdav = strategy();
+      const api = strategy();
+      const instance = new B2CInstance(host, {}, {webdavStrategy: webdav.auth, oauthStrategy: api.auth});
+      await instance.authenticate(['webdav']);
+      expect([webdav.calls.count, api.calls.count]).to.deep.equal([1, 0]);
+      await instance.authenticate(['webdav', 'api', 'api']);
+      expect([webdav.calls.count, api.calls.count]).to.deep.equal([2, 1]);
+      expect(webdavAuth(instance)).to.equal(webdav.auth);
+    });
+
+    it('skips request types without configured authentication', async () => {
+      const webdav = strategy();
+      const instance = new B2CInstance(host, {}, {webdavStrategy: webdav.auth});
+      await instance.authenticate(['api', 'webdav']);
+      expect(webdav.calls.count).to.equal(1);
+    });
+
+    it('passes on a failed sign-in', async () => {
+      const failing = {
+        fetch: async () => new Response(),
+        getAuthorizationHeader: () => Promise.reject(new Error('Account Manager login declined.')),
+      } as unknown as AuthStrategy;
+      const instance = new B2CInstance(host, {}, {webdavStrategy: failing});
+      const error = await instance.authenticate(['webdav']).catch((error_: unknown) => error_);
+      expect(error).to.have.property('message', 'Account Manager login declined.');
+    });
+  });
 });

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from b2c_tooling_sdk.auth.jwt_utils import DEFAULT_EXPIRY_BUFFER_SEC, decode_jwt_token_info
+from b2c_tooling_sdk.defaults import DEFAULT_ACCOUNT_MANAGER_HOST
 from b2c_tooling_sdk.logging import get_logger
 
 _SESSION_FILE = "auth-sessions.json"
@@ -292,9 +293,30 @@ def initialize_file_auth_session_store(data_dir: str | os.PathLike[str]) -> None
     set_auth_session_backend(FileAuthSessionBackend(Path(data_dir)))
 
 
-def find_auth_session(client_id: str) -> AuthSession | None:
-    """Read the stored session for ``client_id`` (or ``None``)."""
-    return _get_backend().find(client_id)
+def auth_session_matches_host(session: AuthSession, account_manager_host: str) -> bool:
+    """Whether ``session`` was issued by ``account_manager_host`` (case-insensitive).
+
+    Legacy sessions without a recorded host are treated as the default Account
+    Manager host.
+    """
+    stored = session.account_manager_host or DEFAULT_ACCOUNT_MANAGER_HOST
+    return stored.lower() == account_manager_host.lower()
+
+
+def find_auth_session(client_id: str, account_manager_host: str | None = None) -> AuthSession | None:
+    """Read the stored session for ``client_id`` (or ``None``).
+
+    When ``account_manager_host`` is given, a session stored for a different
+    Account Manager host is not returned, so a stored token is never sent to (or
+    refreshed against) a host other than the one that issued it.
+    """
+    session = _get_backend().find(client_id)
+    if session is not None and account_manager_host and not auth_session_matches_host(session, account_manager_host):
+        get_logger("auth.session_store").debug(
+            "Skipping stored session for client %s: issued for another Account Manager host", client_id
+        )
+        return None
+    return session
 
 
 def save_auth_session(session: AuthSession) -> None:
@@ -367,6 +389,7 @@ __all__ = [
     "set_auth_session_backend",
     "get_auth_session_backend",
     "initialize_file_auth_session_store",
+    "auth_session_matches_host",
     "find_auth_session",
     "save_auth_session",
     "delete_auth_session",

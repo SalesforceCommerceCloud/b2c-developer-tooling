@@ -55,7 +55,7 @@ export abstract class CartridgeCommand<T extends typeof Command> extends Instanc
     }),
     all: Flags.boolean({
       description:
-        'Include every discovered cartridge, ignoring the cartridges config value (dw.json or SFCC_CARTRIDGES)',
+        'Include every discovered cartridge, ignoring the cartridges and exclude-cartridges config values (dw.json or SFCC_CARTRIDGES, SFCC_EXCLUDE_CARTRIDGES)',
       default: false,
       exclusive: ['cartridge'],
     }),
@@ -122,16 +122,16 @@ export abstract class CartridgeCommand<T extends typeof Command> extends Instanc
   }
 
   /**
-   * Gets the cartridge filter options from flags, falling back to
-   * the `cartridges` config value (from dw.json or env) when no
-   * `-c` / `--cartridge` flag is provided. `--all` skips the config fallback.
+   * Gets the cartridge filter options from flags, falling back to the
+   * `cartridges` and `exclude-cartridges` config values (from dw.json or env)
+   * when `-c` / `--cartridge` or `-x` / `--exclude-cartridge` is not provided.
+   * `--all` skips both config fallbacks.
    */
   protected get cartridgeOptions(): FindCartridgesOptions {
-    const flagCartridges = this.flags.cartridge as string[] | undefined;
-    const configCartridges = this.flags.all ? undefined : this.resolvedConfig?.values.cartridges;
+    const config = this.flags.all ? undefined : this.resolvedConfig?.values;
     return {
-      include: flagCartridges ?? configCartridges,
-      exclude: this.flags['exclude-cartridge'] as string[] | undefined,
+      include: (this.flags.cartridge as string[] | undefined) ?? config?.cartridges,
+      exclude: (this.flags['exclude-cartridge'] as string[] | undefined) ?? config?.excludeCartridges,
     };
   }
 

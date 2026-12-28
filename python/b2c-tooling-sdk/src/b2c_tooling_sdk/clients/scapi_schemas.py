@@ -30,6 +30,7 @@ from b2c_tooling_sdk.clients.models.scapi_schemas import (
     SchemaListResult,
 )
 from b2c_tooling_sdk.clients.scapi_backend_utils import with_scopes
+from b2c_tooling_sdk.clients.scapi_origin import scapi_origin
 
 #: The typed SCAPI Schemas client. Aliased to :class:`HttpClient` (the
 #: ``openapi-fetch`` ``Client`` analog).
@@ -69,7 +70,7 @@ def create_scapi_schemas_client(config: ScapiSchemasClientConfig, auth: AuthStra
     registry = config.middleware_registry or global_middleware_registry
 
     client = HttpClient(
-        f"https://{config.short_code}.api.commercecloud.salesforce.com/dx/scapi-schemas/v1",
+        f"{scapi_origin(config.short_code)}/dx/scapi-schemas/v1",
         client_type="scapi-schemas",
     )
 

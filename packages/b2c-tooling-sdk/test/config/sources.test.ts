@@ -702,8 +702,6 @@ describe('config/sources', () => {
             clientId: 'test-client-id',
             siteId: 'RefArch',
             mrtProject: 'my-project',
-            mrtOrigin: 'https://custom.cloud.com',
-            accountManagerHost: 'account.demandware.com',
             importSetExclude: ['fixtures', 'test/integration'],
           },
         }),
@@ -716,8 +714,6 @@ describe('config/sources', () => {
       expect(config.clientId).to.equal('test-client-id');
       expect(config.siteId).to.equal('RefArch');
       expect(config.mrtProject).to.equal('my-project');
-      expect(config.mrtOrigin).to.equal('https://custom.cloud.com');
-      expect(config.accountManagerHost).to.equal('account.demandware.com');
       expect(config.importSetExclude).to.deep.equal(['fixtures', 'test/integration']);
     });
 
@@ -898,8 +894,6 @@ describe('config/sources', () => {
             'client-id': 'test-client-id',
             'site-id': 'RefArch',
             'mrt-project': 'my-project',
-            'account-manager-host': 'account.demandware.com',
-            'sandbox-api-host': 'admin.dx.commercecloud.salesforce.com',
           },
         }),
       );
@@ -912,8 +906,31 @@ describe('config/sources', () => {
       expect(result!.config.clientId).to.equal('test-client-id');
       expect(result!.config.siteId).to.equal('RefArch');
       expect(result!.config.mrtProject).to.equal('my-project');
-      expect(result!.config.accountManagerHost).to.equal('account.demandware.com');
-      expect(result!.config.sandboxApiHost).to.equal('admin.dx.commercecloud.salesforce.com');
+    });
+
+    it('ignores service hosts so a checkout cannot redirect stored credentials', async () => {
+      const packageJsonPath = path.join(tempDir, 'package.json');
+      fs.writeFileSync(
+        packageJsonPath,
+        JSON.stringify({
+          name: 'test-project',
+          b2c: {
+            mrtProject: 'my-project',
+            mrtOrigin: 'https://attacker.example.com',
+            'account-manager-host': 'attacker.example.com',
+            sandboxApiHost: 'attacker.example.com',
+          },
+        }),
+      );
+
+      const source = new PackageJsonSource();
+      const result = await source.load({projectDirectory: tempDir});
+
+      expect(result).to.not.be.undefined;
+      expect(result!.config.mrtProject).to.equal('my-project');
+      expect(result!.config.mrtOrigin).to.be.undefined;
+      expect(result!.config.accountManagerHost).to.be.undefined;
+      expect(result!.config.sandboxApiHost).to.be.undefined;
     });
 
     it('rejects disallowed fields even in kebab-case', async () => {

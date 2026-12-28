@@ -628,8 +628,8 @@ async def test_package_json_loads_allowed_fields_from_b2c_key(tmp_path: Path) ->
     assert result.config.client_id == "test-client-id"
     assert result.config.site_id == "RefArch"
     assert result.config.mrt_project == "my-project"
-    assert result.config.mrt_origin == "https://custom.cloud.com"
-    assert result.config.account_manager_host == "account.demandware.com"
+    assert result.config.mrt_origin is None
+    assert result.config.account_manager_host is None
     assert result.config.import_set_exclude == ["fixtures", "test/integration"]
 
 
@@ -774,8 +774,9 @@ async def test_package_json_accepts_kebab_case_fields_and_normalizes_to_camel_ca
     assert result.config.client_id == "test-client-id"
     assert result.config.site_id == "RefArch"
     assert result.config.mrt_project == "my-project"
-    assert result.config.account_manager_host == "account.demandware.com"
-    assert result.config.sandbox_api_host == "admin.dx.commercecloud.salesforce.com"
+    # Host fields are not honoured from a repository-controlled package.json.
+    assert result.config.account_manager_host is None
+    assert result.config.sandbox_api_host is None
 
 
 async def test_package_json_rejects_disallowed_fields_even_in_kebab_case(tmp_path: Path) -> None:

@@ -8,10 +8,14 @@
 import * as React from 'react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Spinner} from '../shared/components/Spinner.js';
-import {postToHost, savedForm, saveForm, useHostMessages} from './bridge.js';
+import {postToHost, savedForm, savedView, saveForm, saveView, useHostMessages} from './bridge.js';
 import {EntryDetail} from './EntryDetail.js';
+import {entryJobRun} from './entry-thread.js';
+import {EventLegend, EventMarkers} from './EventMarkers.js';
 import {FilterBar} from './FilterBar.js';
+import {zoomAround} from './chart-geometry.js';
 import {Histogram} from './Histogram.js';
+import {MetricsStrip} from './MetricsStrip.js';
 import {appendPage} from './pages.js';
 import {knownValues} from './lcql.js';
 import {LogList} from './LogList.js';
@@ -21,8 +25,14 @@ import {SearchBox} from './SearchBox.js';
 import {formatLoadedEdge} from './time.js';
 import {TimeRangePicker, type TimeRange} from './TimeRangePicker.js';
 import type {
+  EntryMetricsContext,
+  ExplorerEvent,
+  ExplorerEvents,
   ExplorerFilter,
   ExplorerFilterField,
+  ExplorerMetricCategory,
+  ExplorerMetrics,
+  MetricsAvailability,
   ExplorerInstanceOption,
   ExplorerResults,
   ExplorerRow,
@@ -43,6 +53,8 @@ export function LogsExplorer() {
   const [form, setForm] = useState<ExplorerSearchForm>(() => ({...DEFAULT_FORM, ...savedForm()}));
   const [instance, setInstance] = useState<string>();
   const [instanceKey, setInstanceKey] = useState('');
+  /** The instance and configuration the charts are for; a change drops what was drawn. */
+  const [target, setTarget] = useState('');
   const [instances, setInstances] = useState<ExplorerInstanceOption[]>([]);
   const [saved, setSaved] = useState<SavedLogSearch[]>([]);
   const [recent, setRecent] = useState<LogSearchQuery[]>([]);
@@ -55,8 +67,22 @@ export function LogsExplorer() {
   const [wrap, setWrap] = useState(false);
   const [chart, setChart] = useState(true);
   const [now, setNow] = useState(Date.now());
+  const [view, setView] = useState(() => ({
+    metrics: false,
+    events: false,
+    category: 'overall' as ExplorerMetricCategory,
+    ...savedView(),
+  }));
+  const [metricsAllowed, setMetricsAllowed] = useState(true);
+  const [metrics, setMetrics] = useState<ExplorerMetrics>();
+  const [metricsStatus, setMetricsStatus] = useState<MetricsAvailability>({state: 'available'});
+  const [metricsLoading, setMetricsLoading] = useState(false);
+  const [events, setEvents] = useState<ExplorerEvents>();
+  const [around, setAround] = useState<EntryMetricsContext>();
+  const [metricsNonce, setMetricsNonce] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const instanceKeyRef = useRef<string>();
+  const targetRef = useRef<string>();
   const formRef = useRef(form);
   formRef.current = form;
 
@@ -82,21 +108,49 @@ export function LogsExplorer() {
 
   useHostMessages((message) => {
     switch (message.type) {
-      case 'context':
+      case 'context': {
         setInstance(message.instance);
         setInstanceKey(message.instanceKey);
+        setMetricsAllowed(message.metrics);
         // Another instance was picked: search it with the same form.
         if (instanceKeyRef.current !== undefined && instanceKeyRef.current !== message.instanceKey) search();
         instanceKeyRef.current = message.instanceKey;
+        const next = `${message.instanceKey}\u0000${message.generation}`;
+        if (targetRef.current !== undefined && targetRef.current !== next) {
+          // Charts, job runs, and entry figures were for the old instance or configuration.
+          setMetrics(undefined);
+          setEvents(undefined);
+          setAround(undefined);
+          setMetricsStatus({state: 'available'});
+          setMetricsLoading(false);
+        }
+        targetRef.current = next;
+        setTarget(next);
         setInstances(message.instances);
         setSuggestions(message.lcql);
         break;
+      }
       case 'library':
         setSaved(message.saved);
         setRecent(message.recent);
         break;
       case 'apply':
         applySearch(message.query);
+        break;
+      case 'metrics':
+        setMetrics(message.metrics);
+        setMetricsLoading(false);
+        break;
+      case 'metricsStatus':
+        setMetricsStatus(message.status);
+        setMetricsLoading(Boolean(message.loading));
+        if (message.status.state !== 'available') setMetrics(undefined);
+        break;
+      case 'events':
+        setEvents(message.events);
+        break;
+      case 'entryMetrics':
+        setAround(message.context);
         break;
       case 'loading':
         setStatus({kind: 'loading'});
@@ -159,6 +213,82 @@ export function LogsExplorer() {
   const time: TimeRange = {from: form.from, to: form.to, window: form.window};
   const fromMs = results ? Date.parse(results.from) : 0;
   const toMs = results ? Date.parse(results.to) : 0;
+  const showMetrics = metricsAllowed && view.metrics && Boolean(results);
+  const showEvents = view.events && Boolean(results);
+
+  const changeView = (patch: Partial<typeof view>) => {
+    const next = {...view, ...patch};
+    setView(next);
+    saveView(next);
+  };
+
+  // Metrics follow the searched range, category, and instance.
+  useEffect(() => {
+    if (!showMetrics || !results) return;
+    postToHost({type: 'metrics', category: view.category, from: fromMs, to: toMs});
+  }, [showMetrics, view.category, fromMs, toMs, target, metricsNonce]);
+
+  useEffect(() => {
+    if (!showEvents || !results) return;
+    postToHost({type: 'events', from: fromMs, to: toMs, systemJobs: Boolean(view.systemJobs)});
+  }, [showEvents, fromMs, toMs, target, metricsNonce, view.systemJobs]);
+
+  // A category that isn't enabled leaves the others, and the entry figures, working.
+  const metricsOff = metricsStatus.state === 'unavailable' && metricsStatus.reason !== 'category';
+
+  // Metrics around the selected entry, once the selection settles.
+  useEffect(() => {
+    setAround(undefined);
+    if (!metricsAllowed || !view.metrics || !selected || metricsOff) return;
+    const timer = setTimeout(
+      () =>
+        postToHost({
+          type: 'entryMetrics',
+          key: selected.key,
+          thread: selected.thread,
+          timestampMs: selected.timestampMs,
+        }),
+      300,
+    );
+    return () => clearTimeout(timer);
+  }, [metricsAllowed, view.metrics, selected?.key, target, metricsOff, metricsNonce]);
+
+  // The job run behind a job thread's entry, from the runs marked on the charts.
+  const eventsCurrent = showEvents && events && events.from === fromMs && events.to === toMs ? events : undefined;
+  const entryJob =
+    selected && eventsCurrent ? entryJobRun(eventsCurrent.events, selected.thread, selected.timestampMs) : undefined;
+  const entryAround: EntryMetricsContext | undefined =
+    selected && around?.key === selected.key
+      ? {...around, job: entryJob}
+      : selected && entryJob
+        ? {
+            key: selected.key,
+            at: selected.timestampMs,
+            from: selected.timestampMs,
+            to: selected.timestampMs,
+            dimension: `Job ${entryJob.label}`,
+            figures: [],
+            job: entryJob,
+          }
+        : undefined;
+
+  /** Searches with the current time range kept, unless the query brings its own. */
+  const showLogs = (query: LogSearchQuery) =>
+    applySearch({
+      from: results?.from,
+      to: results?.to,
+      ...query,
+      ...(query.from && query.to ? {} : {from: results?.from, to: results?.to}),
+    });
+
+  const eventMarkers: React.ReactNode = eventsCurrent ? (
+    <EventMarkers
+      events={eventsCurrent.events}
+      from={fromMs}
+      to={toMs}
+      onSelect={(event: ExplorerEvent) => applySearch(event.query)}
+    />
+  ) : null;
 
   return (
     <div className="lx-app">
@@ -208,15 +338,47 @@ export function LogsExplorer() {
             from={fromMs}
             to={toMs}
             truncated={results.hasMore}
+            overlay={eventMarkers}
             position={topRow && topRow.key !== rows[0]?.key ? topRow.timestampMs : undefined}
             onSelectRange={(from, to) =>
               update({from: new Date(from).toISOString(), to: new Date(Math.min(to, Date.now())).toISOString()}, true)
             }
           />
         ) : null}
+        {showMetrics ? (
+          <MetricsStrip
+            category={view.category}
+            from={fromMs}
+            to={toMs}
+            metrics={metrics}
+            status={metricsStatus}
+            loading={metricsLoading}
+            overlay={eventMarkers}
+            onCategoryChange={(category) => changeView({category})}
+            onRetry={() => {
+              postToHost({type: 'retryMetrics'});
+              setMetricsStatus({state: 'available'});
+              setMetricsNonce((n) => n + 1);
+            }}
+            onSelectRange={(start, end) =>
+              update({from: new Date(start).toISOString(), to: new Date(Math.min(end, Date.now())).toISOString()}, true)
+            }
+            onSelectTime={(time) => {
+              const range = zoomAround(time, fromMs, toMs, Date.now());
+              update({from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString()}, true);
+            }}
+            selected={view.lanes?.[view.category]}
+            onSelectedChange={(ids) => changeView({lanes: {...view.lanes, [view.category]: ids}})}
+            onShowLogs={showLogs}
+          />
+        ) : null}
+        {eventsCurrent && eventsCurrent.notes.length > 0 ? (
+          <div className="lx-metrics__notice muted">{eventsCurrent.notes.join(' ')}</div>
+        ) : null}
         <div className="lx-status">
           <StatusLine status={status} results={results} onClearStackTrace={() => search()} />
           <span className="lx-spacer" />
+          {eventsCurrent && eventsCurrent.events.length > 0 ? <EventLegend /> : null}
           {instances.length > 1 ? (
             <label
               className="lx-option lx-instance"
@@ -276,6 +438,37 @@ export function LogsExplorer() {
           >
             Chart
           </button>
+          {metricsAllowed ? (
+            <button
+              type="button"
+              className={`lx-toggle${view.metrics ? ' is-on' : ''}`}
+              aria-pressed={view.metrics}
+              onClick={() => changeView({metrics: !view.metrics})}
+              title="Chart Metrics API figures on the same time axis"
+            >
+              Metrics
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={`lx-toggle${view.events ? ' is-on' : ''}`}
+            aria-pressed={view.events}
+            onClick={() => changeView({events: !view.events})}
+            title="Mark job runs on the charts"
+          >
+            Jobs
+          </button>
+          {view.events ? (
+            <button
+              type="button"
+              className={`lx-toggle${view.systemJobs ? ' is-on' : ''}`}
+              aria-pressed={Boolean(view.systemJobs)}
+              onClick={() => changeView({systemJobs: !view.systemJobs})}
+              title="Also mark finished platform jobs. They are left out by default, except imports, exports, and search indexing."
+            >
+              System jobs
+            </button>
+          ) : null}
         </div>
       </header>
       <main className={`lx-main${selected ? ' has-detail' : ''}`}>
@@ -306,6 +499,8 @@ export function LogsExplorer() {
         {selected ? (
           <EntryDetail
             row={selected}
+            around={entryAround}
+            onShowJob={(query) => applySearch(query)}
             now={now}
             onClose={() => setSelectedKey(undefined)}
             onOpen={(row) => postToHost({type: 'openEntry', row})}

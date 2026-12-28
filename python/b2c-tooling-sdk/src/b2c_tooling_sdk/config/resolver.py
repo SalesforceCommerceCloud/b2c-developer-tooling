@@ -14,8 +14,10 @@ from __future__ import annotations
 import copy
 import dataclasses
 import inspect
+from urllib.parse import urlparse
 
 from b2c_tooling_sdk.auth.types import AuthCredentials
+from b2c_tooling_sdk.clients.scapi_origin import is_valid_short_code
 from b2c_tooling_sdk.config.config_source_registry import global_config_source_registry
 from b2c_tooling_sdk.config.mapping import (
     MergeConfigOptions,
@@ -66,6 +68,16 @@ def _is_field_in_claimed_group(field: str, claimed_groups: set[int]) -> bool:
     return False
 
 
+#: Default Managed Runtime origin; the host an unsuffixed ``~/.mobify`` key is issued for.
+_DEFAULT_MRT_ORIGIN = "https://cloud.mobify.com"
+
+
+def _origin_host(origin: str | None) -> str:
+    """Normalized, lower-cased host of an MRT origin (``None`` = the default origin)."""
+    normalized = normalize_origin_url(origin) or _DEFAULT_MRT_ORIGIN
+    return (urlparse(normalized).netloc or normalized).lower()
+
+
 async def _load_source(source: ConfigSource, options: ResolveConfigOptions) -> ConfigLoadResult | None:
     """Call a source's ``load`` and await the result if it is a coroutine."""
     result = source.load(options)
@@ -108,7 +120,13 @@ class ConfigResolver:
         if not enriched_options.cloud_origin and overrides.mrt_origin:
             enriched_options.cloud_origin = normalize_origin_url(overrides.mrt_origin)
 
+        # Origin the MRT API key (from MobifySource) was issued for, and where it was read from.
+        mrt_key_bound_origin: str | None = None
+        mrt_key_location: str | None = None
+        mrt_key_source_index: int | None = None
+
         for source in self._sources:
+            load_cloud_origin = enriched_options.cloud_origin
             try:
                 result = await _load_source(source, enriched_options)
             except Exception as error:
@@ -189,6 +207,17 @@ class ConfigResolver:
                     continue
                 setattr(base_config, f.name, value)
 
+            if (
+                isinstance(source, MobifySource)
+                and "mrt_api_key" not in fields_ignored
+                and source_config.mrt_api_key is not None
+                and base_config.mrt_api_key == source_config.mrt_api_key
+                and not enriched_options.credentials_file
+            ):
+                mrt_key_bound_origin = load_cloud_origin
+                mrt_key_location = result.location
+                mrt_key_source_index = len(source_infos)
+
             source_infos.append(
                 ConfigSourceInfo(
                     name=source.name,
@@ -218,6 +247,45 @@ class ConfigResolver:
         config.mrt_origin = normalize_origin_url(config.mrt_origin)
 
         warnings = [*source_warnings, *merge_result.warnings]
+
+        # Bind the ~/.mobify MRT API key to the origin it was issued for: never send it
+        # to a different MRT origin selected by another source (e.g. dw.json).
+        if mrt_key_source_index is not None and config.mrt_api_key is not None and overrides.mrt_api_key is None:
+            bound_host = _origin_host(mrt_key_bound_origin)
+            final_host = _origin_host(config.mrt_origin)
+            if bound_host != final_host:
+                config.mrt_api_key = None
+                info = source_infos[mrt_key_source_index]
+                info.fields = [f for f in info.fields if f != "mrt_api_key"]
+                info.fields_ignored = [*(info.fields_ignored or []), "mrt_api_key"]
+                warnings.append(
+                    ConfigWarning(
+                        code="CREDENTIAL_HOST_MISMATCH",
+                        message=(
+                            f"MRT API key from {mrt_key_location} was issued for {bound_host} "
+                            f"but the resolved MRT origin is {final_host}; ignoring the key."
+                        ),
+                        details={
+                            "field": "mrt_api_key",
+                            "location": mrt_key_location,
+                            "bound_host": bound_host,
+                            "resolved_host": final_host,
+                        },
+                    )
+                )
+
+        if config.short_code is not None and not is_valid_short_code(config.short_code):
+            warnings.append(
+                ConfigWarning(
+                    code="INVALID_VALUE",
+                    message=(
+                        f'Ignoring invalid shortCode "{config.short_code}"; '
+                        "short codes contain only letters, digits, and hyphens."
+                    ),
+                    details={"field": "short_code", "value": config.short_code},
+                )
+            )
+            config.short_code = None
         return ConfigResolutionResult(config=config, warnings=warnings, sources=source_infos)
 
     async def create_auth_credentials(

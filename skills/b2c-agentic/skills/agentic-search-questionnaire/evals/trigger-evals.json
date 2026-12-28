@@ -1,0 +1,50 @@
+[
+  {
+    "query": "I filled in our Agentic Commerce Search discovery questionnaire. Can you check what's missing before I send it?",
+    "should_trigger": true
+  },
+  {
+    "query": "Check my ACS discovery questionnaire and walk me through filling in the blanks.",
+    "should_trigger": true
+  },
+  {
+    "query": "Here's our discovery questionnaire as a .docx. Double-check the key answers like realm ID, site ID, activity data, and image hosting with me.",
+    "should_trigger": true
+  },
+  {
+    "query": "Is my Shopper Agent discovery questionnaire complete, or is anything missing?",
+    "should_trigger": true
+  },
+  {
+    "query": "Go through our discovery questionnaire section by section, ask me for anything still showing placeholder text, and give me a completed version.",
+    "should_trigger": true
+  },
+  {
+    "query": "I left the catalog data and current-state search sections of our Agentic Commerce Search questionnaire blank. Where do I find those answers in Business Manager?",
+    "should_trigger": true
+  },
+  {
+    "query": "Give me a report of what's wrong with our Agentic Commerce Search questionnaire that I can send to our catalog and analytics teams.",
+    "should_trigger": true
+  },
+  {
+    "query": "Check whether Agentic Commerce Search is serving on my site and compare it with native search.",
+    "should_trigger": false
+  },
+  {
+    "query": "Export my master catalog from the sandbox so I can check it for product slicing.",
+    "should_trigger": false
+  },
+  {
+    "query": "Extend my sandbox so it doesn't expire next week.",
+    "should_trigger": false
+  },
+  {
+    "query": "List the sites on my staging instance and their locales.",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a form in my SFRA cartridge that collects the shopper's shipping address.",
+    "should_trigger": false
+  }
+]

@@ -83,8 +83,18 @@ export interface GuidanceSkillResource {
 /** MCP skills extension entry: entrypoint URI, verbatim frontmatter, and every file. */
 export interface GuidanceSkill {
   uri: string;
-  frontmatter: Record<string, unknown>;
+  /** Verbatim; the catalog guarantees `name` (the folder name) and `description` on load. */
+  frontmatter: {name: string; description: string; [key: string]: unknown};
   resources: GuidanceSkillResource[];
+}
+
+/** One child of a `skill://` directory: a subdirectory (`inode/directory`) or a skill file. */
+export interface GuidanceDirectoryEntry {
+  uri: string;
+  name: string;
+  mimeType: string;
+  /** Bytes, for files only. */
+  size?: number;
 }
 
 /** Bounded directory or ranked search page. */

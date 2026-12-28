@@ -265,7 +265,7 @@ The Metrics API is also available via the SDK:
 
 ```typescript
 import {createMetricsClient} from '@salesforce/b2c-tooling-sdk/clients';
-import {getScapiMetrics, getOverallMetrics, resolveMetricsWindow} from '@salesforce/b2c-tooling-sdk';
+import {getMetricsRange, getScapiMetrics, MetricsRequestError, resolveMetricsWindow} from '@salesforce/b2c-tooling-sdk';
 
 // Create client
 const client = createMetricsClient(
@@ -276,12 +276,12 @@ const client = createMetricsClient(
   {clientId: 'xxx', clientSecret: 'xxx'},
 );
 
-// Get overall metrics
-// `from`/`to` accept a Date or epoch milliseconds; the SDK converts to
-// the API's epoch-seconds wire format.
-const overallMetrics = await getOverallMetrics(client, 'zzxy_prd', {
-  from: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), // 7 days ago
-  to: new Date(),
+// Overall metrics for 7 days. One request covers at most 24 hours;
+// getMetricsRange splits a longer range into requests and merges the series.
+// `from`/`to` are epoch milliseconds; the SDK converts to the API's epoch seconds.
+const overallMetrics = await getMetricsRange(client, 'zzxy_prd', 'overall', {
+  from: Date.now() - 7 * 24 * 60 * 60 * 1000,
+  to: Date.now(),
 });
 
 // Get SCAPI metrics with filters
@@ -302,9 +302,33 @@ const historicalMetrics = await getScapiMetrics(client, 'zzxy_prd', {
 
 Available operations: `getOverallMetrics`, `getSalesMetrics`, `getEcdnMetrics`, `getThirdPartyMetrics`, `getScapiMetrics`, `getScapiHooksMetrics`, `getMrtMetrics`, `getControllerMetrics`, `getOcapiMetrics`, `getMetricsByCategory`.
 
-Available helpers: `resolveMetricsWindow({from, to, window})`, `parseMetricsBound(value)`, `enrichMetricsTags(response, category, context)`, `parseSeriesTags({category, metricId, seriesId, context})`.
+Failures throw `MetricsRequestError` with the HTTP `status` and `unavailableReason`: `scope` (the API client lacks `sfcc.metrics` or the tenant), `organization` (not enrolled), or `category` (404: that category isn't enabled; others may work). It is undefined for bad requests and outages, which may work on retry.
+
+```typescript
+try {
+  await getScapiMetrics(client, 'zzxy_prd', {apiFamily: 'checkout'});
+} catch (error) {
+  if (error instanceof MetricsRequestError && error.unavailableReason) {
+    console.log(`Metrics unavailable (${error.unavailableReason}): ${error.detail}`);
+  } else throw error;
+}
+```
+
+Available helpers: `getMetricsRange(client, tenantId, category, {from, to, ...filters})`, `mergeMetricsResponses(responses)`, `resolveMetricsWindow({from, to, window})`, `parseMetricsBound(value)`, `enrichMetricsTags(response, category, context)`, `parseSeriesTags({category, metricId, seriesId, context})`.
 
 All operations accept `(client, tenantId, options?)` and return `Promise<MetricsDataResponse>`. Time-window `from`/`to` accept a `Date` or epoch **milliseconds** (converted to the API's epoch-seconds wire format); response data-point timestamps come back in epoch **milliseconds**. The tenant ID may be bare (e.g., `zzxy_prd`) or prefixed (e.g., `f_ecom_zzxy_prd`) — the SDK normalizes it automatically.
+
+## Logs Behind a Series
+
+Metrics show where and when; logs show what happened. Log entries have no controller or API family field, so search by the `thread`, which embeds them, over the same window:
+
+| Series                                   | `b2c logs search --lcql` (Logs API, B2C Commerce 27.1)  |
+| ---------------------------------------- | ------------------------------------------------------- |
+| `controller` series for `Product-Show`   | `thread:"Product-Show" AND thread:PipelineCallServlet*` |
+| `scapi` series for API family `checkout` | `thread:"_scapi/checkout"`                              |
+| All SCAPI requests                       | `thread:ShopAPIServlet*`                                |
+
+Add `--level error` for error metrics. Without the Logs API, and with WebDAV access to the logs, `b2c logs get --search Product-Show` (or `/_scapi/checkout/`) searches log files, which include the thread in each line, but returns a sample without a total. `third-party` hosts usually don't appear in log entries; search the integration's logger category instead. A log `total` won't match a metric count: metrics count every request, logs only what was logged. See the `b2c-logs` skill and, for incidents, the `b2c-ops` signal joins reference (`skill://b2c-ops/b2c-production-triage/references/signal-joins.md`).
 
 ## Troubleshooting
 

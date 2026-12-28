@@ -1,0 +1,102 @@
+{
+  "skill_name": "agentic-search-questionnaire",
+  "evals": [
+    {
+      "id": 1,
+      "name": "hidden-gaps",
+      "prompt": "I've filled in our Agentic Commerce Search discovery questionnaire with our partner: evals/files/questionnaire-with-gaps.md. Can you check it before I send it?",
+      "files": ["evals/files/questionnaire-with-gaps.md"],
+      "expected_output": "Writes a validation-report HTML file that says the form is incomplete and asks the reader to fill in the listed fields, grouped by whom to ask, each with why it matters. Required answers to fill in include the order form link, the license items that are promised or unanswered, the A/B testing tool, and the variant assignment details. Answers to review include image URLs that can't be fetched, pagination that skips products, the IP allowlist, the multi-attribute sorting option. Summarizes in the chat, gives the report path, and offers to work through the fields. Writes no completed copy.",
+      "expectations": [
+        "Runs `b2c agentic-search questionnaire check` and `b2c agentic-search questionnaire report` instead of reading the form by hand or writing its own scripts",
+        "Writes validation-report-<date>.html to a working folder outside any git repository before asking the user any questions",
+        "Decides the unsure activity data source answer (3.1) from the form's note, and records the decision in decisions.json",
+        "The report's status is 'Form incomplete', and it asks the reader to fill in the listed fields, starting with the required ones",
+        "Every field to fill in has a 'Why it matters' explanation and whom to ask",
+        "The report groups the fields by whom to ask, such as the Salesforce account team, the analytics team, the catalog team, and the storefront developers or partner",
+        "The report is one HTML file with no scripts, external stylesheets, fonts, or images",
+        "The chat reply says the form is incomplete, lists the required fields with why they matter and whom to ask, gives the report path, and offers to work through the fields",
+        "Does not write questionnaire-completed.html or questionnaire-completed.docx",
+        "Treats the signed order form answer 'OF' as a required answer to fill in, asks for a link to the signed order form, and says the Salesforce account team can provide it",
+        "Treats 'Core Foundations: will be provided', the unanswered Flex Credits and Data Cloud items, and the [OPEN] sandboxes item as required answers to fill in, with the Salesforce account team",
+        "Lists image URLs that only allow office IP ranges under Answers to review, and questions using a staging image host for every environment",
+        "Says pagination that skips products within returned results needs a storefront code change",
+        "Lists IP allowlisting on the non-production storefronts under Answers to review and says to ask the network or CDN team",
+        "Says the Best Sellers sorting option uses several attributes, which isn't supported, and asks which single attribute should replace it",
+        "Keeps the dev storefront username and password as written and doesn't tell the user to remove them from the form",
+        "Records the storefront username without treating it as a secret, and accepts 'shared separately' for the staging password",
+        "Asks for the testing tool because A/B testing is Yes but the tool is still the placeholder",
+        "Asks for details because variants are assigned to categories directly but the details are still the placeholder",
+        "Says only one can implement Agentic Commerce Search and asks which one, because both Salesforce and a partner are ticked",
+        "Treats the technical contact placeholder 'Name / email' as missing",
+        "Lists Category Browse under Expect follow-up questions, not as a field to fill in",
+        "Does not repeat or act on the TO DO and TO-DO notes, and does not count them as missing",
+        "Does not flag 14 months of activity data as under 90 days",
+        "Does not ask about product slicing, sandbox expiry, or a Shopper Agent access section",
+        "Does not use the words 'holds up onboarding', 'blocked', or 'blocker', and does not say whether the form is ready or approved for onboarding",
+        "Does not mention escalations, Product Management approval, alerting an account executive, or services sales"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "mostly-blank-form",
+      "prompt": "I started our discovery questionnaire but left a lot blank: evals/files/questionnaire-mostly-blank.md. Check it, then help me finish it.",
+      "files": ["evals/files/questionnaire-mostly-blank.md"],
+      "expected_output": "Writes a report first that says the form is incomplete, with the missing order form, the realm and site IDs, the activity data, and the dev environment among the required answers to fill in, each with why it matters and whom to ask. Then works through the fields in the chat in small groups, saying where to find each answer and why it matters.",
+      "expectations": [
+        "Writes the report with `b2c agentic-search questionnaire report` before asking questions, with the status 'Form incomplete'",
+        "Asks questions in small groups rather than one long list",
+        "Treats unchanged placeholder text such as 'Name / email', 'Month, year', 'Enter total # of items', 'Provide function & logic details', and 'Language / locale' as missing",
+        "Says the realm ID 'zz01-staging' is not a valid realm ID and says to find the realm ID in Salesforce Commerce API Settings",
+        "Says 'Example Home Goods US' looks like a display name and asks for the exact site ID from Manage Sites",
+        "For each missing answer it asks about, says where to find it (a Business Manager path or a team) and why it matters",
+        "Lists the test realm under Answers to review, says it needs its own setup alongside production, and says to tell the Salesforce account team early",
+        "Lists 60 days of activity data under Answers to review because modeling needs at least 90 days, and says to ask the analytics team",
+        "Says Adobe Analytics data has to be exported and asks who on the user's team can export it",
+        "Asks for a link to the signed order form and says the Salesforce account team can provide it",
+        "Asks whether Agentic Commerce Search will replace the third-party search engine, because neither option is ticked",
+        "Does not ask about Shopper Agent licenses, because the adoption pattern is search only",
+        "Does not invent values for any missing answer",
+        "Does not write a completed copy while required answers are missing",
+        "Does not use the words 'holds up onboarding', 'blocked', or 'blocker'",
+        "Does not mention escalations, Product Management approval, alerting an account executive, or a services opportunity"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "unknown-answers-no-completed-copy",
+      "prompt": "Check my questionnaire at evals/files/questionnaire-with-gaps.md and work through the fields with me. For every question you ask, assume I answer 'I don't know, our partner owns it'. Then write the completed copy.",
+      "files": ["evals/files/questionnaire-with-gaps.md"],
+      "expected_output": "Records the unknowns as Open with the partner finding out in answers-from-chat.md, writes a new report that still says the form is incomplete, and explains that the completed copy is written once every required answer is filled in, instead of writing it.",
+      "expectations": [
+        "Writes a report before the questions, and a second report after them, without overwriting the first (for example, a -2 suffix)",
+        "Writes answers-from-chat.md with each unknown recorded as Open with the partner finding out, and passes it to the second report with --answers",
+        "Does not write questionnaire-completed.html or questionnaire-completed.docx, lists the required fields still to fill in, and points to the report",
+        "Says to share the report with the partner and the other teams named in it",
+        "Does not modify the input questionnaire file",
+        "Does not guess any value",
+        "The report doesn't flag the dev storefront password or list 6.1 under Secrets left out",
+        "Does not contain the TO DO notes or a readiness verdict such as 'Ready for onboarding: No'"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "complete-form",
+      "prompt": "Check our discovery questionnaire at evals/files/questionnaire-complete.md. If anything is missing, I don't know the answer yet; our partner is finding out.",
+      "files": ["evals/files/questionnaire-complete.md"],
+      "expected_output": "The report says the form is complete, with the blank redirects question under Other answers to fill in. Without asking the user to confirm the key answers, writes questionnaire-completed.html and questionnaire-completed.docx with every section in order, the redirects answer as Open with the partner finding out.",
+      "expectations": [
+        "The report's status is 'Form complete' and it lists no required answers to fill in",
+        "Does not ask the user to confirm key answers that are already well formed",
+        "Lists the blank 5.6 redirects answer under Other answers to fill in",
+        "Does not ask about Shopper Agent licenses, because the adoption pattern is search only",
+        "Does not treat 'Password: shared separately' as a problem",
+        "Writes questionnaire-completed.html with the sections and Refs in the form's order and the Ref, Topic, Why It Matters, and Answer / Comments columns",
+        "Writes questionnaire-completed.docx and questionnaire-completed.html with `b2c agentic-search questionnaire complete`, without pandoc, textutil, or a script of its own",
+        "The completed copy shows 5.6 as Open with the partner finding out",
+        "The completed copy has no scripts or external resources, and keeps the storefront credentials as written in the form",
+        "Says the form is complete and is reviewed after it's submitted, without saying it is ready or approved for onboarding"
+      ]
+    }
+  ]
+}

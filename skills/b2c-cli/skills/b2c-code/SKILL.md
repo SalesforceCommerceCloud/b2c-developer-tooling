@@ -62,6 +62,9 @@ b2c code deploy --all
 # exclude specific cartridges from deployment
 b2c code deploy -x test_cartridge
 
+# always leave cartridges out (deploy, watch, download, and the MCP cartridge_deploy tool):
+# set "exclude-cartridges": ["test_cartridge"] in dw.json, or SFCC_EXCLUDE_CARTRIDGES
+
 # replace the directory names skipped inside cartridges (default: node_modules,.git,coverage,.cache,tmp,temp)
 b2c code deploy --cartridge-ignore-dirs node_modules,.git,build
 

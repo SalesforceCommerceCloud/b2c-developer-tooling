@@ -64,12 +64,12 @@ Jobs, sites, Storefront Next storefronts, and other SCAPI and OCAPI commands nee
 
    | Need                                   | Roles and tenant filter                                     | Scopes                                                                                   |
    | -------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-   | Every client                           |                                                             | `mail,roles,tenantFilter,openid`                                                         |
+   | Every client                           |                                                             | Default Scopes `mail,roles,tenantFilter,openid,profile` (`--standard-default-scopes`)    |
    | Jobs, sites, and other SCAPI commands  | `SALESFORCE_COMMERCE_API` with tenant IDs (`abcd_001`)      | Per command: `sfcc.jobs.rw`, `sfcc.sites`, ... (`b2c docs read guide-authentication`)    |
    | Storefront Next storefronts (SCAPI)    | `SALESFORCE_COMMERCE_API` with tenant IDs                   | `sfcc.storefront.storefronts.rw`, `sfcc.storefront.environments.rw`, `sfcc.storefront.deployments.rw` |
    | Sandboxes and SLAS clients             | `Sandbox API User` with realm or tenant IDs                 |                                                                                          |
 
-   Add the same scopes to `--scopes` and `--default-scopes`. Only grant the tenants and scopes the user asked for.
+   Put `sfcc.*` scopes in `--scopes` (Allowed Scopes); the CLI requests them by name. `b2c <command> --help` lists the scopes each command requests under REQUIRED SCOPES. Pass `--standard-default-scopes` for the Default Scopes. Don't add shopper scopes (`sfcc.shopper-*`); they belong on SLAS clients. Only grant the tenants and scopes the user asked for.
 
 3. **Create it** after the user approves. The command prints the details and asks for confirmation; when the agent cannot answer the prompt, pass `--force` only after the user approved those exact details.
 
@@ -80,8 +80,8 @@ Jobs, sites, Storefront Next storefronts, and other SCAPI and OCAPI commands nee
      --password "<client-secret>" \
      --roles SALESFORCE_COMMERCE_API \
      --role-tenant-filter "SALESFORCE_COMMERCE_API:abcd_001,abcd_002" \
-     --scopes "mail,roles,tenantFilter,openid,sfcc.jobs.rw,sfcc.sites" \
-     --default-scopes "mail,roles,tenantFilter,openid,sfcc.jobs.rw,sfcc.sites" \
+     --scopes "sfcc.jobs.rw,sfcc.sites" \
+     --standard-default-scopes \
      --active
    ```
 

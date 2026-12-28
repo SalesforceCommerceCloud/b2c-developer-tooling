@@ -18,6 +18,8 @@ import {
 import * as vscode from 'vscode';
 import type {B2CExtensionConfig} from '../config-provider.js';
 import {createWorkspaceInstanceSelection} from '../instance-selection.js';
+import type {ExplorerMetricsSource} from './explorer-metrics.js';
+import {buildEntryFigures, buildMetricLanes, entryMetricsPlan, threadDimension} from './explorer-metrics-model.js';
 import type {LogSearchLibrary} from './log-search-library.js';
 import {ENTRY_SCHEME, type LogSources} from './log-source-links.js';
 import {explorerSourceRefs, sourceSearchQuery} from './log-sources.js';
@@ -33,6 +35,7 @@ import {
 import {renderLogsExplorerHtml} from './logs-explorer-html.js';
 import type {
   ExplorerInstanceOption,
+  ExplorerMetricCategory,
   FromHostMessage,
   LogSearchQuery,
   ToHostMessage,
@@ -44,6 +47,14 @@ interface PickedInstance {
   info: InstanceInfo;
   instance: B2CInstance;
   label: string;
+}
+
+/** Metrics shown around a selected entry: this long before and after it. */
+const ENTRY_WINDOW_MS = 30 * 60_000;
+
+/** Whether the Explorer shows Metrics API charts (`b2c-dx.logs.explorerMetrics`). */
+export function explorerMetricsEnabled(): boolean {
+  return vscode.workspace.getConfiguration('b2c-dx').get<boolean>('logs.explorerMetrics', true);
 }
 
 const NO_API_MESSAGE =
@@ -63,12 +74,19 @@ export class LogsExplorer implements vscode.Disposable {
   /** Reads the next page of the current results, while there is one. */
   private nextPage: (() => Promise<void>) | undefined;
   private loadingMore = false;
+  /** Guards against an older metrics, events, or entry response replacing a newer one. */
+  private metricsSeq = 0;
+  private eventsSeq = 0;
+  private entrySeq = 0;
+  /** Counts configuration reloads, so the webview drops charts for the old configuration. */
+  private generation = 0;
 
   constructor(
     private readonly configProvider: B2CExtensionConfig,
     private readonly extensionUri: vscode.Uri,
     private readonly library: LogSearchLibrary,
     private readonly sources: LogSources,
+    private readonly metricsSource: ExplorerMetricsSource,
   ) {
     this.entryProvider = vscode.workspace.registerTextDocumentContentProvider(ENTRY_SCHEME, {
       provideTextDocumentContent: (uri) => this.entries.get(uri.toString()) ?? '',
@@ -106,6 +124,9 @@ export class LogsExplorer implements vscode.Disposable {
       this.panel = undefined;
       this.ready = false;
       this.requestSeq++;
+      this.metricsSeq++;
+      this.eventsSeq++;
+      this.entrySeq++;
       this.nextPage = undefined;
     });
     panel.webview.onDidReceiveMessage((message: ToHostMessage) => this.handle(message));
@@ -138,8 +159,14 @@ export class LogsExplorer implements vscode.Disposable {
     this.show(query);
   }
 
-  /** Re-sends the instance after a configuration change. */
+  /** Re-sends the context after a setting change. */
   refreshContext(): void {
+    void this.postContext();
+  }
+
+  /** After the configuration is reloaded: the webview asks again for metrics and job runs. */
+  configurationChanged(): void {
+    this.generation++;
     void this.postContext();
   }
 
@@ -210,7 +237,86 @@ export class LogsExplorer implements vscode.Disposable {
         await vscode.env.clipboard.writeText(message.text);
         void vscode.window.setStatusBarMessage('Copied to clipboard', 2000);
         break;
+      case 'metrics':
+        await this.postMetrics(message.category, message.from, message.to);
+        break;
+      case 'retryMetrics':
+        this.metricsSource.reset();
+        break;
+      case 'events':
+        await this.postEvents(message.from, message.to, Boolean(message.systemJobs));
+        break;
+      case 'entryMetrics':
+        await this.postEntryMetrics(message.key, message.thread, message.timestampMs);
+        break;
     }
+  }
+
+  /** The instance the Explorer reads from: the one picked in it, or the active one. */
+  private instance(): B2CInstance | undefined {
+    return this.picked?.instance ?? this.configProvider.getInstance() ?? undefined;
+  }
+
+  private async postMetrics(category: ExplorerMetricCategory, from: number, to: number): Promise<void> {
+    const seq = ++this.metricsSeq;
+    if (!explorerMetricsEnabled()) {
+      this.post({type: 'metricsStatus', status: {state: 'disabled'}});
+      return;
+    }
+    const instance = this.instance();
+    const known = this.metricsSource.knownStatus(instance, category);
+    if (!known) this.post({type: 'metricsStatus', status: {state: 'available'}, loading: true});
+    const result = await this.metricsSource.metrics(instance, category, from, to);
+    if (seq !== this.metricsSeq || instance !== this.instance()) return;
+    if (result.status.state !== 'available' || !('response' in result)) {
+      this.post({type: 'metricsStatus', status: result.status});
+      return;
+    }
+    this.post({type: 'metricsStatus', status: result.status});
+    this.post({
+      type: 'metrics',
+      metrics: buildMetricLanes(result.response, {category, from, to, tenantId: result.tenantId}),
+    });
+  }
+
+  private async postEvents(from: number, to: number, systemJobs: boolean): Promise<void> {
+    const seq = ++this.eventsSeq;
+    const instance = this.instance();
+    if (!instance) {
+      this.post({
+        type: 'events',
+        events: {events: [], from, to, notes: ['No instance is configured.'], truncated: false},
+      });
+      return;
+    }
+    const events = await this.metricsSource.events(instance, from, to, {systemJobs});
+    if (seq !== this.eventsSeq || instance !== this.instance()) return;
+    this.post({type: 'events', events});
+  }
+
+  /**
+   * Metrics for the part of the platform an entry's thread belongs to, around its
+   * time. The webview adds the job run behind a job thread's entry itself.
+   */
+  private async postEntryMetrics(key: string, thread: string | undefined, at: number): Promise<void> {
+    const seq = ++this.entrySeq;
+    const instance = this.instance();
+    const plan = entryMetricsPlan(threadDimension(thread));
+    const from = at - ENTRY_WINDOW_MS;
+    const to = Math.min(Date.now(), at + ENTRY_WINDOW_MS);
+    const result = explorerMetricsEnabled()
+      ? await this.metricsSource.metrics(instance, plan.category, from, to)
+      : undefined;
+    if (seq !== this.entrySeq || instance !== this.instance()) return;
+    const figures =
+      result && 'response' in result
+        ? buildEntryFigures(result.response, plan, {at, from, to, tenantId: result.tenantId})
+        : [];
+    if (figures.length === 0) {
+      this.post({type: 'entryMetrics', key});
+      return;
+    }
+    this.post({type: 'entryMetrics', key, context: {key, at, from, to, dimension: plan.dimension, figures}});
   }
 
   private instanceLabel(): string | undefined {
@@ -246,6 +352,8 @@ export class LogsExplorer implements vscode.Disposable {
       instanceKey: this.picked ? instanceKey(this.picked.info) : '',
       instances: options,
       lcql: lcqlSuggestions(),
+      generation: this.generation,
+      metrics: explorerMetricsEnabled(),
     });
   }
 

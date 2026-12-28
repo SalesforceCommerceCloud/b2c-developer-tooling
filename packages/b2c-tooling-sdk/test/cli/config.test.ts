@@ -67,6 +67,18 @@ describe('cli/config', () => {
         expect(config.values.hostname).to.equal('example.com');
       });
 
+      it('reads SFCC_EXCLUDE_CARTRIDGES and dw.json exclude-cartridges', async () => {
+        process.env.SFCC_EXCLUDE_CARTRIDGES = 'test_cartridge:plugin_example';
+        const fromEnv = await loadConfig({}, {projectDirectory: tempDir, workingDirectory: tempDir});
+        expect(fromEnv.values.excludeCartridges).to.deep.equal(['test_cartridge', 'plugin_example']);
+
+        delete process.env.SFCC_EXCLUDE_CARTRIDGES;
+        const configPath = path.join(tempDir, 'dw.json');
+        fs.writeFileSync(configPath, JSON.stringify({hostname: 'example.com', 'exclude-cartridges': 'a, b'}));
+        const fromFile = await loadConfig({}, {configPath, projectDirectory: tempDir});
+        expect(fromFile.values.excludeCartridges).to.deep.equal(['a', 'b']);
+      });
+
       it('reads SFCC_CATALOGS', async () => {
         process.env.SFCC_CATALOGS = 'storefront-catalog, apparel-catalog';
         const config = await loadConfig({}, {projectDirectory: tempDir, workingDirectory: tempDir});

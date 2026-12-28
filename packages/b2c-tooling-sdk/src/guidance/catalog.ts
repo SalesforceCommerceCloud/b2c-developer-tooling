@@ -11,6 +11,7 @@ import {createRankedIndex} from '../search/ranking.js';
 import {guidanceHeadings} from './markdown.js';
 import {GuidanceError} from './types.js';
 import type {
+  GuidanceDirectoryEntry,
   GuidanceEntry,
   GuidanceManifest,
   GuidancePage,
@@ -21,6 +22,8 @@ import type {
 
 const PREFIX = 'skill://';
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
+/** MIME type of directory entries (MCP skills extension, `resources/directory/read`). */
+export const GUIDANCE_DIRECTORY_MIME_TYPE = 'inode/directory';
 export const GUIDANCE_MAX_FILE_BYTES = 64 * 1024;
 export const GUIDANCE_INDEX_URI = 'skill://index';
 
@@ -176,13 +179,56 @@ export class GuidanceCatalog {
   private skillEntry(entry: GuidanceEntry): GuidanceSkill {
     return {
       uri: guidanceUri(entry.id, entry.entrypoint),
-      frontmatter: entry.frontmatter,
+      frontmatter: entry.frontmatter as GuidanceSkill['frontmatter'],
       resources: entry.files.map((file) => ({
         uri: guidanceUri(entry.id, file.path),
         digest: file.digest,
         size: file.bytes,
       })),
     };
+  }
+
+  /**
+   * Direct children of a directory URI, sorted by URI: `skill://` lists collections, `skill://<collection>` its skills,
+   * and `skill://<collection>/<skill>[/<dir>]` folders and files. `undefined` when the URI is not a directory.
+   */
+  directory(uri: string): GuidanceDirectoryEntry[] | undefined {
+    if (!uri.startsWith(PREFIX)) return undefined;
+    const relative = uri.slice(PREFIX.length);
+    if (relative !== '' && !safePath(relative)) return undefined;
+    const [collection, name, ...dir] = relative === '' ? [] : relative.split('/');
+    const folder = (path: string): GuidanceDirectoryEntry => ({
+      uri: `${PREFIX}${path}`,
+      name: path.split('/').at(-1)!,
+      mimeType: GUIDANCE_DIRECTORY_MIME_TYPE,
+    });
+    let children: GuidanceDirectoryEntry[];
+    if (collection === undefined) {
+      const used = new Set([...this.entries.values()].map((entry) => entry.collection));
+      children = this.manifest.collections.filter((c) => used.has(c.id)).map((c) => folder(c.id));
+    } else if (name === undefined) {
+      children = [...this.entries.values()].filter((entry) => entry.collection === collection).map((e) => folder(e.id));
+    } else {
+      const entry = this.entries.get(`${collection}/${name}`);
+      if (!entry) return undefined;
+      const prefix = dir.length === 0 ? '' : `${dir.join('/')}/`;
+      const seen = new Map<string, GuidanceDirectoryEntry>();
+      for (const file of entry.files) {
+        if (!file.path.startsWith(prefix)) continue;
+        const [child, ...rest] = file.path.slice(prefix.length).split('/');
+        const path = `${prefix}${child}`;
+        if (seen.has(path)) continue;
+        seen.set(
+          path,
+          rest.length > 0
+            ? folder(`${entry.id}/${path}`)
+            : {uri: guidanceUri(entry.id, path), name: child, mimeType: 'text/markdown', size: file.bytes},
+        );
+      }
+      children = [...seen.values()];
+    }
+    if (children.length === 0 && collection !== undefined) return undefined;
+    return children.sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0));
   }
 
   /** Resources and tool reads share full-file semantics and the same size limit. */

@@ -23,6 +23,7 @@ from b2c_tooling_sdk.clients._core import HttpClient
 from b2c_tooling_sdk.clients.middleware import create_auth_middleware, create_logging_middleware
 from b2c_tooling_sdk.clients.middleware_registry import MiddlewareRegistry, global_middleware_registry
 from b2c_tooling_sdk.clients.scapi_backend_utils import with_scopes
+from b2c_tooling_sdk.clients.scapi_origin import scapi_origin
 
 #: The typed Custom APIs client. Aliased to :class:`HttpClient` (the
 #: ``openapi-fetch`` ``Client`` analog).
@@ -68,7 +69,7 @@ def create_custom_apis_client(config: CustomApisClientConfig, auth: AuthStrategy
     registry = config.middleware_registry or global_middleware_registry
 
     client = HttpClient(
-        f"https://{config.short_code}.api.commercecloud.salesforce.com/dx/custom-apis/v1",
+        f"{scapi_origin(config.short_code)}/dx/custom-apis/v1",
         client_type="custom-apis",
     )
 

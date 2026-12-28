@@ -29,6 +29,7 @@ import {existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSy
 import {join} from 'node:path';
 import {homedir, platform} from 'node:os';
 import {DEFAULT_EXPIRY_BUFFER_SEC, decodeJwtTokenInfo} from './jwt-utils.js';
+import {DEFAULT_ACCOUNT_MANAGER_HOST} from '../defaults.js';
 import {getLogger} from '../logging/logger.js';
 
 const SESSION_FILE = 'auth-sessions.json';
@@ -260,9 +261,32 @@ export async function flushAuthSessionStore(): Promise<void> {
   await activeBackend?.flush?.();
 }
 
-/** Read the session for a clientId. Returns null when none is stored. */
-export function findAuthSession(clientId: string): AuthSession | null {
-  return getBackend().find(clientId);
+/**
+ * Whether a stored session was issued by the given Account Manager host.
+ * Sessions saved without a host count as issued by the default host.
+ */
+export function authSessionMatchesHost(session: AuthSession, accountManagerHost: string): boolean {
+  const storedHost = session.accountManagerHost || DEFAULT_ACCOUNT_MANAGER_HOST;
+  return storedHost.toLowerCase() === accountManagerHost.toLowerCase();
+}
+
+/**
+ * Read the session for a clientId. Returns null when none is stored.
+ *
+ * Pass `accountManagerHost` whenever the session's tokens will be sent
+ * somewhere: a session issued by a different Account Manager host is then
+ * treated as absent, so its tokens never reach a host that did not issue them.
+ */
+export function findAuthSession(clientId: string, accountManagerHost?: string): AuthSession | null {
+  const session = getBackend().find(clientId);
+  if (!session || accountManagerHost === undefined || authSessionMatchesHost(session, accountManagerHost)) {
+    return session;
+  }
+  getLogger().debug(
+    {clientId, storedHost: session.accountManagerHost ?? DEFAULT_ACCOUNT_MANAGER_HOST, accountManagerHost},
+    '[AuthStore] Ignoring stored session issued by a different Account Manager host',
+  );
+  return null;
 }
 
 /** Write a session, replacing any prior record for the same clientId. */

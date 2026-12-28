@@ -29,6 +29,8 @@ interface PollOutput {
 }
 
 const DEFAULT_TIMEOUT_MS = 5000;
+/** Longer waits are shortened: the poll cannot be cancelled while it waits. */
+const MAX_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_ENTRIES = 200;
 
 export function createMrtLogsWatchPollTool(
@@ -52,13 +54,13 @@ export function createMrtLogsWatchPollTool(
           .int()
           .min(0)
           .optional()
-          .describe('Wait when empty, in milliseconds. Default: 5000; 0 returns immediately.'),
+          .describe('Wait when empty, in milliseconds. Default: 5000, max 60000; 0 returns immediately.'),
         max_entries: z.number().int().positive().optional().describe('Maximum entries. Default: 200.'),
       },
       async execute(args, context) {
         const {watch} = getMrtLogWatchRegistry(context).getWatchOrThrow(args.watch_id);
         const batch = await watch.poll({
-          timeoutMs: args.timeout_ms ?? DEFAULT_TIMEOUT_MS,
+          timeoutMs: Math.min(args.timeout_ms ?? DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS),
           maxEntries: args.max_entries ?? DEFAULT_MAX_ENTRIES,
         });
         return {

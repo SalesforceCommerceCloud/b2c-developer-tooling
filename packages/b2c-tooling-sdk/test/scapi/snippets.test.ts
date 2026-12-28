@@ -86,6 +86,63 @@ describe('SCAPI snippets', () => {
     expect(result.steps).to.deep.equal([{stepId: 'second', itemWriteCount: 4, executionScope: 'SiteA'}]);
   });
 
+  it('pages the order list to count statuses and samples only safe fields', async () => {
+    const order = (orderNo: string, status: string) => ({
+      orderNo,
+      status,
+      creationDate: '2026-09-01T12:00:00.000Z',
+      paymentStatus: 'not_paid',
+      exportStatus: 'not_exported',
+      customerInfo: {email: 'shopper@example.com'},
+      billingAddress: {address1: '1 Main St'},
+      productItems: [{productId: 'shirt'}, {productId: 'shirt'}, {productId: 'hat'}],
+    });
+    const offsets: number[] = [];
+    const result = (await runScapiCode({
+      input: {from: '2026-09-01T00:00:00Z', to: '2026-09-02T00:00:00Z', sampleStatuses: ['failed'], sampleSize: 1},
+      code: `async (input) => codemode.run('builtin/order-status-sample', input)`,
+      request: async (args) => {
+        const {query} = args as {query: {offset: number; limit: number; creationDateFrom: string}};
+        expect(query.creationDateFrom).to.equal('2026-09-01T00:00:00Z');
+        offsets.push(query.offset);
+        // Recorded: a full page holds `limit` orders, and the response has no total.
+        if (query.offset === 0) {
+          return {
+            ok: true,
+            data: {data: Array.from({length: 200}, (_, i) => order(`A${i}`, i < 2 ? 'failed' : 'new'))},
+          };
+        }
+        return {ok: true, data: {data: [order('B1', 'completed')]}};
+      },
+    })) as {complete: boolean; samples: object[]; scanned: number; statusCounts: Record<string, number>};
+    expect(offsets).to.deep.equal([0, 200]);
+    expect(result).to.include({scanned: 201, complete: true});
+    expect(result.statusCounts).to.deep.equal({failed: 2, new: 198, completed: 1});
+    expect(result.samples).to.deep.equal([
+      {
+        orderNo: 'A0',
+        status: 'failed',
+        creationDate: '2026-09-01T12:00:00.000Z',
+        paymentStatus: 'not_paid',
+        exportStatus: 'not_exported',
+        productIds: ['shirt', 'hat'],
+      },
+    ]);
+  });
+
+  it('stops at maxOrders and returns where to continue', async () => {
+    const result = (await runScapiCode({
+      input: {from: '2026-09-01T00:00:00Z', to: '2026-09-02T00:00:00Z', maxOrders: 150},
+      code: `async (input) => codemode.run('builtin/order-status-sample', input)`,
+      request: async (args) => {
+        const {query} = args as {query: {limit: number}};
+        expect(query.limit).to.equal(150);
+        return {ok: true, data: {data: Array.from({length: 150}, (_, i) => ({orderNo: String(i), status: 'new'}))}};
+      },
+    })) as {complete: boolean; nextOffset: number};
+    expect(result).to.include({complete: false, nextOffset: 150});
+  });
+
   it('identifies active versions outside the returned page and preserves activation timestamps', async () => {
     const result = (await runScapiCode({
       input: {limit: 1},
@@ -515,7 +572,7 @@ describe('SCAPI snippets', () => {
   });
 
   it('loads all built-in sources from the installed SDK data directory', () => {
-    expect(loadBuiltinScapiSnippets()).to.have.length(11);
+    expect(loadBuiltinScapiSnippets()).to.have.length(12);
     for (const item of loadBuiltinScapiSnippets()) expect(item.code).to.include('async (input)');
   });
 

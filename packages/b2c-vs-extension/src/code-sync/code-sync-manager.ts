@@ -99,7 +99,9 @@ export class CodeSyncManager implements vscode.Disposable {
     this.resetFailureState();
 
     // Discover cartridges
-    const cartridges = findCartridgesSafe(directory);
+    const cartridges = findCartridgesSafe(directory, {
+      exclude: this.configProvider.getConfig()?.values.excludeCartridges,
+    });
     if (cartridges.length === 0) {
       vscode.window.showWarningMessage('B2C DX: No cartridges found (no .project files in workspace).');
       return;
@@ -175,7 +177,9 @@ export class CodeSyncManager implements vscode.Disposable {
   refreshCartridges(directory: string): void {
     if (!this.watching) return;
 
-    const cartridges = findCartridgesSafe(directory);
+    const cartridges = findCartridgesSafe(directory, {
+      exclude: this.configProvider.getConfig()?.values.excludeCartridges,
+    });
     const existingNames = new Set(this.cartridges.map((c) => c.name));
     const newCartridges = cartridges.filter((c) => !existingNames.has(c.name));
 

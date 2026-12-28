@@ -5,7 +5,7 @@
  */
 // Typed bridge between the Logs Explorer webview and the extension host.
 import {useEffect, useRef} from 'react';
-import type {ExplorerSearchForm, FromHostMessage, ToHostMessage} from './protocol.js';
+import type {ExplorerMetricCategory, ExplorerSearchForm, FromHostMessage, ToHostMessage} from './protocol.js';
 
 interface VsCodeApi {
   getState(): unknown;
@@ -39,7 +39,26 @@ export function savedForm(): ExplorerSearchForm | undefined {
 }
 
 export function saveForm(form: ExplorerSearchForm): void {
-  vscode().setState({form});
+  vscode().setState({...(vscode().getState() as object | undefined), form});
+}
+
+/** Chart choices kept across webview reloads. */
+export interface ExplorerView {
+  category?: ExplorerMetricCategory;
+  events?: boolean;
+  /** Metrics ticked per category; unset until the person changes them. */
+  lanes?: Partial<Record<ExplorerMetricCategory, string[]>>;
+  metrics?: boolean;
+  /** Include finished platform jobs among the events. */
+  systemJobs?: boolean;
+}
+
+export function savedView(): ExplorerView {
+  return (vscode().getState() as {view?: ExplorerView} | undefined)?.view ?? {};
+}
+
+export function saveView(view: ExplorerView): void {
+  vscode().setState({...(vscode().getState() as object | undefined), view});
 }
 
 export function useHostMessages(handler: (message: FromHostMessage) => void): void {

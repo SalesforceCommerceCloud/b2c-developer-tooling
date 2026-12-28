@@ -93,6 +93,37 @@ Errors whose message does not mention a known noisy word:
    already complete.
 4. `logs_stack_trace` with the entry's `stackTraceId` to see how often the same
    exception occurs and in which requests.
+5. Isolated or systemic? Read the entry's `thread`: a controller
+   (`PipelineCallServlet|...|Product-Show|...`), an SCAPI family
+   (`.../_scapi/checkout/...`), or a job (`CustomJobThread|...|<jobId>`). If
+   the Metrics API is available, call `metrics_get` for that category over 30
+   minutes either side, with `summarize: true`, and compare its errors and
+   latency at that minute with the window. `controller` has no route filter;
+   pick the series by `tags.controller`. If `metrics_get` fails (not enrolled,
+   403, 404), note it and compare the `total` for that thread (below) with an
+   equal earlier window instead.
+
+## Search by route, API family, or job
+
+Entries have no controller or API field; the `thread` carries them. With the
+Logs API, query it in `advanced`. `thread` is tokenized, so quote the name as a
+phrase, and don't start with `*` (a 400):
+
+| Logs of                     | `advanced`                                              |
+| --------------------------- | ------------------------------------------------------- |
+| One SFRA controller         | `thread:"Product-Show" AND thread:PipelineCallServlet*` |
+| One SCAPI API family        | `thread:"_scapi/checkout"`                              |
+| All SCAPI requests          | `thread:ShopAPIServlet*`                                |
+| One job, over a run's times | `thread:"ErpOrderExport"`                               |
+
+Without the Logs API, and with WebDAV access to the logs, `logs_get_recent` with the route, the path
+(`/_scapi/checkout/`) or the job ID as `search` matches the raw line, which
+includes the thread; it returns a sample, not a `total`.
+
+Metrics, where available, count every request; logs hold only what was logged,
+so the two counts won't match, and no entries does not mean no requests. The ops runbooks'
+[signal joins](skill://b2c-ops/b2c-production-triage/references/signal-joins.md)
+reference covers joining metrics, logs and job runs.
 
 A `ref` (such as `e12`) lasts for the MCP server session. `logs_get_entry` also
 takes a `logEntryId`, such as one from `b2c logs search --json`. LogCenter links

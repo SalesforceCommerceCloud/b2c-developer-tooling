@@ -132,6 +132,79 @@ scoped by site/date; LIMIT bounds output, not database work. Public analytics do
 lead with business/developer questions, example prompts, access, and exports;
 query mechanics and acknowledgment belong in agent skills.
 
+## Prompts
+
+MCP prompts are workflows the user starts from the client's slash commands or
+prompt picker; the model never starts one. Keep them scarce: each one takes a
+permanent slot in every user's command menu, and its name and arguments become a
+public contract (removing or renaming it is breaking). Default to a skill. Propose
+a prompt only for a user-started, task-shaped workflow with a few string arguments
+that users would otherwise have to phrase from scratch. Reference guidance and
+"read before this tool" content stay skills.
+
+A new prompt, or exposing one by default, needs additional review beyond the
+usual code review: agree with the MCP maintainers that the workflow warrants a
+command, that its name and arguments are stable, and that it does not duplicate
+an existing prompt or skill. Record that decision in the pull request.
+
+- Define an `McpPrompt` in `src/prompts/` and add it to `PROMPTS`. Keep the
+  workflow in a skill and point `skill` at its `SKILL.md`; the prompt embeds it as
+  a resource ahead of a short instruction built from the arguments.
+- `tools` lists every tool the workflow needs. The prompt is served only when all
+  of them are registered, so it follows `--toolsets` and `--tools`.
+- Exposure is opt-in and experimental: the hidden `--prompts` flag
+  (`SFCC_PROMPTS`) names prompts or `all`; the default serves none. The SDK
+  declares the `prompts` capability only when one is registered, so default
+  servers advertise no prompts.
+- `prompts/get` sends `PROMPT_GET` telemetry and a `CONTENT_READ` for the
+  embedded skill (`via: prompts/get`).
+- No prompt ships yet; `PROMPTS` is empty. The `check-setup` example in the git
+  history of `src/prompts/` shows a complete definition.
+- Try one locally with `pnpm sandbox claude --prompts <name>`; Claude Code shows it
+  as `/mcp__b2c-dx-local__<name>`.
+- Before making a prompt default, check over the wire how Claude Code and Codex
+  show it, then document it in `docs/mcp` with a changeset.
+
+## Background tasks
+
+The server serves the `io.modelcontextprotocol/tasks` extension (2026-07-28)
+unless started with `--disable-tasks` (`SFCC_DISABLE_TASKS`). With it, a long tool
+call can finish in the background: the client gets a task, polls `tasks/get` for
+its status and result, and can stop it with `tasks/cancel`.
+
+- A tool opts in by calling `context.continueAsTask()` after validation and
+  after signing in: call `instance.authenticate(['webdav', 'api'])` (only the
+  request types the rest of the call uses) when `continueAsTask` is present, so
+  a sign-in the server can predict comes while the user waits on the call.
+  `site_archive_import` signs in through the SDK's `beforeUpload` hook and
+  `cartridge_deploy` before deploying. An import continues as a task when it is
+  still running 10 seconds after sign-in (`IMPORT_BACKGROUND_AFTER_MS`): archive
+  size says little about an import, because XML compresses well and the job's
+  time depends on the data. A deploy continues as its upload starts when the
+  archive is over 25 MiB (`DEPLOY_BACKGROUND_BYTES`), since its unzip is quick.
+  Both live in `src/tools/background.ts`; shorter calls stay in the foreground.
+- Input needed after the switch (a refresh Account Manager rejects, a second
+  client's sign-in, a confirmation) still reaches the client: an input-required
+  tool result moves the task to `input_required` with the requests in
+  `tasks/get`, and `tasks/update` continues the call with the answers, as a
+  client retry would. A call resumed after a foreground sign-in reports to the
+  retry's progress, task and cancellation (`CallChannel` in `src/server.ts`).
+- Report each step with `reportProgress`, and repeat it during long waits with no
+  natural updates (an upload), so neither progress nor task status goes quiet.
+- `continueAsTask` exists only when the request declared the extension. Other
+  clients wait for the result as before, with progress notifications.
+- After the switch, `reportProgress` sets the task's status message (tasks have
+  no progress notifications) and `signal` aborts on `tasks/cancel`, so pass
+  `signal` to the SDK operation; otherwise stopping the task stops nothing.
+- The task result is the tool result the call would have returned; thrown errors
+  become `isError` results, also after input continues the call. Tasks live in
+  memory while they run and for an hour after they finish, and end with the
+  server.
+- Interactive Claude Code declares the extension and shows tasks as background
+  MCP tasks (status, stop), including sign-in and form prompts from a task. Headless `claude -p` (and so the evals) and Codex do
+  not, so they take the ordinary path.
+- Try it with `pnpm sandbox claude`; `--no-tasks` starts the server without it.
+
 ## Conditional result guidance
 
 Add guidance when an observed condition changes the next action: source warnings,

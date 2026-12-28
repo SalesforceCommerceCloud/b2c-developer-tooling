@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import httpx
 
 from b2c_tooling_sdk.auth.client_credentials import encode_basic_client_credentials
+from b2c_tooling_sdk.clients.scapi_origin import scapi_origin
 from b2c_tooling_sdk.errors.network_error import wrap_network_error
 from b2c_tooling_sdk.logging import get_logger
 from b2c_tooling_sdk.slas.pkce import generate_code_challenge, generate_code_verifier
@@ -28,7 +29,7 @@ _FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
 
 def _build_base_url(short_code: str, organization_id: str) -> str:
     """Build the SLAS shopper auth base URL."""
-    return f"https://{short_code}.api.commercecloud.salesforce.com/shopper/auth/v1/organizations/{organization_id}"
+    return f"{scapi_origin(short_code)}/shopper/auth/v1/organizations/{organization_id}"
 
 
 def _parse_redirect_code(location_header: str) -> tuple[str, str]:

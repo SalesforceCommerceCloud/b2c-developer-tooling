@@ -49,8 +49,8 @@
  */
 import type {MetricsClient, MetricsDataResponse} from '../../clients/metrics.js';
 import {toOrganizationId} from '../../clients/custom-apis.js';
-import {getApiErrorMessage} from '../../clients/error-utils.js';
 import {getLogger} from '../../logging/logger.js';
+import {MetricsRequestError, toMetricsRequestError, withMetricsToken} from './errors.js';
 import {parseSinceTime, parseRelativeTime} from '../logs/filter.js';
 
 export type {
@@ -162,6 +162,9 @@ export const METRICS_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
  * remain authoritative and return its own error.
  */
 export const METRICS_DEFAULT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Shortest window the API accepts: 60 seconds. */
+export const METRICS_MIN_WINDOW_MS = 60 * 1000;
 
 /**
  * Safety margin kept *inside* the retention window when clamping `from`. Because
@@ -446,10 +449,10 @@ function normalizeResponse(data: MetricsDataResponse): MetricsDataResponse {
 }
 
 /**
- * Wraps a failed metrics request in a descriptive Error.
+ * Wraps a failed metrics request in a {@link MetricsRequestError}.
  */
-function metricsError(category: MetricCategory, error: unknown, response: Response): Error {
-  return new Error(`Failed to get ${category} metrics: ${getApiErrorMessage(error, response)}`, {cause: error});
+function metricsError(category: MetricCategory, error: unknown, response: Response): MetricsRequestError {
+  return toMetricsRequestError(category, error, response);
 }
 
 /**
@@ -467,9 +470,11 @@ export async function getOverallMetrics(
   options?: MetricsTimeWindow,
 ): Promise<MetricsDataResponse> {
   getLogger().debug({tenantId, options}, 'Fetching overall metrics');
-  const {data, error, response} = await client.GET('/organizations/{organizationId}/metrics/overall', {
-    params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
-  });
+  const {data, error, response} = await withMetricsToken('overall', () =>
+    client.GET('/organizations/{organizationId}/metrics/overall', {
+      params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
+    }),
+  );
   if (error || !data) throw metricsError('overall', error, response);
   return normalizeResponse(data);
 }
@@ -489,9 +494,11 @@ export async function getSalesMetrics(
   options?: MetricsTimeWindow,
 ): Promise<MetricsDataResponse> {
   getLogger().debug({tenantId, options}, 'Fetching sales metrics');
-  const {data, error, response} = await client.GET('/organizations/{organizationId}/metrics/sales', {
-    params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
-  });
+  const {data, error, response} = await withMetricsToken('sales', () =>
+    client.GET('/organizations/{organizationId}/metrics/sales', {
+      params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
+    }),
+  );
   if (error || !data) throw metricsError('sales', error, response);
   return normalizeResponse(data);
 }
@@ -511,9 +518,11 @@ export async function getEcdnMetrics(
   options?: MetricsTimeWindow,
 ): Promise<MetricsDataResponse> {
   getLogger().debug({tenantId, options}, 'Fetching ecdn metrics');
-  const {data, error, response} = await client.GET('/organizations/{organizationId}/metrics/ecdn', {
-    params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
-  });
+  const {data, error, response} = await withMetricsToken('ecdn', () =>
+    client.GET('/organizations/{organizationId}/metrics/ecdn', {
+      params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
+    }),
+  );
   if (error || !data) throw metricsError('ecdn', error, response);
   return normalizeResponse(data);
 }
@@ -533,12 +542,14 @@ export async function getThirdPartyMetrics(
   options?: ThirdPartyMetricsOptions,
 ): Promise<MetricsDataResponse> {
   getLogger().debug({tenantId, options}, 'Fetching third-party metrics');
-  const {data, error, response} = await client.GET('/organizations/{organizationId}/metrics/third-party', {
-    params: {
-      path: {organizationId: toOrganizationId(tenantId)},
-      query: {...timeWindowQuery(options), thirdPartyServiceId: options?.thirdPartyServiceId},
-    },
-  });
+  const {data, error, response} = await withMetricsToken('third-party', () =>
+    client.GET('/organizations/{organizationId}/metrics/third-party', {
+      params: {
+        path: {organizationId: toOrganizationId(tenantId)},
+        query: {...timeWindowQuery(options), thirdPartyServiceId: options?.thirdPartyServiceId},
+      },
+    }),
+  );
   if (error || !data) throw metricsError('third-party', error, response);
   return normalizeResponse(data);
 }
@@ -558,12 +569,14 @@ export async function getScapiMetrics(
   options?: ScapiMetricsOptions,
 ): Promise<MetricsDataResponse> {
   getLogger().debug({tenantId, options}, 'Fetching scapi metrics');
-  const {data, error, response} = await client.GET('/organizations/{organizationId}/metrics/scapi', {
-    params: {
-      path: {organizationId: toOrganizationId(tenantId)},
-      query: {...timeWindowQuery(options), apiFamily: options?.apiFamily, apiName: options?.apiName},
-    },
-  });
+  const {data, error, response} = await withMetricsToken('scapi', () =>
+    client.GET('/organizations/{organizationId}/metrics/scapi', {
+      params: {
+        path: {organizationId: toOrganizationId(tenantId)},
+        query: {...timeWindowQuery(options), apiFamily: options?.apiFamily, apiName: options?.apiName},
+      },
+    }),
+  );
   if (error || !data) throw metricsError('scapi', error, response);
   return normalizeResponse(data);
 }
@@ -583,9 +596,11 @@ export async function getScapiHooksMetrics(
   options?: MetricsTimeWindow,
 ): Promise<MetricsDataResponse> {
   getLogger().debug({tenantId, options}, 'Fetching scapi-hooks metrics');
-  const {data, error, response} = await client.GET('/organizations/{organizationId}/metrics/scapi-hooks', {
-    params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
-  });
+  const {data, error, response} = await withMetricsToken('scapi-hooks', () =>
+    client.GET('/organizations/{organizationId}/metrics/scapi-hooks', {
+      params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
+    }),
+  );
   if (error || !data) throw metricsError('scapi-hooks', error, response);
   return normalizeResponse(data);
 }
@@ -605,9 +620,11 @@ export async function getMrtMetrics(
   options?: MetricsTimeWindow,
 ): Promise<MetricsDataResponse> {
   getLogger().debug({tenantId, options}, 'Fetching mrt metrics');
-  const {data, error, response} = await client.GET('/organizations/{organizationId}/metrics/mrt', {
-    params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
-  });
+  const {data, error, response} = await withMetricsToken('mrt', () =>
+    client.GET('/organizations/{organizationId}/metrics/mrt', {
+      params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
+    }),
+  );
   if (error || !data) throw metricsError('mrt', error, response);
   return normalizeResponse(data);
 }
@@ -627,9 +644,11 @@ export async function getControllerMetrics(
   options?: MetricsTimeWindow,
 ): Promise<MetricsDataResponse> {
   getLogger().debug({tenantId, options}, 'Fetching controller metrics');
-  const {data, error, response} = await client.GET('/organizations/{organizationId}/metrics/controller', {
-    params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
-  });
+  const {data, error, response} = await withMetricsToken('controller', () =>
+    client.GET('/organizations/{organizationId}/metrics/controller', {
+      params: {path: {organizationId: toOrganizationId(tenantId)}, query: timeWindowQuery(options)},
+    }),
+  );
   if (error || !data) throw metricsError('controller', error, response);
   return normalizeResponse(data);
 }
@@ -649,12 +668,14 @@ export async function getOcapiMetrics(
   options?: OcapiMetricsOptions,
 ): Promise<MetricsDataResponse> {
   getLogger().debug({tenantId, options}, 'Fetching ocapi metrics');
-  const {data, error, response} = await client.GET('/organizations/{organizationId}/metrics/ocapi', {
-    params: {
-      path: {organizationId: toOrganizationId(tenantId)},
-      query: {...timeWindowQuery(options), ocapiCategory: options?.ocapiCategory, ocapiApi: options?.ocapiApi},
-    },
-  });
+  const {data, error, response} = await withMetricsToken('ocapi', () =>
+    client.GET('/organizations/{organizationId}/metrics/ocapi', {
+      params: {
+        path: {organizationId: toOrganizationId(tenantId)},
+        query: {...timeWindowQuery(options), ocapiCategory: options?.ocapiCategory, ocapiApi: options?.ocapiApi},
+      },
+    }),
+  );
   if (error || !data) throw metricsError('ocapi', error, response);
   return normalizeResponse(data);
 }
@@ -706,6 +727,105 @@ export async function getMetricsByCategory(
   }
 }
 
+/** Options for {@link getMetricsRange}. */
+export type MetricsRangeOptions = Omit<MetricsQueryOptions, 'from' | 'to'> & {
+  /** Requests to run at once for a range over 24 hours. Default 3. */
+  concurrency?: number;
+  /** Start of the range (epoch milliseconds or Date). */
+  from: Date | number;
+  /** End of the range (epoch milliseconds or Date). */
+  to: Date | number;
+};
+
+/**
+ * Retrieves metrics for a category over any range inside the retention window,
+ * splitting ranges over 24 hours (the API's maximum per request) into equal
+ * requests of at most 24 hours and merging the results: one metric per `metricId`, one series per
+ * series `id`, with points sorted by time and duplicates at the request
+ * boundaries removed. Metric and series details come from the first response
+ * that has them.
+ *
+ * @param client - Metrics API client from {@link createMetricsClient}
+ * @param tenantId - Tenant ID (with or without the `f_ecom_` prefix)
+ * @param category - One of {@link METRIC_CATEGORIES}
+ * @param options - The range, category filters, and concurrency
+ * @returns The merged metrics data response
+ * @throws MetricsRequestError if any request fails
+ */
+export async function getMetricsRange(
+  client: MetricsClient,
+  tenantId: string,
+  category: MetricCategory,
+  options: MetricsRangeOptions,
+): Promise<MetricsDataResponse> {
+  const {concurrency = 3, from, to, ...filters} = options;
+  const end = to instanceof Date ? to.getTime() : to;
+  // The API rejects windows under a minute, so a shorter range reads back a minute.
+  const start = Math.min(from instanceof Date ? from.getTime() : from, end - METRICS_MIN_WINDOW_MS);
+  if (end - start <= METRICS_DEFAULT_WINDOW_MS) {
+    return getMetricsByCategory(client, tenantId, category, {...filters, from: start, to: end});
+  }
+  // Equal chunks, so a range just over 24 hours never leaves a sliver the API would reject.
+  const count = Math.ceil((end - start) / METRICS_DEFAULT_WINDOW_MS);
+  const size = (end - start) / count;
+  const chunks: Array<{from: number; to: number}> = [];
+  for (let i = 0; i < count; i++) {
+    chunks.push({from: Math.round(start + i * size), to: i === count - 1 ? end : Math.round(start + (i + 1) * size)});
+  }
+  const responses: MetricsDataResponse[] = Array.from({length: chunks.length});
+  let next = 0;
+  const worker = async () => {
+    while (next < chunks.length) {
+      const index = next++;
+      responses[index] = await getMetricsByCategory(client, tenantId, category, {...filters, ...chunks[index]});
+    }
+  };
+  await Promise.all(Array.from({length: Math.max(1, Math.min(concurrency, chunks.length))}, worker));
+  return mergeMetricsResponses(responses);
+}
+
+/**
+ * Merges metrics responses for adjacent time ranges into one: metrics by
+ * `metricId`, series by `id`, points by timestamp (sorted, first value kept).
+ */
+export function mergeMetricsResponses(responses: MetricsDataResponse[]): MetricsDataResponse {
+  type Metric = NonNullable<MetricsDataResponse['data']>[number];
+  type Series = NonNullable<Metric['dataSeries']>[number];
+  const metrics = new Map<
+    string,
+    {metric: Metric; series: Map<string, {points: Map<number, number>; series: Series}>}
+  >();
+  for (const response of responses) {
+    for (const metric of response.data ?? []) {
+      let entry = metrics.get(metric.metricId);
+      if (!entry) {
+        entry = {metric, series: new Map()};
+        metrics.set(metric.metricId, entry);
+      }
+      for (const series of metric.dataSeries ?? []) {
+        let seriesEntry = entry.series.get(series.id);
+        if (!seriesEntry) {
+          seriesEntry = {series, points: new Map()};
+          entry.series.set(series.id, seriesEntry);
+        }
+        for (const point of series.data ?? []) {
+          if (!seriesEntry.points.has(point.timestamp)) seriesEntry.points.set(point.timestamp, point.value);
+        }
+      }
+    }
+  }
+  return {
+    ...responses[0],
+    data: [...metrics.values()].map(({metric, series}) => ({
+      ...metric,
+      dataSeries: [...series.values()].map(({points, series: s}) => ({
+        ...s,
+        data: [...points.entries()].sort((a, b) => a[0] - b[0]).map(([timestamp, value]) => ({timestamp, value})),
+      })),
+    })),
+  };
+}
+
 /**
  * Per-series statistics returned instead of data points when `summarize` is set.
  * Statistics cover the returned points only; intervals without a point are
@@ -755,4 +875,5 @@ export function summarizeSeriesData(data: Array<{timestamp: number; value: numbe
 }
 
 export {parseSeriesTags, enrichMetricsTags} from './tags.js';
+export {MetricsRequestError, type MetricsUnavailableReason} from './errors.js';
 export type {MetricSeriesTags, MetricsTagContext, MetricsTaggedResponse} from './tags.js';

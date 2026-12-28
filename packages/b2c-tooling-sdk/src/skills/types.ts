@@ -22,6 +22,7 @@ export type IdeType =
  */
 export type SkillSet =
   | 'b2c'
+  | 'b2c-agentic'
   | 'b2c-cli'
   | 'b2c-ops'
   | 'b2c-python-sdk'

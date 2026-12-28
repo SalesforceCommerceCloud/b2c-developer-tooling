@@ -9,8 +9,13 @@
  *
  * Cases configure the server through `EVAL_*` variables in prompt.md `env`:
  * - `EVAL_MCP_ARGS`: extra server arguments, whitespace separated (e.g. `--toolsets MRT`).
- * - `EVAL_MCP_PROJECT`: fixture directory name under `fixtures/`. It is copied to a temporary
- *   directory (configuration discovery walks parent directories) and passed as `--project-directory`.
+ * - `EVAL_MCP_PROJECT`: fixture directory name under `fixtures/`. Its contents are copied into the
+ *   server's working directory, which is the agent's working directory, and passed as
+ *   `--project-directory`. The agent and the server then see the same project, as they do when a
+ *   developer opens Claude Code in their repository.
+ * - `EVAL_MCP_MOCK`: scenario name under `mock/scenarios/`. The server answers instance requests
+ *   from the scenario instead of the network (see mock/README.md). The project defaults to the
+ *   `mock-instance` fixture, whose dw.json points at the mock.
  *
  * Eval runs provide a temporary HOME, so no user configuration or credentials are visible.
  *
@@ -38,9 +43,20 @@ if (!existsSync(path.join(packageRoot, 'dist', 'commands', 'mcp.js'))) {
 }
 
 const args = (process.env.EVAL_MCP_ARGS ?? '').split(/\s+/).filter(Boolean);
-const project = process.env.EVAL_MCP_PROJECT;
+const mock = process.env.EVAL_MCP_MOCK;
+const project = process.env.EVAL_MCP_PROJECT ?? (mock ? 'mock-instance' : undefined);
 const live = process.env.EVAL_MCP_LIVE === '1';
 const serverEnv = {...process.env, SF_DISABLE_TELEMETRY: 'true', SFCC_DISABLE_TELEMETRY: 'true'};
+const nodeArgs = [];
+
+if (mock) {
+  if (live) throw new Error('b2c-dx-mcp eval: EVAL_MCP_MOCK and EVAL_MCP_LIVE are exclusive');
+  if (!existsSync(path.join(evalsRoot, 'mock', 'scenarios', `${mock}.json`))) {
+    throw new Error(`b2c-dx-mcp eval: unknown mock scenario "${mock}"`);
+  }
+  nodeArgs.push('--import', path.join(evalsRoot, 'mock', 'preload.mjs'));
+  serverEnv.EVAL_MOCK_SCENARIO = mock;
+}
 
 if (live) {
   const liveConfig = process.env.EVAL_LIVE_CONFIG;
@@ -62,12 +78,19 @@ if (live) {
     throw new Error(`b2c-dx-mcp eval: unknown fixture "${project}"`);
   }
 
-  const projectDirectory = path.join(mkdtempSync(path.join(os.tmpdir(), 'b2c-eval-')), project);
+  // The runner starts MCP servers in the run's workspace (`<run>/home/cwd`, under a temporary
+  // HOME). Refuse anything else, so a misconfigured start can't copy fixtures into a real checkout.
+  const projectDirectory = process.cwd();
+  const home = process.env.HOME ?? '';
+  if (!home || home === os.userInfo().homedir || path.relative(home, projectDirectory).startsWith('..')) {
+    throw new Error(`b2c-dx-mcp eval: expected the run's temporary workspace, got ${projectDirectory}`);
+  }
+
   cpSync(fixture, projectDirectory, {recursive: true});
   args.push('--project-directory', projectDirectory);
 }
 
-const child = spawn(process.execPath, [entry, ...args], {
+const child = spawn(process.execPath, [...nodeArgs, entry, ...args], {
   env: serverEnv,
   stdio: 'inherit',
 });

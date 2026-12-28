@@ -1,5 +1,61 @@
 # @salesforce/b2c-dx-mcp
 
+## 3.20.0
+
+### Minor Changes
+
+- [#907](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/907) [`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea) - Add the `b2c-agentic` plugin for Agentic Commerce Search (ACS). Its skills check your discovery questionnaire before you submit it and write a completed copy, check GA4 or Adobe Analytics activity data before onboarding and report what to fix, and guide testing ACS with the Shopper Search API and on the storefront search page. Install it with `b2c setup skills b2c-agentic`, or read it through the MCP `skills_read` tool. (Thanks [@dchannegowdaCimulate](https://github.com/dchannegowdaCimulate)!)
+
+- [#917](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/917) [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed) - New code-mode snippet `builtin/order-status-sample` counts order statuses in a time window and returns a small sample of orders, without customer or payment data. (Thanks [@clavery](https://github.com/clavery)!)
+
+### Patch Changes
+
+- [#914](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/914) [`3ac6d54`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/3ac6d54b5d0ae4a76dfc0d612b5cf64733f58ab2) - Scope errors now say which scopes the API client needs, and that SCAPI `sfcc.*` scopes belong in the client's Allowed Scopes, not Default Scopes. The authentication guide is corrected the same way, links the Developer Center Authorization Scopes Catalog, matches its Admin API client setup, and explains how to use a `client_secret_post` client. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#916](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/916) [`7ca60f3`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/7ca60f363f93b44cc560e805ab9350ea95bd82f7) - Agents now use SCAPI for catalog and category changes on an instance, such as assigning a product to a storefront category, instead of looking for local catalog files. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#917](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/917) [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed) - `b2c metrics` and the MCP `metrics_get` tool now label the failed and cancelled `orders` series with their `orderStatus`, using the tags the Metrics API returns. Before, the two series looked the same. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#916](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/916) [`7ca60f3`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/7ca60f363f93b44cc560e805ab9350ea95bd82f7) - Reading recent log entries from WebDAV log files (`b2c logs get` and the MCP `logs_get_recent` tool) now returns the newest entries across all matching files. Before, it could return older entries from the end of a file when the file had many short entries. (Thanks [@clavery](https://github.com/clavery)!)
+
+- Updated dependencies [[`2c365b0`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/2c365b04e443ffa4976c5edf633d5116683ab22b), [`baaf2fa`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/baaf2fa80f9cc51e082b69c97e4ac179047ddbea), [`3ac6d54`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/3ac6d54b5d0ae4a76dfc0d612b5cf64733f58ab2), [`3ac6d54`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/3ac6d54b5d0ae4a76dfc0d612b5cf64733f58ab2), [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed), [`ba6d921`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ba6d921207cba8f6349fb461d77fd3547ef39aed), [`0159172`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/0159172c7225c8224303784049d56ab213599cde), [`7ca60f3`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/7ca60f363f93b44cc560e805ab9350ea95bd82f7), [`b13009d`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b13009dc14e3df9a4ea0204d3641805c9639b669)]:
+  - @salesforce/b2c-tooling-sdk@2.20.0
+
+## 3.19.1
+
+### Patch Changes
+
+- [#909](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/909) [`092eb2d`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/092eb2dafd920e95c86c8b05862153db0841de2a) - Fix the MCP server failing to start after installing 3.19.0 from npm (`Cannot find package '@opentelemetry/api'`). (Thanks [@clavery](https://github.com/clavery)!)
+
+## 3.19.0
+
+### Minor Changes
+
+- [#908](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/908) [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc) - Set `exclude-cartridges` in `dw.json` (or `SFCC_EXCLUDE_CARTRIDGES`) to keep cartridges such as test fixtures out of every deploy: `b2c code deploy`, `watch` and `download`, the MCP `cartridge_deploy` tool, and the VS Code extension. `-x` replaces the list for one command, and `--all` now ignores both `cartridges` and `exclude-cartridges`. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#908](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/908) [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc) - Long site archive imports and large cartridge deploys now finish as background MCP tasks in clients that support them, such as Claude Code, so you can keep working while they run and stop them from the task list. Account Manager sign-in happens before the work starts, and any later sign-in prompt appears from the task. Turn this off with `--disable-tasks` or `SFCC_DISABLE_TASKS=true`. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#908](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/908) [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc) - The MCP `cartridge_deploy` tool now deploys only the `cartridges` listed in your configuration when the call doesn't name any, matching `b2c code deploy`. Your assistant can pass `cartridges: []` to deploy every discovered cartridge. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#908](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/908) [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc) - `site_archive_import` can import a site archive directory or `.zip` from the project (`sourcePath`), such as a dataset or an earlier export, validating its XML first and splitting archives over the instance size limit. The SDK adds `importSiteArchivePath` for the same. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#908](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/908) [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc) - MCP clients that support the Skills extension can now browse bundled skills folder by folder (`resources/directory/read`, from `skill://` down to each skill's references). The skills extension now runs on the MCP SDK's built-in implementation. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#908](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/908) [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc) - `cartridge_deploy` and `site_archive_import` now report progress (deploy phases; import validation, upload and job status) to MCP clients that show it, such as Claude Code and Codex. (Thanks [@clavery](https://github.com/clavery)!)
+
+### Patch Changes
+
+- [#897](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/897) [`ab5dede`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ab5dede9f42ffc8b1bc1359d57a965b59ae7dd8d) - Updated dependencies to their latest patch releases, including security fixes in undici (TLS certificate validation on cross-origin redirects) and js-yaml. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#908](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/908) [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc) - The MCP server now steers agents to `config_inspect` instead of reading `dw.json`, which keeps secrets out of the conversation. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#908](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/908) [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc) - Cancelling a `site_archive_import` call in your MCP client now stops it waiting, and the tool returns after 15 minutes if the import job is still running, instead of waiting indefinitely. The job keeps running on the instance. Cancelling `cartridge_deploy` stops the upload and skips the remaining archive parts and the reload (an unzip already running on the instance finishes there); SDK deploys take a `signal` for the same. Log watch polls now wait at most 60 seconds. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#905](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/905) [`f25211f`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f25211f40fafe6af5b738fd029ff0bc671129120) - Operations runbooks and the logs and metrics skills now show agents how to move between a Metrics API series, the log entries behind it, and the job runs around it (searching logs by thread for a controller, SCAPI API family, or job run), how to size a failure's reach with the metrics before concluding from logs, what each source can and can't prove, and what to do when any source, including log files and job executions, isn't accessible. (Thanks [@clavery](https://github.com/clavery)!)
+
+- Updated dependencies [[`d4489bd`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/d4489bd364d9bb80d021b29c57cbed479c4cab63), [`d4489bd`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/d4489bd364d9bb80d021b29c57cbed479c4cab63), [`ab5dede`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ab5dede9f42ffc8b1bc1359d57a965b59ae7dd8d), [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc), [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc), [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc), [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc), [`b1dfb9b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b1dfb9b8ca07e972e8211677a1822cace81367dc), [`f25211f`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f25211f40fafe6af5b738fd029ff0bc671129120), [`ae46212`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ae46212a72f7f5b2d84ca2ce6c22df35e87e62b5), [`2f17953`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/2f17953f34f7ab1945026660da4bb2b75a52d02b), [`b877820`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/b877820e61005eeb1b61e19532ee2aae11a16451)]:
+  - @salesforce/b2c-tooling-sdk@2.19.0
+
 ## 3.18.0
 
 ### Minor Changes

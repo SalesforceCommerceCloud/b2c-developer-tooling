@@ -17,6 +17,7 @@ import {decodeJWT} from './oauth.js';
 import {DEFAULT_ACCOUNT_MANAGER_HOST} from '../defaults.js';
 import {
   deleteAuthSession,
+  authSessionMatchesHost,
   findAuthSession,
   saveAuthSession,
   type AuthSession,
@@ -421,6 +422,8 @@ export async function exchangePkceAuthorizationCode(options: PkceCodeExchangeOpt
 export class PkceOAuthStrategy implements AuthStrategy {
   readonly authMethod = 'user' as const;
   private accountManagerHost: string;
+  /** Token-cache key: tokens are cached per Account Manager host as well as per client. */
+  private readonly cacheKey: string;
   private localPort: number;
   private redirectUri: string;
   private persistSession: boolean;
@@ -433,6 +436,7 @@ export class PkceOAuthStrategy implements AuthStrategy {
 
   constructor(private config: PkceOAuthConfig) {
     this.accountManagerHost = config.accountManagerHost || DEFAULT_ACCOUNT_MANAGER_HOST;
+    this.cacheKey = `${this.accountManagerHost.toLowerCase()}:${config.clientId}`;
     this.localPort = config.localPort || parseInt(process.env.SFCC_OAUTH_LOCAL_PORT || '', 10) || DEFAULT_LOCAL_PORT;
     this.redirectUri = config.redirectUri || process.env.SFCC_REDIRECT_URI || `http://localhost:${this.localPort}`;
     this.persistSession = config.persistSession !== false;
@@ -478,10 +482,10 @@ export class PkceOAuthStrategy implements AuthStrategy {
       this._sub = stored.sub ?? '';
       this._refreshToken = stored.refreshToken ?? null;
       if (this.config.forceRefresh && this._refreshToken) {
-        this.tokenCache.delete(this.config.clientId);
-      } else if (!this.tokenCache.has(this.config.clientId) && stored.accessToken) {
+        this.tokenCache.delete(this.cacheKey);
+      } else if (!this.tokenCache.has(this.cacheKey) && stored.accessToken) {
         const expires = stored.expiresAt ? new Date(stored.expiresAt) : new Date(0);
-        this.tokenCache.set(this.config.clientId, {
+        this.tokenCache.set(this.cacheKey, {
           accessToken: stored.accessToken,
           expires,
           scopes: stored.scopes ?? [],
@@ -537,12 +541,12 @@ export class PkceOAuthStrategy implements AuthStrategy {
 
   async getTokenResponse(): Promise<AccessTokenResponse> {
     this.hydrate();
-    const cached = this.tokenCache.get(this.config.clientId);
+    const cached = this.tokenCache.get(this.cacheKey);
     if (cached && this.isCachedTokenUsable(cached)) {
       return cached;
     }
     const tokenResponse = await this.acquire();
-    this.tokenCache.set(this.config.clientId, tokenResponse);
+    this.tokenCache.set(this.cacheKey, tokenResponse);
     return tokenResponse;
   }
 
@@ -552,7 +556,7 @@ export class PkceOAuthStrategy implements AuthStrategy {
    */
   getCachedTokenResponse(): AccessTokenResponse | undefined {
     this.hydrate();
-    const cached = this.tokenCache.get(this.config.clientId);
+    const cached = this.tokenCache.get(this.cacheKey);
     return cached && this.isCachedTokenUsable(cached) ? cached : undefined;
   }
 
@@ -561,9 +565,9 @@ export class PkceOAuthStrategy implements AuthStrategy {
    * session already exists. Use it from a host's "Sign in" action.
    */
   async signIn(): Promise<AccessTokenResponse> {
-    this.tokenCache.delete(this.config.clientId);
+    this.tokenCache.delete(this.cacheKey);
     const tokenResponse = await this.runFlow();
-    this.tokenCache.set(this.config.clientId, tokenResponse);
+    this.tokenCache.set(this.cacheKey, tokenResponse);
     return tokenResponse;
   }
 
@@ -572,7 +576,7 @@ export class PkceOAuthStrategy implements AuthStrategy {
    * and the stored session record.
    */
   signOut(): void {
-    this.tokenCache.delete(this.config.clientId);
+    this.tokenCache.delete(this.cacheKey);
     this._refreshToken = null;
     this._sub = '';
     if (!this.persistSession) return;
@@ -607,10 +611,11 @@ export class PkceOAuthStrategy implements AuthStrategy {
     return this.runFlow();
   }
 
+  /** The stored session for this client, only when this strategy's Account Manager host issued it. */
   private findSession(): AuthSession | null {
-    return this.config.sessionBackend
-      ? this.config.sessionBackend.find(this.config.clientId)
-      : findAuthSession(this.config.clientId);
+    if (!this.config.sessionBackend) return findAuthSession(this.config.clientId, this.accountManagerHost);
+    const stored = this.config.sessionBackend.find(this.config.clientId);
+    return stored && authSessionMatchesHost(stored, this.accountManagerHost) ? stored : null;
   }
 
   invalidateToken(): void {
@@ -619,7 +624,7 @@ export class PkceOAuthStrategy implements AuthStrategy {
     // tryRefresh() instead of re-opening the browser. tryRefresh() forgets the
     // refresh token on its own when the exchange genuinely fails (revoked /
     // expired), which is the only case where we fall back to the browser flow.
-    this.tokenCache.delete(this.config.clientId);
+    this.tokenCache.delete(this.cacheKey);
   }
 
   private isCachedTokenUsable(cached: AccessTokenResponse): boolean {
@@ -630,29 +635,29 @@ export class PkceOAuthStrategy implements AuthStrategy {
 
   private async getAccessToken(): Promise<string> {
     this.hydrate();
-    const clientId = this.config.clientId;
-    const cached = this.tokenCache.get(clientId);
+    const key = this.cacheKey;
+    const cached = this.tokenCache.get(key);
     if (cached && this.isCachedTokenUsable(cached)) {
       return cached.accessToken;
     }
     if (cached) {
-      this.tokenCache.delete(clientId);
+      this.tokenCache.delete(key);
     }
 
-    const pending = this.pendingAuth.get(clientId);
+    const pending = this.pendingAuth.get(key);
     if (pending) {
       const tokenResponse = await pending;
       return tokenResponse.accessToken;
     }
 
     const authPromise = this.acquire();
-    this.pendingAuth.set(clientId, authPromise);
+    this.pendingAuth.set(key, authPromise);
     try {
       const tokenResponse = await authPromise;
-      this.tokenCache.set(clientId, tokenResponse);
+      this.tokenCache.set(key, tokenResponse);
       return tokenResponse.accessToken;
     } finally {
-      this.pendingAuth.delete(clientId);
+      this.pendingAuth.delete(key);
     }
   }
 

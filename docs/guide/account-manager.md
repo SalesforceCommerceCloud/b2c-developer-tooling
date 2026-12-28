@@ -170,8 +170,8 @@ b2c am clients create --user-auth \
   --password "$CLIENT_SECRET" \
   --roles SALESFORCE_COMMERCE_API \
   --role-tenant-filter "SALESFORCE_COMMERCE_API:abcd_prd" \
-  --scopes "mail,roles,tenantFilter,openid,sfcc.jobs.rw,sfcc.sites" \
-  --default-scopes "mail,roles,tenantFilter,openid,sfcc.jobs.rw,sfcc.sites" \
+  --scopes "sfcc.jobs.rw,sfcc.sites" \
+  --standard-default-scopes \
   --active
 
 # Save it for your instance
@@ -180,7 +180,7 @@ b2c setup instance create staging --hostname staging-abcd-example.demandware.net
   --short-code kv7kzm78 --tenant-id abcd_prd
 ```
 
-Grant only the tenants and scopes the client needs; [Scopes by Command](./authentication#scopes-by-command) lists them. Clients are inactive unless you pass `--active`; activate one later with `b2c am clients update $CLIENT_ID --active`. A client can be deleted only after it has been disabled for 7 days. For commands that use OCAPI, also add the client ID to [Open Commerce API Settings](./authentication#ocapi-configuration).
+`--scopes` sets the client's Allowed Scopes, the `sfcc.*` scopes the CLI requests by name. `--standard-default-scopes` sets Default Scopes to `mail roles tenantFilter openid profile`. Grant only the tenants and scopes the client needs; [Scopes by Command](./authentication#scopes-by-command) lists them. Clients are inactive unless you pass `--active`; activate one later with `b2c am clients update $CLIENT_ID --active`. A client can be deleted only after it has been disabled for 7 days. For commands that use OCAPI, also add the client ID to [Open Commerce API Settings](./authentication#ocapi-configuration).
 
 When an AI assistant creates a client for you, the agent skills tell it to show you every detail and wait for your approval first.
 

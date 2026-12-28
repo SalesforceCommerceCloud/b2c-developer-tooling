@@ -139,6 +139,8 @@ class PkceOAuthStrategy:
         self._config = config
         self._logger = get_logger("auth.oauth_pkce")
         self._account_manager_host = config.account_manager_host or DEFAULT_ACCOUNT_MANAGER_HOST
+        # Tokens are cached per Account Manager host as well as per client.
+        self._cache_key = f"{self._account_manager_host.lower()}:{config.client_id}"
         env_port = os.environ.get("SFCC_OAUTH_LOCAL_PORT")
         self._local_port = config.local_port or _parse_int(env_port) or DEFAULT_LOCAL_PORT
         self._redirect_uri = (
@@ -156,14 +158,14 @@ class PkceOAuthStrategy:
             return
         self._hydrated = True
         try:
-            stored = find_auth_session(self._config.client_id)
+            stored = find_auth_session(self._config.client_id, self._account_manager_host)
             if stored is None or stored.flow != "pkce":
                 return
             self._sub = stored.sub or ""
             self._refresh_token = stored.refresh_token
-            if self._config.client_id not in _ACCESS_TOKEN_CACHE and stored.access_token:
+            if self._cache_key not in _ACCESS_TOKEN_CACHE and stored.access_token:
                 expires = _parse_iso(stored.expires_at) if stored.expires_at else datetime.fromtimestamp(0, tz=UTC)
-                _ACCESS_TOKEN_CACHE[self._config.client_id] = AccessTokenResponse(
+                _ACCESS_TOKEN_CACHE[self._cache_key] = AccessTokenResponse(
                     access_token=stored.access_token,
                     expires=expires,
                     scopes=stored.scopes or [],
@@ -214,7 +216,7 @@ class PkceOAuthStrategy:
     async def get_token_response(self) -> AccessTokenResponse:
         """Return the full token response, refreshing or running the browser flow as needed."""
         self._hydrate()
-        cached = _ACCESS_TOKEN_CACHE.get(self._config.client_id)
+        cached = _ACCESS_TOKEN_CACHE.get(self._cache_key)
         if cached is not None and self._is_cached_token_usable(cached):
             return cached
         if self._refresh_token:
@@ -222,12 +224,12 @@ class PkceOAuthStrategy:
             if refreshed is not None:
                 return refreshed
         token_response = await self._run_flow()
-        _ACCESS_TOKEN_CACHE[self._config.client_id] = token_response
+        _ACCESS_TOKEN_CACHE[self._cache_key] = token_response
         return token_response
 
     def invalidate_token(self) -> None:
         """Drop only the cached access token; the refresh token is preserved for silent renewal."""
-        _ACCESS_TOKEN_CACHE.pop(self._config.client_id, None)
+        _ACCESS_TOKEN_CACHE.pop(self._cache_key, None)
 
     def _is_cached_token_usable(self, cached: AccessTokenResponse) -> bool:
         required_scopes = self._config.scopes or []
@@ -236,14 +238,14 @@ class PkceOAuthStrategy:
 
     async def _get_access_token(self) -> str:
         self._hydrate()
-        client_id = self._config.client_id
-        cached = _ACCESS_TOKEN_CACHE.get(client_id)
+        cache_key = self._cache_key
+        cached = _ACCESS_TOKEN_CACHE.get(cache_key)
         if cached is not None and self._is_cached_token_usable(cached):
             return cached.access_token
         if cached is not None:
-            _ACCESS_TOKEN_CACHE.pop(client_id, None)
+            _ACCESS_TOKEN_CACHE.pop(cache_key, None)
 
-        pending = _PENDING_AUTH.get(client_id)
+        pending = _PENDING_AUTH.get(cache_key)
         if pending is not None:
             token_response = await pending
             return token_response.access_token
@@ -256,13 +258,13 @@ class PkceOAuthStrategy:
             return await self._run_flow()
 
         auth_future = asyncio.ensure_future(_auth())
-        _PENDING_AUTH[client_id] = auth_future
+        _PENDING_AUTH[cache_key] = auth_future
         try:
             token_response = await auth_future
-            _ACCESS_TOKEN_CACHE[client_id] = token_response
+            _ACCESS_TOKEN_CACHE[cache_key] = token_response
             return token_response.access_token
         finally:
-            _PENDING_AUTH.pop(client_id, None)
+            _PENDING_AUTH.pop(cache_key, None)
 
     async def _try_refresh(self) -> AccessTokenResponse | None:
         """Exchange a stored refresh token for a new access token. ``None`` on failure."""

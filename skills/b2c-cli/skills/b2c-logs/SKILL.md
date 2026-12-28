@@ -274,6 +274,25 @@ b2c logs search OutOfMemoryError --level error --cursor <nextCursor> --json
 - JSON entries add `category`, `thread`, `requestId`, `sessionId`, `activityId`, `stackTraceId`, `logEntryId`, and `source: "api"`.
 - LogCenter links can't be looked up; search by the activity or request ID from the LogCenter entry instead.
 
+### Logs for a route, API family, or job
+
+Entries have no controller or API field; the `thread` carries them, and it is how a `b2c metrics` series (if the Metrics API is enabled for the organization) maps to logs. `thread` is tokenized: quote the name as a phrase and don't start a value with `*` (the API rejects it).
+
+```bash
+# One SFRA controller (pairs with `b2c metrics controller`)
+b2c logs search --lcql 'thread:"Product-Show" AND thread:PipelineCallServlet*' --level error --window 1h
+
+# One SCAPI API family (pairs with `b2c metrics scapi --api-family checkout`)
+b2c logs search --lcql 'thread:"_scapi/checkout"' --window 1h
+
+# One job run: its thread over the run's start and end (from `b2c job search`)
+b2c logs search --lcql 'thread:"ErpOrderExport"' --from 2026-12-01T02:00:00Z --to 2026-12-01T02:20:00Z
+```
+
+Without the Logs API, and with WebDAV access to the logs, `b2c logs get --search Product-Show` (or the job ID) matches the raw log file line, which includes the thread; it returns a sample without a total.
+
+Metrics count every request, while logs hold only what was logged, so the counts won't match and no entries doesn't mean no requests. The `b2c-ops` runbooks' signal joins reference (`skill://b2c-ops/b2c-production-triage/references/signal-joins.md`) covers joining metrics, logs, and job runs during an incident.
+
 ## More Commands
 
 See `b2c logs --help` for all available commands and options.

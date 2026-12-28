@@ -38,6 +38,7 @@ from b2c_tooling_sdk.clients.models.granular_replications import (
     ErrorResponse as GranularReplicationsError,
 )
 from b2c_tooling_sdk.clients.scapi_backend_utils import with_scopes
+from b2c_tooling_sdk.clients.scapi_origin import scapi_origin
 
 #: The typed Granular Replications client. Aliased to :class:`HttpClient` (the
 #: ``openapi-fetch`` ``Client`` analog).
@@ -79,7 +80,7 @@ def create_granular_replications_client(
     registry = config.middleware_registry or global_middleware_registry
 
     client = HttpClient(
-        f"https://{config.short_code}.api.commercecloud.salesforce.com/operation/replications/v1",
+        f"{scapi_origin(config.short_code)}/operation/replications/v1",
         client_type="granular-replications",
     )
 

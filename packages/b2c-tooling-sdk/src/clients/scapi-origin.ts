@@ -55,9 +55,25 @@ export function getScapiBaseUrl(): string | undefined {
 }
 
 /**
+ * Whether a value is a well-formed SCAPI short code (letters, digits, and hyphens).
+ * The short code becomes part of the SCAPI hostname, so anything else could
+ * change which host requests (and their bearer tokens) are sent to.
+ * @internal
+ */
+export function isValidShortCode(shortCode: unknown): shortCode is string {
+  return typeof shortCode === 'string' && /^[a-z0-9-]+$/i.test(shortCode);
+}
+
+/**
  * Returns the SCAPI origin (no trailing slash) for a short code.
+ * @throws Error if the short code is not well-formed.
  * @internal
  */
 export function getScapiOrigin(shortCode: string | undefined): string {
-  return getScapiBaseUrl() ?? `https://${shortCode}.api.commercecloud.salesforce.com`;
+  const override = getScapiBaseUrl();
+  if (override) return override;
+  if (shortCode !== undefined && !isValidShortCode(shortCode)) {
+    throw new Error(`Invalid SCAPI short code "${shortCode}": expected only letters, digits, and hyphens.`);
+  }
+  return `https://${shortCode}.api.commercecloud.salesforce.com`;
 }

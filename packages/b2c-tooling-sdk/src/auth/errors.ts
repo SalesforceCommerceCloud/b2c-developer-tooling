@@ -63,3 +63,35 @@ export class AccountManagerTokenError extends Error {
     }
   }
 }
+
+/**
+ * Thrown when Account Manager rejects every scope candidate of a SCAPI scope
+ * cascade with `invalid_scope`: the API client isn't allowed any of the scopes
+ * the operation can use.
+ *
+ * The message names the scopes to add, so it is actionable on its own. It
+ * keeps the `invalid_scope` code so existing detection (fallback triggers,
+ * scope-tier downgrade) still recognizes it.
+ */
+export class ScopeNotGrantedError extends Error {
+  /** Client the token was requested for. */
+  readonly clientId: string;
+  /** Scope candidates that were tried, in order. Any one would have been enough. */
+  readonly candidates: string[][];
+  /** Scopes requested with every candidate (for example the `SALESFORCE_COMMERCE_API:<tenant>` scope). */
+  readonly baseScopes: string[];
+
+  constructor(options: {clientId: string; candidates: string[][]; baseScopes: string[]; cause?: unknown}) {
+    const alternatives = options.candidates.map((c) => c.join(' + ')).join(' or ');
+    const base = options.baseScopes.length > 0 ? `, plus ${options.baseScopes.join(', ')},` : '';
+    super(
+      `API client ${options.clientId} isn't allowed the scopes this operation needs (invalid_scope). ` +
+        `Add ${alternatives}${base} to the client's allowed scopes in Account Manager.`,
+      {cause: options.cause},
+    );
+    this.name = 'ScopeNotGrantedError';
+    this.clientId = options.clientId;
+    this.candidates = options.candidates;
+    this.baseScopes = options.baseScopes;
+  }
+}

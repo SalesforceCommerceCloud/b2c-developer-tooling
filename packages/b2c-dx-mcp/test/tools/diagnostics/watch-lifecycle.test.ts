@@ -9,6 +9,8 @@ import sinon from 'sinon';
 import {ServerContext} from '../../../src/server-context.js';
 import {createLogsWatchTool} from '../../../src/tools/diagnostics/logs-watch.js';
 import {createMrtLogsWatchTool} from '../../../src/tools/diagnostics/mrt-logs-watch.js';
+import {createWatchLifecycleTool} from '../../../src/tools/diagnostics/watch-lifecycle.js';
+import type {McpTool} from '../../../src/utils/index.js';
 
 for (const createTool of [createLogsWatchTool, createMrtLogsWatchTool]) {
   describe(`${createTool.name} lifecycle dispatch`, () => {
@@ -45,3 +47,20 @@ for (const createTool of [createLogsWatchTool, createMrtLogsWatchTool]) {
     });
   });
 }
+
+describe('createWatchLifecycleTool', () => {
+  it('passes the call context to start', async () => {
+    const handler = sinon.stub().resolves({content: []});
+    const start = {name: 'watch', inputSchema: {}, handler} as unknown as McpTool;
+    const tool = createWatchLifecycleTool(
+      start,
+      () => [],
+      async () => ({}),
+    );
+    const context = {signal: new AbortController().signal};
+
+    await tool.handler({action: 'start'}, context);
+
+    expect(handler.firstCall.args[1]).to.equal(context);
+  });
+});

@@ -76,7 +76,7 @@ export const REMEDIATION_DOCS = {
 
 /** Error text that already explains the fix; adding a generic hint would only repeat or contradict it. */
 const ALREADY_ADVISED =
-  /WebDAV Client Permissions|Open Commerce API Settings|Account Manager client grants|Check the path and WebDAV permissions|functional permission|access key of that Business Manager user|SCAPI_[A-Z_]+:/;
+  /WebDAV Client Permissions|Open Commerce API Settings|Account Manager API client needs|Check the path and WebDAV permissions|functional permission|access key of that Business Manager user|SCAPI_[A-Z_]+:/;
 
 const INVALID_TENANT_SCOPE = /\binvalid_scope\b.*\b(?:Unknown\/invalid tenant scope|tenant scope)\b/is;
 const INVALID_SCOPE = /\binvalid_scope\b/;
@@ -118,7 +118,7 @@ export function describeRemediation(error: unknown): Remediation | undefined {
       kind: 'account-manager-scope-rejected',
       hint:
         "Account Manager rejected a requested scope: add the sfcc.* scopes named in the error to the API client's " +
-        'Default Scopes in Account Manager, and check that the client has the Salesforce Commerce API role for this ' +
+        'Allowed Scopes in Account Manager, and check that the client has the Salesforce Commerce API role for this ' +
         'tenant. Retrying without changing the client does not help.',
       doc: REMEDIATION_DOCS.scopes,
     };

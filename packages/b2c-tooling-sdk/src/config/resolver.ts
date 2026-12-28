@@ -19,6 +19,8 @@ import {
   sandboxHostnameFromTenantId,
   tenantIdFromSandboxHostname,
 } from '../clients/custom-apis.js';
+import {DEFAULT_MRT_ORIGIN} from '../clients/mrt.js';
+import {isValidShortCode} from '../clients/scapi-origin.js';
 import type {B2CInstance} from '../instance/index.js';
 import {getLogger} from '../logging/logger.js';
 import {
@@ -86,6 +88,51 @@ function isFieldInClaimedGroup(field: string, claimedGroups: Set<number>): boole
   const groupIndex = CREDENTIAL_GROUPS.findIndex((g) => g.includes(field as keyof NormalizedConfig));
   if (groupIndex === -1) return false;
   return claimedGroups.has(groupIndex);
+}
+
+/** Lowercased host of an MRT origin; `undefined` means the default origin. */
+function mrtOriginHost(origin: string | undefined): string {
+  const normalized = normalizeOriginUrl(origin) ?? DEFAULT_MRT_ORIGIN;
+  try {
+    return new URL(normalized).host.toLowerCase();
+  } catch {
+    return normalized.toLowerCase();
+  }
+}
+
+/**
+ * Drops an MRT API key read from `~/.mobify` (or `~/.mobify--<host>`) when the
+ * resolved MRT origin is not the origin the key file was chosen for, for
+ * example when a source loaded after {@link MobifySource} supplied `mrtOrigin`.
+ * The key is then never sent to a host it was not issued for.
+ *
+ * Keys from overrides, from an explicit credentials file, or from other
+ * sources (such as environment variables) are left alone: the user paired
+ * them with the origin deliberately.
+ */
+function dropMisboundMrtApiKey(
+  config: NormalizedConfig,
+  overrides: Partial<NormalizedConfig>,
+  origins: ConfigOrigin[],
+): ConfigWarning | undefined {
+  if (!config.mrtApiKey || overrides.mrtApiKey !== undefined) return undefined;
+  const supplier = origins.find(
+    ({info}) => info.fields.includes('mrtApiKey') && !info.fieldsIgnored?.includes('mrtApiKey'),
+  );
+  if (!supplier || !(supplier.source instanceof MobifySource) || supplier.options.credentialsFile) return undefined;
+
+  const keyHost = mrtOriginHost(supplier.options.cloudOrigin);
+  const resolvedHost = mrtOriginHost(config.mrtOrigin);
+  if (keyHost === resolvedHost) return undefined;
+
+  delete config.mrtApiKey;
+  supplier.info.fieldsIgnored = [...(supplier.info.fieldsIgnored ?? []), 'mrtApiKey'];
+  const location = supplier.info.location ?? supplier.source.name;
+  return {
+    code: 'CREDENTIAL_HOST_MISMATCH',
+    message: `MRT API key from ${location} is for ${keyHost}, but the resolved MRT origin is ${resolvedHost}. Ignoring the key.`,
+    details: {field: 'mrtApiKey', source: supplier.source.name, location, keyHost, resolvedHost},
+  };
 }
 
 /**
@@ -363,6 +410,20 @@ export class ConfigResolver {
     // Normalize mrtOrigin to ensure it always has an https:// prefix.
     // Users may provide a bare hostname (e.g., "cloud.mobify.com") or a full URL.
     config.mrtOrigin = normalizeOriginUrl(config.mrtOrigin);
+
+    const mrtKeyWarning = dropMisboundMrtApiKey(config, overrides, origins);
+    if (mrtKeyWarning) sourceWarnings.push(mrtKeyWarning);
+
+    // The short code becomes part of the SCAPI hostname; a malformed value
+    // could redirect SCAPI requests (and their bearer tokens) to another host.
+    if (config.shortCode !== undefined && !isValidShortCode(config.shortCode)) {
+      sourceWarnings.push({
+        code: 'INVALID_VALUE',
+        message: `Ignoring invalid shortCode "${String(config.shortCode)}"; short codes contain only letters, digits, and hyphens.`,
+        details: {field: 'shortCode', value: config.shortCode},
+      });
+      delete config.shortCode;
+    }
 
     // Keep the resolved representation consistent even when a source provides a
     // full SCAPI organization ID (for example, Storefront Next configuration).

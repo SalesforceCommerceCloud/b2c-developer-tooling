@@ -290,7 +290,7 @@ The Metrics API is also available via the SDK:
 
 ```typescript
 import {createMetricsClient} from '@salesforce/b2c-tooling-sdk/clients';
-import {getScapiMetrics, getOverallMetrics, resolveMetricsWindow} from '@salesforce/b2c-tooling-sdk';
+import {getMetricsRange, getScapiMetrics, MetricsRequestError, resolveMetricsWindow} from '@salesforce/b2c-tooling-sdk';
 
 // Create client
 const client = createMetricsClient(
@@ -301,12 +301,13 @@ const client = createMetricsClient(
   {clientId: 'xxx', clientSecret: 'xxx'},
 );
 
-// Get overall metrics
-// `from`/`to` accept a Date or epoch MILLISECONDS (Date.now()-style);
-// the SDK converts to the API's epoch-seconds wire format.
-const overallMetrics = await getOverallMetrics(client, 'zzxy_prd', {
-  from: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000), // 7 days ago
-  to: new Date(),
+// Overall metrics for 7 days. One request covers at most 24 hours;
+// getMetricsRange splits a longer range into requests and merges the series.
+// `from`/`to` are epoch MILLISECONDS (Date.now()-style); the SDK converts to
+// the API's epoch-seconds wire format.
+const overallMetrics = await getMetricsRange(client, 'zzxy_prd', 'overall', {
+  from: Date.now() - 7 * 24 * 60 * 60 * 1000,
+  to: Date.now(),
 });
 
 // Get SCAPI metrics with filters
@@ -346,11 +347,20 @@ for (const metric of enrichedResponse.data) {
 }
 ```
 
+Failures throw `MetricsRequestError`, with the HTTP `status` and `unavailableReason`:
+
+- `scope`: the API client lacks `sfcc.metrics` or access to the tenant.
+- `organization`: the organization isn't enrolled.
+- `category`: a 404, meaning that category isn't enabled. Other categories may still work.
+
+It is undefined for bad requests and outages, which may work on retry.
+
 The SDK exports:
 
 - **Client factory**: `createMetricsClient(config, auth)`
-- **Operations**: `getOverallMetrics`, `getSalesMetrics`, `getEcdnMetrics`, `getThirdPartyMetrics`, `getScapiMetrics`, `getScapiHooksMetrics`, `getMrtMetrics`, `getControllerMetrics`, `getOcapiMetrics`, `getMetricsByCategory`
-- **Helpers**: `resolveMetricsWindow({from, to, window})`, `parseMetricsBound(value)`, `enrichMetricsTags(response, category, context)`, `parseSeriesTags({category, metricId, seriesId, context})`
+- **Operations**: `getOverallMetrics`, `getSalesMetrics`, `getEcdnMetrics`, `getThirdPartyMetrics`, `getScapiMetrics`, `getScapiHooksMetrics`, `getMrtMetrics`, `getControllerMetrics`, `getOcapiMetrics`, `getMetricsByCategory`, `getMetricsRange(client, tenantId, category, {from, to, ...filters})` (ranges over 24 hours)
+- **Errors**: `MetricsRequestError` (`status`, `detail`, `unavailableReason`)
+- **Helpers**: `mergeMetricsResponses(responses)`, `resolveMetricsWindow({from, to, window})`, `parseMetricsBound(value)`, `enrichMetricsTags(response, category, context)`, `parseSeriesTags({category, metricId, seriesId, context})`
 - **Types**: `MetricsClient`, `MetricsDataResponse`, `Metric`, `MetricDataSeries`, `MetricDataPoint`, `MetricsError`, `MetricSeriesTags`, `MetricsTagContext`, `MetricsTaggedResponse`
 
 All operations accept `(client, tenantId, options?)` and return `Promise<MetricsDataResponse>`. Time-window `from`/`to` accept a `Date` or epoch **milliseconds** and are converted to the API's epoch-seconds wire format; response data-point timestamps are normalized back to epoch **milliseconds**. The tenant ID may be bare (e.g., `zzxy_prd`) or prefixed (e.g., `f_ecom_zzxy_prd`) — the SDK normalizes it automatically.

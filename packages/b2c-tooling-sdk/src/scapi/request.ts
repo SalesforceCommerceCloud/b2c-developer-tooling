@@ -30,7 +30,7 @@ import {
   unsupportedScapiTransfer,
   isScapiTextMediaType,
 } from './authentication.js';
-import {getScapiOrigin} from '../clients/scapi-origin.js';
+import {getScapiOrigin, isValidShortCode} from '../clients/scapi-origin.js';
 
 /** Exact, resolved request awaiting approval. Credentials are never included. */
 export interface ScapiConfirmation {
@@ -88,7 +88,7 @@ export interface ScapiRequestOptions {
 export function createScapiRequest(
   options: ScapiRequestOptions,
 ): (input: unknown, signal: AbortSignal, call?: ScapiRequestContext) => Promise<unknown> {
-  if (!/^[a-z0-9-]+$/i.test(options.shortCode)) throw new Error('Invalid SCAPI shortCode.');
+  if (!isValidShortCode(options.shortCode)) throw new Error('Invalid SCAPI shortCode.');
   // Required by the type; checked here too so untyped callers fail at setup, not on their first request.
   if (!options.safety || typeof options.safety !== 'object')
     throw new Error("createScapiRequest requires a safety config; pass {level: 'NONE'} to allow every operation.");

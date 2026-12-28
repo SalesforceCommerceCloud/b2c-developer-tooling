@@ -44,19 +44,19 @@ Activating and deleting code versions, and the other features in the table below
 
 A summary by feature, regardless of which configuration source provides the values:
 
-| Feature                    | Required configuration                                                                                                                                                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Sandbox Realm Explorer** | OAuth (browser login by default; `client-id` + `client-secret` for headless). `Sandbox API User` role with a tenant filter.                                                                                              |
-| **WebDAV Browser**         | `hostname`, `username`, `password` (WebDAV access key). OAuth (`client-id` + `client-secret`) also accepted.                                                                                                             |
-| **Content Libraries**      | Same as WebDAV. Optionally `contentLibrary` (or `libraries`) to seed the tree.                                                                                                                                           |
-| **Cartridge Code Sync**    | Only `hostname`; you sign in when asked (see [Code sync with only a server](#code-sync-with-only-a-server)). An API client (`client-id` + `client-secret`) to activate or delete code versions.                          |
-| **SCAPI API Browser**      | Account Manager access, `short-code`, and `tenant-id` to load schemas. Shopper requests also use `slas-client-id` and `site-id`; private clients need `slas-client-secret`. See [API Browser Setup](#api-browser-setup). |
-| **Object Types**           | Account Manager access with the `sfcc.object-definitions` scope (`.rw` for enum values), `short-code`, and `tenant-id`.                                                                                                  |
-| **B2C Script Debugger**    | WebDAV (for source-mapping).                                                                                                                                                                                             |
-| **Log Tailing**            | WebDAV (logs are read from `Logs/`).                                                                                                                                                                                     |
-| **Logs Explorer**          | An API client with the `sfcc.logs` scope, `short-code`, and `tenant-id`; enable `b2c-dx.logs.useLogsApi` (B2C Commerce 27.1).                                                                                            |
-| **CAP install**            | WebDAV; some apps additionally require OAuth client credentials.                                                                                                                                                         |
-| **Scaffold**               | None — local-only.                                                                                                                                                                                                       |
+| Feature                    | Required configuration                                                                                                                                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Sandbox Realm Explorer** | OAuth (browser login by default; `client-id` + `client-secret` for headless). `Sandbox API User` role with a tenant filter.                                                                                                   |
+| **WebDAV Browser**         | `hostname`, `username`, `password` (WebDAV access key). OAuth (`client-id` + `client-secret`) also accepted.                                                                                                                  |
+| **Content Libraries**      | Same as WebDAV. Optionally `contentLibrary` (or `libraries`) to seed the tree.                                                                                                                                                |
+| **Cartridge Code Sync**    | Only `hostname`; you sign in when asked (see [Code sync with only a server](#code-sync-with-only-a-server)). An API client (`client-id` + `client-secret`) to activate or delete code versions.                               |
+| **SCAPI API Browser**      | Account Manager access, `short-code`, and `tenant-id` to load schemas. Shopper requests also use `slas-client-id` and `site-id`; private clients need `slas-client-secret`. See [API Browser Setup](#api-browser-setup).      |
+| **Object Types**           | Account Manager access with the `sfcc.object-definitions` scope (`.rw` for enum values), `short-code`, and `tenant-id`.                                                                                                       |
+| **B2C Script Debugger**    | WebDAV (for source-mapping).                                                                                                                                                                                                  |
+| **Log Tailing**            | WebDAV (logs are read from `Logs/`).                                                                                                                                                                                          |
+| **Logs Explorer**          | An API client with the `sfcc.logs` scope, `short-code`, and `tenant-id`; enable `b2c-dx.logs.useLogsApi` (B2C Commerce 27.1). **Metrics** also needs `sfcc.metrics`; **Jobs** needs job executions read access (`sfcc.jobs`). |
+| **CAP install**            | WebDAV; some apps additionally require OAuth client credentials.                                                                                                                                                              |
+| **Scaffold**               | None — local-only.                                                                                                                                                                                                            |
 
 ### Example `dw.json`
 
@@ -173,10 +173,11 @@ The B2C Script Debugger registers regardless of these toggles — it activates o
 
 ### Logs
 
-| Setting                     | Default | Description                                                                                                                                                                   |
-| --------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `b2c-dx.logs.useLogsApi`    | `false` | Enable the Logs Explorer (B2C Commerce 27.1), and tail logs through the Logs API when the instance has an API client, short code, and tenant ID.                              |
-| `b2c-dx.logs.savedSearches` | `[]`    | Logs Explorer searches to share with your team. Each has a `name` and any of `search`, `lcql`, `levels`, `filters`, and `window` (such as `24h`), or a fixed `from` and `to`. |
+| Setting                       | Default | Description                                                                                                                                                                   |
+| ----------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `b2c-dx.logs.useLogsApi`      | `false` | Enable the Logs Explorer (B2C Commerce 27.1), and tail logs through the Logs API when the instance has an API client, short code, and tenant ID.                              |
+| `b2c-dx.logs.savedSearches`   | `[]`    | Logs Explorer searches to share with your team. Each has a `name` and any of `search`, `lcql`, `levels`, `filters`, and `window` (such as `24h`), or a fixed `from` and `to`. |
+| `b2c-dx.logs.explorerMetrics` | `true`  | Offer the **Metrics** toggle in the Logs Explorer (Metrics API charts and metrics around the selected entry). Needs the `sfcc.metrics` scope. Does not affect **Jobs**.       |
 
 A shared search in `.vscode/settings.json`:
 

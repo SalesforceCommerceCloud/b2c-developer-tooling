@@ -179,7 +179,7 @@ function scopeAdvice(context: AuthContext): string {
   }
   const choices = context.candidates.map((candidate) => candidate.join(' + ')).join(' OR ');
   return (
-    `Account Manager client grants: ${choices}; tenant scope: ${context.tenantScope}. ` +
+    `The Account Manager API client needs: ${choices}; tenant scope: ${context.tenantScope}. ` +
     'Operation scopes are requested automatically; also check any extra configured scopes and instance access.'
   );
 }

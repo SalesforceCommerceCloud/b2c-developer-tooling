@@ -281,6 +281,38 @@ describe('offline guidance catalog', () => {
     ).to.deep.equal(['next/deploy', 'b2c/deploy']);
   });
 
+  it('lists directories from the root to skill subfolders within exposure', () => {
+    const ga = new GuidanceCatalog(root);
+    const dir = (uri: string) => `skill://${uri}`;
+    expect(ga.directory('skill://')).to.deep.equal([{uri: dir('b2c'), name: 'b2c', mimeType: 'inode/directory'}]);
+    expect(ga.directory('skill://b2c')).to.deep.equal([
+      {uri: dir('b2c/deploy'), name: 'deploy', mimeType: 'inode/directory'},
+    ]);
+    expect(ga.directory('skill://b2c/deploy')).to.deep.equal([
+      {uri: dir('b2c/deploy/SKILL.md'), name: 'SKILL.md', mimeType: 'text/markdown', size: Buffer.byteLength(content)},
+      {uri: dir('b2c/deploy/references'), name: 'references', mimeType: 'inode/directory'},
+    ]);
+    expect(ga.directory('skill://b2c/deploy/references')).to.deep.equal([
+      {uri: dir('b2c/deploy/references/cleanup.md'), name: 'cleanup.md', mimeType: 'text/markdown', size: 16},
+    ]);
+    for (const uri of [
+      'skill://next',
+      'skill://next/deploy',
+      'skill://b2c/missing',
+      'skill://b2c/deploy/SKILL.md',
+      'skill://b2c/deploy/refs',
+      'skill://b2c/deploy/',
+      'skill://b2c/../next',
+      'skill://index',
+      'https://b2c/deploy',
+    ]) {
+      expect(ga.directory(uri), uri).to.equal(undefined);
+    }
+    expect(
+      new GuidanceCatalog(root, {allowNonGa: true}).directory('skill://')?.map((entry) => entry.name),
+    ).to.deep.equal(['b2c', 'next']);
+  });
+
   it('rejects traversal, encodings, unlisted files, conflicting selectors', () => {
     const catalog = new GuidanceCatalog(root);
     for (const file of ['../SKILL.md', '%2e%2e/SKILL.md', 'references/../../SKILL.md', '/SKILL.md', 'C:\\SKILL.md']) {

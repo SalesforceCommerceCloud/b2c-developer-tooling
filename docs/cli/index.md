@@ -102,7 +102,7 @@ Set `SFCC_AGENT` to override detection: `SFCC_AGENT=0` treats the session as hum
 - [WebDAV Commands](./webdav) - File operations on instance WebDAV
 - [Logs Commands](./logs) - Tail and retrieve instance logs
 - [Content Commands](./content) - Export Page Designer content from a site
-- [Agentic Search Commands](./agentic-search) - Review downloaded exports for Agentic Commerce Search (beta)
+- [Agentic Search Commands](./agentic-search) - Check the discovery questionnaire and review downloaded exports for Agentic Commerce Search (beta)
 - [Business Manager Commands](./bm) - Manage instance-level BM roles, users, access keys, and identity
 
 ### Services
@@ -115,6 +115,7 @@ Set `SFCC_AGENT` to override detection: `SFCC_AGENT=0` treats the session as hum
 - [Custom APIs](./custom-apis) - SCAPI Custom API endpoint status
 - [SCAPI Schemas](./scapi-schemas) - Browse and retrieve SCAPI OpenAPI schemas
 - [Granular Replications](./replications) - Trigger and monitor SCAPI granular replications
+- [Search Commands](./search) - Check whether Agentic Commerce Search is serving a site, capture product search results from Shopper Search or the storefront search page, and compare them
 - [CAP Commands](./cap) - Manage Commerce App Packages
 
 ### Development

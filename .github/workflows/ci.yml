@@ -65,6 +65,12 @@ jobs:
       - name: Build packages
         run: pnpm -r run build
 
+      # Installs the packed MCP server into an empty directory and starts it, which
+      # catches dependencies the workspace provides but the published package lacks.
+      - name: Smoke test packed MCP server
+        if: matrix.node-version == '24.x'
+        run: pnpm run smoke:mcp
+
       - name: Run SDK tests
         id: sdk-test
         working-directory: packages/b2c-tooling-sdk

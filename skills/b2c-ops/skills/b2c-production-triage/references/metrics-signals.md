@@ -20,7 +20,7 @@ the organization, an API client with scope `sfcc.metrics`, and a tenant filter
 for the target org. These are access gaps, not "no errors":
 
 - "not enrolled in the beta program": the org is not enabled. Stop using metrics;
-  continue with logs, CIP and job evidence.
+  continue with whichever of logs, CIP and job evidence you can access.
 - 403: client role, scope or tenant filter. 404: category not enabled. 503: retry later.
 - A category can succeed with every series empty (for example `mrt` on a tenant
   without Managed Runtime). Empty means no data for that category, not healthy.
@@ -78,10 +78,10 @@ for the target org. These are access gaps, not "no errors":
 
 ### `sales` (no dimensions)
 
-| Metric                             | Reads as                                                                                                                                                                                                                                   |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `basketCreations`, `basketUpdates` | Shopper activity per minute across sites. A drop with healthy `overall` traffic points at cart/checkout, not edge or traffic.                                                                                                              |
-| `orders`                           | Placed, failed and cancelled orders per minute across sites (three series sharing one id). Order of series is not documented: do not label them. Use [order failure triage](skill://b2c-ops/b2c-order-failure-triage/SKILL.md) for counts. |
+| Metric                             | Reads as                                                                                                                                                                                                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `basketCreations`, `basketUpdates` | Shopper activity per minute across sites. A drop with healthy `overall` traffic points at cart/checkout, not edge or traffic.                                                                                                                                                              |
+| `orders`                           | Placed, failed and cancelled orders per minute across sites, one series per `tags.orderStatus`. The failed and cancelled series share the id `orders`: read the tag, not the id. [Order failure triage](skill://b2c-ops/b2c-order-failure-triage/SKILL.md) uses them for counts and onset. |
 
 ### `scapi` (dimension `apiFamily`, `statusClass`, `cacheStatus`)
 

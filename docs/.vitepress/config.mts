@@ -208,6 +208,7 @@ const referenceSidebar = [
     items: [
       {text: 'Overview', link: '/cli/'},
       {text: 'Account Manager', link: '/cli/account-manager'},
+      {text: 'Agentic Search', link: '/cli/agentic-search'},
       {text: 'Auth', link: '/cli/auth'},
       {text: 'Business Manager', link: '/cli/bm'},
       {text: 'CIP', link: '/cli/cip'},
@@ -229,8 +230,8 @@ const referenceSidebar = [
       {text: 'Sandbox', link: '/cli/sandbox'},
       {text: 'Scaffold', link: '/cli/scaffold'},
       {text: 'SCAPI Schemas', link: '/cli/scapi-schemas'},
-      {text: 'Agentic Search', link: '/cli/agentic-search'},
       {text: 'Granular Replications', link: '/cli/replications'},
+      {text: 'Search', link: '/cli/search'},
       {text: 'Setup', link: '/cli/setup'},
       {text: 'Sites', link: '/cli/sites'},
       {text: 'Security', link: '/cli/security'},

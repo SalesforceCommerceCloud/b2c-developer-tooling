@@ -54,7 +54,7 @@ Account Manager commands that manage organizations and API clients need roles on
 
 ### Creating an API Client
 
-To create the client from the CLI with your own sign-in, use [`b2c am clients create`](/cli/account-manager#b2c-am-clients-create). This requires the API Administrator or Account Administrator role; see [API Client Provisioning](./account-manager#api-client-provisioning). To create one in Account Manager:
+To create the client from the CLI with your own sign-in, use [`b2c am clients create`](/cli/account-manager#b2c-am-clients-create). This requires the API Administrator or Account Administrator role; see [API Client Provisioning](./account-manager#api-client-provisioning). To create one in Account Manager (see also [Authorization for SCAPI Admin APIs](https://developer.salesforce.com/docs/commerce/commerce-api/guide/authorization-for-admin-apis.html) on the Developer Center):
 
 1. Log in to [Account Manager](https://account.demandware.com).
 2. Navigate to **API Client** in the left menu.
@@ -62,12 +62,14 @@ To create the client from the CLI with your own sign-in, use [`b2c am clients cr
 4. Fill in the required fields:
    - **Display Name**: A descriptive name (e.g., "B2C CLI")
    - **Password**: A strong client secret (save this securely for Client Credentials auth)
-5. Configure the **Token Endpoint Auth Method**:
+5. Under **Organizations**, add the organization that owns your instances.
+6. Configure the **Token Endpoint Auth Method**:
    - `client_secret_basic` for client credentials flow
    - `private_key_jwt` for JWT Bearer authentication (certificate-based)
+7. Set **Access Token Format** to `JWT`.
 
 ::: info
-For client credentials with secrets, use `client_secret_basic` (the default). `client_secret_post` is not currently supported.
+For client credentials with a secret, we recommend `client_secret_basic`, which is how the CLI sends the secret by default. If your client uses `client_secret_post`, set [`client-auth-method`](./configuration#client-authentication-method) to `body`.
 :::
 
 ### Assigning Roles
@@ -97,6 +99,8 @@ In Account Manager, navigate to your user account and add roles. These apply whe
 
 ### Configuring Scopes
 
+Account Manager API clients have two scope lists. **Default Scopes** are granted when a token request doesn't name any scopes. **Allowed Scopes** are the scopes a client may request by name. Account Manager rejects a request for a scope that isn't in Allowed Scopes.
+
 Under **Default Scopes**, add the following scopes based on your needs:
 
 | Scope          | Purpose                                                   |
@@ -105,11 +109,12 @@ Under **Default Scopes**, add the following scopes based on your needs:
 | `roles`        | Critical - returns role information in the token          |
 | `tenantFilter` | Critical - returns tenant access information in the token |
 | `openid`       | Required for OpenID Connect                               |
+| `profile`      | Standard OpenID Connect profile claims                    |
 
-For SCAPI commands, also add the API scopes listed in [Scopes by Command](#scopes-by-command).
+For SCAPI commands, add the API scopes listed in [Scopes by Command](#scopes-by-command) to **Allowed Scopes**. For every SCAPI scope and the endpoints it grants, see the [Authorization Scopes Catalog](https://developer.salesforce.com/docs/commerce/commerce-api/guide/auth-z-scope-catalog.html).
 
 ::: warning
-Don't add `SALESFORCE_COMMERCE_API` as a scope. It's a role, not a scope.
+Don't add `SALESFORCE_COMMERCE_API` as a scope. It's a role, not a scope. Don't add shopper scopes (`sfcc.shopper-*`) to an Account Manager client either; they belong on SLAS clients and only bloat the token.
 :::
 
 ### Redirect URLs
@@ -136,7 +141,7 @@ SCAPI Admin APIs need a client secret or JWT; browser sign-in isn't supported ye
 ### Required Setup
 
 1. **Role:** Assign the `Salesforce Commerce API` role to your API client with appropriate tenant filter
-2. **Scopes:** Add required SCAPI scopes to your API client's Default Scopes
+2. **Scopes:** Add required SCAPI scopes to your API client's Allowed Scopes
 
 ### Scopes by Command
 
@@ -164,8 +169,16 @@ SCAPI Admin APIs need a client secret or JWT; browser sign-in isn't supported ye
 | `b2c mrt env`, `env var` writes (SCAPI backend)       | `sfcc.storefront.environments.rw`      | [MRT Backends](/cli/mrt#mrt-backends) |
 | `b2c mrt bundle history` (SCAPI backend)              | `sfcc.storefront.deployments` or `.rw` | [MRT Backends](/cli/mrt#mrt-backends) |
 | `b2c mrt bundle deploy <id>` (SCAPI backend)          | `sfcc.storefront.deployments.rw`       | [MRT Backends](/cli/mrt#mrt-backends) |
+| `b2c scapi replications`                              | `sfcc.granular-replications.rw`        | [Replications](/cli/replications)     |
+| `b2c metrics`                                         | `sfcc.metrics`                         | [Metrics](/cli/metrics)               |
+| `b2c logs get/tail` (Logs API), `logs search`         | `sfcc.logs`                            | [Logs](/cli/logs)                     |
+| `b2c preferences` (read)                              | `sfcc.preferences`                     | [Preferences](/cli/preferences)       |
+| `b2c preferences ... update`                          | `sfcc.preferences.rw`                  | [Preferences](/cli/preferences)       |
+| `b2c object-types list/get` (unfiltered)              | `sfcc.object-definitions` or `.rw`     | [Object Types](/cli/object-types)     |
+| `b2c object-types` (writes, search, export, apply)    | `sfcc.object-definitions.rw`           | [Object Types](/cli/object-types)     |
+| `b2c content export/list`, `b2c cap` (site jobs)      | `sfcc.jobs.rw`                         | [Content](/cli/content)               |
 
-The CLI automatically requests these scopes. Your API client must have them in the Default Scopes list.
+The CLI requests these scopes by name, so your API client must have them in its **Allowed Scopes** list. Each command's `--help` lists the scopes it requests under **REQUIRED SCOPES**. For the full list of SCAPI scopes, see the [Authorization Scopes Catalog](https://developer.salesforce.com/docs/commerce/commerce-api/guide/auth-z-scope-catalog.html).
 
 The `code`, `jobs`, `bm`, and `sites` commands use SCAPI when it's configured and fall back to OCAPI automatically. `--api-backend scapi` or `--api-backend ocapi` forces one. Inventory-list enumeration, `bm whoami`, `bm access-key`, raw `bm users search --query` JSON, and cancelling a running job still need OCAPI.
 
@@ -634,8 +647,10 @@ To upload code and read logs, you only need your instance hostname; see [WebDAV 
    - **Roles**:
      - `Salesforce Commerce API` - add tenant filter with your tenant IDs
      - `Sandbox API User` - if using ODS (add tenant filter)
-   - **Default Scopes**: `mail roles tenantFilter openid sfcc.cdn-zones`
-   - Add the `sfcc.*` scopes for the commands you use — see [Scopes by Command](#scopes-by-command).
+   - **Organizations**: the organization that owns your instances
+   - **Default Scopes**: `mail roles tenantFilter openid profile`
+   - **Allowed Scopes**: the `sfcc.*` scopes for the commands you use, for example `sfcc.cdn-zones` — see [Scopes by Command](#scopes-by-command).
+   - **Access Token Format**: `JWT`
    - **Redirect URLs**: `http://localhost:8080` (for user authentication)
 
 ### 2. (Optional) Configure WebDAV access for automation
@@ -693,8 +708,7 @@ Either status can mean the credentials were refused or the API client has no per
 
 ### "Invalid scope" errors
 
-- Add the required scopes to your API client's Default Scopes
-- For SCAPI commands, ensure the relevant `sfcc.*` scopes are in Default Scopes
+- For SCAPI commands, add the `sfcc.*` scopes named in the error to your API client's Allowed Scopes (see [Scopes by Command](#scopes-by-command))
 - Verify that Default Scopes includes `mail roles tenantFilter openid`
 
 ### Deprecation warning about the implicit flow {#implicit-flow-deprecation}
