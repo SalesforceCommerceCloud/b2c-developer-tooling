@@ -77,7 +77,7 @@ export const CONTENT_MEDIA_ONLY: CheckDefinition = {
 
 export const MISSING_ID: CheckDefinition = {
   group: 'product_setup',
-  title: 'Missing Product ID',
+  title: 'Missing product ID',
   description: 'A product has an empty product ID.',
   recommendation: 'Add an ID to the product.',
   errorCode: 'missing_id',
@@ -113,7 +113,7 @@ export const INVALID_ID_FORMAT: CheckDefinition = {
 
 export const ID_DUPLICATE: CheckDefinition = {
   group: 'product_setup',
-  title: 'Duplicate Product ID',
+  title: 'Duplicate product ID',
   description:
     'A catalog contains the same product ID multiple times. The same product ID may appear in separate catalogs.',
   recommendation:
@@ -213,7 +213,7 @@ export const ATTRIBUTE_VALUE_PATTERN_MISMATCH: CheckDefinition = {
 
 export const ATTRIBUTE_REQUIRED_MISSING: CheckDefinition = {
   group: 'product_setup',
-  title: 'Missing Mandatory Product Attribute Value',
+  title: 'Missing mandatory product attribute value',
   description: 'A product has no value for an attribute marked as mandatory.',
   recommendation:
     'Review the field value and provide a value, if necessary. Do not change business requirements solely to clear a finding.',
@@ -292,7 +292,7 @@ export const CONFIG_SORT_REFERENCE: CheckDefinition = {
 
 export const FLAG_ONLINE_INVALID_BOOL: CheckDefinition = {
   group: 'search_and_selling',
-  title: 'Invalid Online/Offline Settings',
+  title: 'Invalid online/offline settings',
   description: 'The Online/Offline settings are invalid or unknown.',
   recommendation:
     "Verify the product's online settings and correct any invalid or incorrect values. Do not turn products online just to remove a warning",
@@ -522,7 +522,7 @@ export const CATEGORY_MISSING_UNKNOWN: CheckDefinition = {
 
 export const PRODUCT_NAME_MISSING: CheckDefinition = {
   group: 'product_information',
-  title: 'Missing Product Name',
+  title: 'Missing product name',
   description: 'A product is missing a name. Variant/group inheritance has been taken into account.',
   recommendation: 'Update product in Business Manager to include a product name.',
   errorCode: 'product_name_missing',
@@ -541,7 +541,7 @@ export const PRODUCT_NAME_MISSING: CheckDefinition = {
 
 export const CONTENT_SHORT_DESCRIPTION_COVERAGE: CheckDefinition = {
   group: 'product_information',
-  title: 'Missing Description',
+  title: 'Missing description',
   description:
     'A product is missing a description. Variant/group inheritance has been taken into account. An empty description may not indicate an error as some sites use a different field for describing a product.',
   recommendation: 'Confirm the product has product description if needed.',
@@ -562,7 +562,7 @@ export const CONTENT_SHORT_DESCRIPTION_COVERAGE: CheckDefinition = {
 
 export const CONTENT_LONG_DESCRIPTION_COVERAGE: CheckDefinition = {
   group: 'product_information',
-  title: 'Missing Product Details',
+  title: 'Missing product details',
   description:
     'A product is missing product details. Variant/group inheritance has been taken into account. An empty product details field may not indicate an error as some sites use a different field for details of a product.',
   recommendation: 'Confirm the product has product details.',
@@ -804,7 +804,7 @@ export const INVALID_QUANTITY_TYPE: CheckDefinition = {
 
 export const INVENTORY_AVAILABILITY_INVALID_BOOL: CheckDefinition = {
   group: 'search_and_selling',
-  title: 'Invalid Inventory Availability Settings',
+  title: 'Invalid inventory availability settings',
   description: 'An invalid stock flag cannot be interpreted consistently.',
   recommendation: 'Review the availability flag.',
   errorCode: 'inventory_availability_invalid_bool',

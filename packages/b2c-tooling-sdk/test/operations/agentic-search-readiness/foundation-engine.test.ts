@@ -52,7 +52,7 @@ describe('operations/agentic-search-readiness/foundation-engine', () => {
           '<product product-id="  "/><product product-id="valid"/></catalog>',
       );
       const check = checkById(result, 'missing_id');
-      expect(check.title).to.equal('Missing Product ID');
+      expect(check.title).to.equal('Missing product ID');
       expect(check.status).to.equal('failed');
       expect(check.priority).to.equal('BLOCKING');
       expect(check.findings[0].count).to.equal(3);
