@@ -26,6 +26,7 @@ export const DEFAULT_SKILL_COLLECTION = 'b2c-cli';
  */
 export const SKILL_TOPIC_OVERRIDES: Readonly<Record<string, null | string>> = {
   'agentic-search:questionnaire': 'b2c-agentic/agentic-search-questionnaire',
+  'agentic-search:readiness': 'b2c-agentic/agentic-search-catalog-readiness',
   auth: 'b2c-cli/b2c-config',
   bm: 'b2c-cli/b2c-bm-users-roles',
   commands: null,

@@ -151,7 +151,7 @@ b2c agentic-search readiness show ./reports/round-1
 b2c agentic-search readiness show ./reports/round-1 --check missing_image_url
 ```
 
-The `b2c-agentic-search-readiness` agent skill walks through the same steps, including the Business Manager screens for exporting by hand. See [Agent Skills](/guide/agent-skills).
+The `agentic-search-catalog-readiness` skill in the `b2c-agentic` plugin walks through the same steps, including the Business Manager screens for exporting by hand. See [Agent Skills](/guide/agent-skills).
 
 ---
 
@@ -167,19 +167,19 @@ b2c agentic-search readiness inspect <paths...>
 
 ### Arguments
 
-| Argument | Description | Required |
-|----------|-------------|----------|
-| `paths` | Export files (`.xml`, `.xml.gz`, `.zip`) or directories that hold them. Accepts many. | Yes |
+| Argument | Description                                                                           | Required |
+| -------- | ------------------------------------------------------------------------------------- | -------- |
+| `paths`  | Export files (`.xml`, `.xml.gz`, `.zip`) or directories that hold them. Accepts many. | Yes      |
 
 ### Flags
 
 In addition to [global flags](./index#global-flags):
 
-| Flag | Description | Default |
-|------|-------------|---------|
-| `--site-id`, `-s` | Compare only this site's assignments with the supplied exports | |
-| `--max-bytes` | Largest total of decompressed XML to read, in bytes | `536870912` (512 MiB) |
-| `--max-files` | Most XML files to read, including archive members | `1000` |
+| Flag              | Description                                                    | Default               |
+| ----------------- | -------------------------------------------------------------- | --------------------- |
+| `--site-id`, `-s` | Compare only this site's assignments with the supplied exports |                       |
+| `--max-bytes`     | Largest total of decompressed XML to read, in bytes            | `536870912` (512 MiB) |
+| `--max-files`     | Most XML files to read, including archive members              | `1000`                |
 
 ### Output
 
@@ -201,32 +201,32 @@ b2c agentic-search readiness check <paths...>
 
 ### Arguments
 
-| Argument | Description | Required |
-|----------|-------------|----------|
-| `paths` | Export files (`.xml`, `.xml.gz`, `.zip`) or directories that hold them. Accepts many. | Yes |
+| Argument | Description                                                                           | Required |
+| -------- | ------------------------------------------------------------------------------------- | -------- |
+| `paths`  | Export files (`.xml`, `.xml.gz`, `.zip`) or directories that hold them. Accepts many. | Yes      |
 
 ### Flags
 
 In addition to [global flags](./index#global-flags):
 
-| Flag | Description | Default |
-|------|-------------|---------|
-| `--site-id`, `-s` | Site to review. When the exports hold more than one site and none is selected, the checks that need a site are not assessed. | |
-| `--catalog-id`, `-c` | Catalog to review. Repeatable. | Every supplied catalog |
-| `--output`, `-o` | New directory for the report. The command refuses to write into a directory that exists. | `reports/<time>-<random>` next to the first path |
-| `--max-bytes` | Largest total of decompressed XML to read, in bytes | `536870912` (512 MiB) |
-| `--max-files` | Most XML files to read, including archive members | `1000` |
+| Flag                 | Description                                                                                                                  | Default                                          |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `--site-id`, `-s`    | Site to review. When the exports hold more than one site and none is selected, the checks that need a site are not assessed. |                                                  |
+| `--catalog-id`, `-c` | Catalog to review. Repeatable.                                                                                               | Every supplied catalog                           |
+| `--output`, `-o`     | New directory for the report. The command refuses to write into a directory that exists.                                     | `reports/<time>-<random>` next to the first path |
+| `--max-bytes`        | Largest total of decompressed XML to read, in bytes                                                                          | `536870912` (512 MiB)                            |
+| `--max-files`        | Most XML files to read, including archive members                                                                            | `1000`                                           |
 
 ### Report
 
 The report directory holds:
 
-| File | Contents |
-|------|----------|
-| `results.html` | The report to read: flagged checks by area, with evidence, the affected share, and correction steps, and the checks that could not be assessed |
-| `results.json` | Every check result, for tools. Read it with `b2c agentic-search readiness show`. |
-| `checks.csv` | One row per check: status, severity, and counts |
-| `affected-products.csv` | Every affected item per check. Written only when a check has affected items. |
+| File                    | Contents                                                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `results.html`          | The report to read: flagged checks by area, with evidence, the affected share, and correction steps, and the checks that could not be assessed |
+| `results.json`          | Every check result, for tools. Read it with `b2c agentic-search readiness show`.                                                               |
+| `checks.csv`            | One row per check: status, severity, and counts                                                                                                |
+| `affected-products.csv` | Every affected item per check. Written only when a check has affected items.                                                                   |
 
 Each check is identified by its canonical `error_code` in JSON and CSV reports and by the same error code with `--check`. Short and long description checks have distinct codes: `content_short_description_coverage` and `content_long_description_coverage`.
 
@@ -244,11 +244,11 @@ A review that completes with no flagged checks is not a launch approval. The exp
 
 ### Exit Codes
 
-| Code | Meaning |
-|------|---------|
-| `0` | The review ran and flagged no checks |
-| `1` | The review ran and flagged at least one check |
-| `2` | An input problem or an error stopped the review. No report was written. |
+| Code | Meaning                                                                 |
+| ---- | ----------------------------------------------------------------------- |
+| `0`  | The review ran and flagged no checks                                    |
+| `1`  | The review ran and flagged at least one check                           |
+| `2`  | An input problem or an error stopped the review. No report was written. |
 
 With `--json`, the command returns the report directory and the full report (`{reportDirectory, report}`) and uses the same exit codes.
 
@@ -266,17 +266,17 @@ b2c agentic-search readiness show <report>
 
 ### Arguments
 
-| Argument | Description | Required |
-|----------|-------------|----------|
-| `report` | Report directory written by `agentic-search readiness check`, or its `results.json` file | Yes |
+| Argument | Description                                                                              | Required |
+| -------- | ---------------------------------------------------------------------------------------- | -------- |
+| `report` | Report directory written by `agentic-search readiness check`, or its `results.json` file | Yes      |
 
 ### Flags
 
 In addition to [global flags](./index#global-flags):
 
-| Flag | Description | Default |
-|------|-------------|---------|
-| `--check` | Show the details of this check (error code, for example `missing_image_url`) | |
+| Flag      | Description                                                                  | Default |
+| --------- | ---------------------------------------------------------------------------- | ------- |
+| `--check` | Show the details of this check (error code, for example `missing_image_url`) |         |
 
 ### Output
 

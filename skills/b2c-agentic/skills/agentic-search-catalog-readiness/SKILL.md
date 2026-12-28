@@ -1,9 +1,9 @@
 ---
-name: b2c-agentic-search-readiness
-description: Review a B2C Commerce site's catalog data before Agentic Commerce Search onboarding with the beta `b2c agentic-search readiness` commands. Helps the user get one matching set of Business Manager exports for one site (files they already have, an export with `b2c job export`, or Business Manager downloads step by step), runs the local read-only review (59 checks on product IDs, variations, categories, attributes, images, prices, stock, and search settings), summarizes the report, then walks through each finding and each check it could not assess, one at a time. Use this skill whenever the user wants to check, validate, audit, or assess a catalog, product data, or site exports before Agentic Commerce Search onboarding, has a site.zip, catalog.xml, pricebooks.xml, or inventory.xml to check, or asks "is the catalog ready", "what does this readiness report mean", or "why was this check not assessed".
+name: agentic-search-catalog-readiness
+description: Review a B2C Commerce site's catalog data before Agentic Commerce Search (ACS) onboarding with the beta `b2c agentic-search readiness` commands. Helps the user get one matching set of Business Manager exports for one site (files they already have, an export with `b2c job export`, or Business Manager downloads step by step), runs the local read-only review (59 checks on product IDs, variations, categories, attributes, images, prices, stock, and search settings), summarizes the report, then walks through each finding and each check it could not assess, one at a time. Use this skill whenever the user wants to check, validate, audit, or assess a catalog, product data, or site exports before Agentic Commerce Search onboarding, has a site.zip, catalog.xml, pricebooks.xml, or inventory.xml to check, or asks "is the catalog ready", "what does this readiness report mean", or "why was this check not assessed".
 ---
 
-# B2C Agentic Search Readiness Skill
+# Catalog data readiness
 
 Agentic Commerce Search reads a site's products, categories, attributes, prices, stock, and search settings from B2C Commerce. This skill checks, before onboarding starts, that a site's exports can be read that way. It uses three beta CLI commands that run on the user's local files, make no network calls, and change nothing:
 
@@ -13,7 +13,7 @@ Agentic Commerce Search reads a site's products, categories, attributes, prices,
 | `b2c agentic-search readiness check <paths...>` | Runs the review (rules version 1.2.0) and writes the report folder |
 | `b2c agentic-search readiness show <report>` | Summarizes a report, or one check with `--check <error_code>` |
 
-> **Tip:** If `b2c` is not installed globally, use `npx @salesforce/b2c-cli` instead (for example, `npx @salesforce/b2c-cli search readiness inspect ./exports`).
+> **Tip:** If `b2c` is not installed globally, use `npx @salesforce/b2c-cli` instead (for example, `npx @salesforce/b2c-cli agentic-search readiness inspect ./exports`).
 
 The report is the result. This skill gets the review the right inputs, explains what the report says and what it can't say, and ends with what to send the onboarding team. It doesn't replace the onboarding team's own review.
 

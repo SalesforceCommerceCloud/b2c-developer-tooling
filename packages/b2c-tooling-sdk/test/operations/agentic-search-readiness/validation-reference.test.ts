@@ -12,7 +12,7 @@ import {GROUPS} from '../../../src/operations/agentic-search-readiness/prioritie
 
 const REFERENCE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../../../../../skills/b2c-cli/skills/b2c-agentic-search-readiness/references/VALIDATIONS.md',
+  '../../../../../skills/b2c-agentic/skills/agentic-search-catalog-readiness/references/VALIDATIONS.md',
 );
 
 function escape(value: string): string {
