@@ -216,7 +216,7 @@ In addition to [global flags](./index#global-flags):
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `--site-id`, `-s`    | Site to review. When the exports hold more than one site and none is selected, the checks that need a site are not assessed. |                                                  |
 | `--catalog-id`, `-c` | Catalog to review. Repeatable.                                                                                               | Every supplied catalog                           |
-| `--output`, `-o`     | New directory for the report. The command refuses to write into a directory that exists.                                     | `reports/<time>-<random>` next to the first path |
+| `--output`, `-o`     | New directory for the report. When the directory exists, the command stops before reading the exports.                       | `reports/<time>-<random>` next to the first path |
 | `--max-bytes`        | Largest total of decompressed XML to read, in bytes                                                                          | `536870912` (512 MiB)                            |
 | `--max-files`        | Most XML files to read, including archive members                                                                            | `1000`                                           |
 

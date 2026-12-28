@@ -9,7 +9,7 @@
  * @internal
  */
 import {randomBytes} from 'node:crypto';
-import {readFile, stat} from 'node:fs/promises';
+import {lstat, readFile, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {analyze, InputError, type ReadinessResult} from './engine.js';
 import {writeReports} from './reporting.js';
@@ -60,6 +60,15 @@ async function isDirectory(filePath: string): Promise<boolean> {
   }
 }
 
+async function pathExists(filePath: string): Promise<boolean> {
+  try {
+    await lstat(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** A new report directory name next to the exports, for example `exports/reports/20260115-120000-1a2b3c`. */
 export async function defaultReportDirectory(inputs: string[], now = new Date()): Promise<string> {
   const first = path.resolve(inputs[0] ?? '.');
@@ -79,6 +88,7 @@ function publicReport(result: ReadinessResult): ReadinessReport {
  *
  * @throws InputError when an input cannot be read, or the selected site or catalogs were not supplied.
  *   No report is written then.
+ * @throws Error when `options.output` already exists, before any export is read.
  */
 export async function reviewExports(
   inputs: string[],
@@ -106,6 +116,11 @@ export async function reviewExports(
     }
   }
   if (unsupported.length > 0) throw new InputError(unsupported);
+  // Fail before the exports are read, which can take minutes for a large catalog.
+  // writeReports still refuses an existing directory, for one created in the meantime.
+  if (options.output !== undefined && (await pathExists(options.output))) {
+    throw new Error(`The report directory ${options.output} already exists. Write the report to a new directory.`);
+  }
   const parsed = await loadInputs(inputs, {
     maxBytes: options.maxBytes ?? DEFAULT_MAX_BYTES,
     maxFiles: options.maxFiles ?? DEFAULT_MAX_FILES,

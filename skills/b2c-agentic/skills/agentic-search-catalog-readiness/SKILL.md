@@ -112,7 +112,7 @@ The exit code says what happened:
 
 Common exit 2 messages:
 
-- **Could not complete this review: EEXIST.** The `--output` folder is already there. Use a new round name; don't delete the earlier report.
+- **The report directory … already exists.** The `--output` folder is already there. Use a new round name; don't delete the earlier report.
 - **`site_scope_missing` or `catalog_scope_missing`.** The `--site-id` or `--catalog-id` doesn't match the files. Compare it with the `inspect` output.
 - **`conflicting_site_settings`.** Two site exports that disagree are in the folder, usually from different rounds or instances. Keep one matching set.
 - **`native_exports_missing`.** The folder holds no native exports. Check the folder path and the files in it.

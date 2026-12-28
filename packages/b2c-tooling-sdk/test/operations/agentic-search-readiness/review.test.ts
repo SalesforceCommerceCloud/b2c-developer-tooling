@@ -244,6 +244,26 @@ describe('operations/agentic-search-readiness/review', () => {
       expect(hashes()).to.deep.equal(before);
     });
 
+    it('rejects an existing report directory before reading the exports', async () => {
+      bundle({catalog: CATALOG + '<broken'});
+      const output = report();
+      fs.mkdirSync(output);
+      fs.writeFileSync(path.join(output, 'results.html'), 'Keep this report');
+      let raised: unknown;
+      try {
+        await reviewExports([exports], {output});
+      } catch (error) {
+        raised = error;
+      }
+      expect(raised).to.be.instanceOf(Error);
+      expect(raised).not.to.be.instanceOf(InputError);
+      expect((raised as Error).message).to.equal(
+        `The report directory ${output} already exists. Write the report to a new directory.`,
+      );
+      expect(fs.readdirSync(output)).to.deep.equal(['results.html']);
+      expect(fs.readFileSync(path.join(output, 'results.html'), 'utf8')).to.equal('Keep this report');
+    });
+
     it('treats an empty export folder as an input error', async () => {
       const output = report();
       const error = await inputError(reviewExports([exports], {output}));
