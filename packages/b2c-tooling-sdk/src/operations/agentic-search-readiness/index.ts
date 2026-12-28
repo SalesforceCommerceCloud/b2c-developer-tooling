@@ -54,7 +54,7 @@ export type {ReadinessReport, ReviewExportsOptions, ReviewExportsResult} from '.
 export {InputError, RULES_VERSION} from './engine.js';
 export type {ReportCheck, ReviewScope} from './engine.js';
 
-export {affectedExtent, findingRows} from './reporting.js';
+export {affectedExtent, findingRows, partialAssessmentSummary} from './reporting.js';
 export type {FindingRow} from './reporting.js';
 
 export type {CheckStatus, InputDiagnostic, SourceRecord} from './model.js';

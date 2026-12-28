@@ -10,7 +10,7 @@ Commands for preparing B2C Commerce data for Agentic Commerce Search.
 The `agentic-search readiness` commands are in beta. Their output, the report format, and the checks they run can change between minor releases.
 :::
 
-The `agentic-search readiness` commands review a site's downloaded Business Manager exports before Agentic Commerce Search onboarding. They check product IDs, online and searchable flags, product links and variations, categories, content, images, prices, inventory, activation dates, custom attributes, and search refinement and sorting settings: 59 checks in rules version 1.2.0.
+The `agentic-search readiness` commands review a site's downloaded Business Manager exports before Agentic Commerce Search onboarding. They check product IDs, online and searchable flags, product links and variations, categories, content, images, prices, inventory, activation dates, custom attributes, and search refinement and sorting settings: 60 checks in rules version 1.2.0.
 
 The review runs locally on the files you supply. It needs no credentials or instance, makes no network requests, and changes nothing. It reads the exports as Business Manager writes them: catalog, price book, and inventory list XML (`.xml` or `.xml.gz`), and site archives (`.zip`) from Site Import & Export or [`b2c job export`](./jobs.md#b2c-job-export).
 
@@ -123,9 +123,21 @@ The `variant_definition_missing` check flags a product's references to variants 
 
 The `image_path_invalid` check flags empty image references, control characters, and unsupported or malformed URLs. Native relative image paths are accepted. This check does not establish whether an image exists or is reachable.
 
-Each check is **failed** or **to review** (flagged, with BLOCKING or WARNING severity), **passed**, **not applicable** (nothing in the data it applies to), or **not assessed** (an export, a setting, or a business decision it needs is missing, or named items stopped it). A check that was not assessed is neither a pass nor a fail.
-
 A review that completes with no flagged checks is not a launch approval. The exports cannot show customer intent, such as launch languages or which products must be in stock, and a passed check says nothing about data that was not supplied.
+
+### Finding Status
+
+Each check can be in one of the following states:
+
+| Status | Description |
+|---|---|
+| **passed** | The check processed all comparison units (for example, products or variants) in the data set and successfully validated all. |
+| **failed** | One or more units in the data set failed with a blocking finding. |
+| **to review** | One or more units in the data set failed with a non-blocking finding. | 
+| **partial** | One or more units passed but one or more units could not be checked due to a data gap or missing business decision. |
+| **not assessed** | The check could not check any units due to a data gap or missing business decision. Not assessed does not mean that the check passed or failed. |
+| **not applicable** | The check did not run because it was not applicable against the data set. |
+
 
 ### Exit Codes
 

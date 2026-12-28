@@ -136,6 +136,83 @@ describe('agentic-search readiness show', () => {
     expect(text).to.include('12 of 12 missing inputs name specific items that stopped the check.');
   });
 
+  it('shows partial counts in the overview and the status in check detail', async () => {
+    const report = sampleReport();
+    const check = report.checks[3];
+    check.status = 'partial';
+    report.counts = {failed: 1, review: 1, passed: 1, partial: 1};
+    check.error_code = 'variation_definition_invalid';
+    check.title = 'Variation definitions';
+    check.affected_scope.unit = 'product_families';
+    check.affected_scope.assessed_count = 2;
+    check.affected_scope.affected_count = 0;
+    check.missing_inputs = ["Review product 'incomplete' and provide the variation attribute definitions."];
+    fs.writeFileSync(path.join(tmp, 'results.json'), JSON.stringify(report));
+
+    await (await createCommand(tmp)).run();
+    expect(output()).to.include('Checks: 1 failed, 1 to review, 1 passed, 1 partially assessed');
+    expect(output()).to.include('Partially assessed: 1');
+    expect(output()).not.to.include('Not assessed: 1');
+    expect(output()).to.include(
+      '  variation_definition_invalid          Variation definitions [No issues found in 2 product families; however, other comparisons remain unverified.]',
+    );
+    expect(output()).to.include(
+      "      needs: Review product 'incomplete' and provide the variation attribute definitions.",
+    );
+    expect(output()).not.to.include('stopped by');
+    expect(output()).not.to.include('how much else was compared is not reported');
+    stdout.resetHistory();
+    await (await createCommand(tmp, {check: 'variation_definition_invalid'})).run();
+    expect(output()).to.include('Status: partially assessed');
+    expect(output()).not.to.include('Assessed: 2 product families');
+    expect(output()).not.to.include('How much else the check compared is not reported');
+  });
+
+  it('keeps required markers and missing-input formatting for a partially assessed family', async () => {
+    const report = sampleReport();
+    const check = report.checks[3];
+    check.status = 'partial';
+    check.affected_scope.unit = 'product_families';
+    check.affected_scope.assessed_count = 1;
+    check.missing_inputs = ["Review product 'incomplete'.", 'Supply remaining definitions.'];
+    report.review_scope.required_check_ids.push(check.error_code);
+    fs.writeFileSync(path.join(tmp, 'results.json'), JSON.stringify(report));
+
+    await (await createCommand(tmp)).run();
+
+    expect(output()).to.include(
+      '[required for this review; No issues found in 1 product family; however, other comparisons remain unverified.]',
+    );
+    expect(output()).to.include("      needs: Review product 'incomplete'. (and 1 more)");
+    expect(output()).not.to.include('stopped by');
+  });
+
+  it('does not infer partial status from an assessed count', async () => {
+    const report = sampleReport();
+    report.checks[3].affected_scope.assessed_count = 2;
+    fs.writeFileSync(path.join(tmp, 'results.json'), JSON.stringify(report));
+
+    await (await createCommand(tmp, {check: 'attribute_type_mismatch'})).run();
+
+    expect(output()).to.include('Status: not assessed');
+    expect(output()).not.to.include('partially assessed');
+    expect(output()).not.to.include('Assessed: 2');
+  });
+
+  it('returns explicit partial status and counts when reading JSON reports', async () => {
+    const report = sampleReport();
+    report.checks[3].status = 'partial';
+    report.checks[3].affected_scope.assessed_count = 2;
+    report.counts = {failed: 1, review: 1, passed: 1, partial: 1};
+    fs.writeFileSync(path.join(tmp, 'results.json'), JSON.stringify(report));
+
+    const result = await (await createCommand(tmp, {}, true)).run();
+
+    expect(result.checks[3].status).to.equal('partial');
+    expect(result.counts.partial).to.equal(1);
+    expect(stdout.called).to.equal(false);
+  });
+
   it('returns the report in JSON mode', async () => {
     const command = await createCommand(tmp, {}, true);
 
@@ -199,6 +276,6 @@ describe('agentic-search readiness show', () => {
 
     const failure = await runExpectingFailure(command);
 
-    expect(failure.message).to.include('is not an export review report');
+    expect(failure.message).to.equal('Malformed readiness report: "checks" must be an array.');
   });
 });

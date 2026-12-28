@@ -10,6 +10,7 @@ import {BaseCommand} from '@salesforce/b2c-tooling-sdk/cli';
 import {
   affectedExtent,
   findingRows,
+  partialAssessmentSummary,
   readReport,
   type ReadinessReport,
   type ReportCheck,
@@ -21,6 +22,7 @@ const STATUS_LABELS: Record<string, string> = {
   failed: 'failed',
   review: 'to review',
   passed: 'passed',
+  partial: 'partially assessed',
   not_applicable: 'not applicable',
   not_assessed: 'not assessed',
 };
@@ -125,17 +127,14 @@ export default class AgenticSearchReadinessShow extends BaseCommand<typeof Agent
 
     const missing = check.missing_inputs;
     if (missing.length > 0) {
-      ux.stdout(check.status === 'not_assessed' ? '\nWhy it was not assessed:' : '\nNot verified; still needs:');
+      ux.stdout(check.status === 'not_assessed' ? '\nWhy it was not assessed:' : '\nNot verified:');
       for (const input of missing.slice(0, MISSING_INPUT_LIMIT)) ux.stdout(`  - ${safe(input)}`);
       if (missing.length > MISSING_INPUT_LIMIT) {
         ux.stdout(`  ...and ${plural(missing.length - MISSING_INPUT_LIMIT, 'more missing input')}`);
       }
       const named = missing.filter((input) => NAMED_ITEM.test(input)).length;
       if (named > 0) {
-        ux.stdout(
-          `${named} of ${plural(missing.length, 'missing input')} name specific items that stopped the check. ` +
-            'How much else the check compared is not reported.',
-        );
+        ux.stdout(`${named} of ${plural(missing.length, 'missing input')} name specific items that stopped the check.`);
       }
     }
     if (scope.scope_notes.length > 0) {
@@ -182,16 +181,22 @@ export default class AgenticSearchReadinessShow extends BaseCommand<typeof Agent
     }
 
     const required = new Set(report.review_scope.required_check_ids);
-    const unassessed = report.checks
-      .filter((check) => check.status === 'not_assessed')
-      .sort((a, b) => Number(!required.has(a.error_code)) - Number(!required.has(b.error_code)));
-    if (unassessed.length > 0) {
-      ux.stdout(`\nNot assessed: ${unassessed.length}`);
+    for (const [status, heading] of [
+      ['partial', 'Partially assessed'],
+      ['not_assessed', 'Not assessed'],
+    ] as const) {
+      const unassessed = report.checks
+        .filter((check) => check.status === status)
+        .sort((a, b) => Number(!required.has(a.error_code)) - Number(!required.has(b.error_code)));
+      if (unassessed.length === 0) continue;
+      ux.stdout(`\n${heading}: ${unassessed.length}`);
       for (const check of unassessed) {
         const markers: string[] = [];
         if (required.has(check.error_code)) markers.push('required for this review');
         const named = check.missing_inputs.filter((input) => NAMED_ITEM.test(input)).length;
-        if (named > 0) {
+        if (check.status === 'partial') {
+          markers.push(safe(partialAssessmentSummary(check.affected_scope)));
+        } else if (named > 0) {
           markers.push(`stopped by ${plural(named, 'named item')}; how much else was compared is not reported`);
         }
         const marker = markers.length > 0 ? ` [${markers.join('; ')}]` : '';

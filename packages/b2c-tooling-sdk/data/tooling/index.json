@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-14T22:01:38.790Z",
+  "generatedAt": "2026-12-21T21:41:26.393Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -17,7 +17,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.md",
-      "headings": "b2c agentic-search readiness inspect • Usage • Arguments • Flags • Output • b2c agentic-search readiness check • Usage • Arguments • Flags • Report • Exit Codes • b2c agentic-search readiness show • Usage • Arguments • Flags • Output",
+      "headings": "b2c agentic-search readiness inspect • Usage • Arguments • Flags • Output • b2c agentic-search readiness check • Usage • Arguments • Flags • Report • Finding Status • Exit Codes • b2c agentic-search readiness show • Usage • Arguments • Flags • Output",
       "preview": "Review downloaded Business Manager exports for data problems that affect Agentic Commerce Search, offline and without changing the instance."
     },
     {

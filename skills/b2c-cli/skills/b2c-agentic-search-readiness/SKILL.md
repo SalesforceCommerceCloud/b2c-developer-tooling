@@ -1,6 +1,6 @@
 ---
 name: b2c-agentic-search-readiness
-description: Review a B2C Commerce site's catalog data before Agentic Commerce Search onboarding with the beta `b2c agentic-search readiness` commands. Helps the user get one matching set of Business Manager exports for one site (files they already have, an export with `b2c job export`, or Business Manager downloads step by step), runs the local read-only review (59 checks on product IDs, variations, categories, attributes, images, prices, stock, and search settings), summarizes the report, then walks through each finding and each check it could not assess, one at a time. Use this skill whenever the user wants to check, validate, audit, or assess a catalog, product data, or site exports before Agentic Commerce Search onboarding, has a site.zip, catalog.xml, pricebooks.xml, or inventory.xml to check, or asks "is the catalog ready", "what does this readiness report mean", or "why was this check not assessed".
+description: Review a B2C Commerce site's catalog data before Agentic Commerce Search onboarding with the beta `b2c agentic-search readiness` commands. Helps the user get one matching set of Business Manager exports for one site (files they already have, an export with `b2c job export`, or Business Manager downloads step by step), runs the local read-only review (60 checks on product IDs, variations, categories, attributes, images, prices, stock, and search settings), summarizes the report, then walks through each finding and each check it could not assess, one at a time. Use this skill whenever the user wants to check, validate, audit, or assess a catalog, product data, or site exports before Agentic Commerce Search onboarding, has a site.zip, catalog.xml, pricebooks.xml, or inventory.xml to check, or asks "is the catalog ready", "what does this readiness report mean", or "why was this check not assessed".
 ---
 
 # B2C Agentic Search Readiness Skill
@@ -152,9 +152,11 @@ For a check not assessed, say which of these it is (REVIEW.md has the details):
 
 - **An export is missing.** Name the export, and offer to get it and run again.
 - **The data doesn't record it.** Customer intent, such as the launch languages, the primary price book, or which products must be in stock, isn't in the exports. Running again won't change it; note it as a question for the merchant or the onboarding team.
-- **Specific products stopped the check.** The summary shows "stopped by N named items": the missing inputs name products, not a whole export. The check ran, and these products kept it from completing. Say so plainly, rather than letting "not assessed" sound like it never ran, and name the products. The report doesn't say how much else the check compared, or what it found there, so don't call the rest passed. The stopping cause can itself be worth a look: for example, base products that list variants but have no variation attributes. The review didn't raise it as a finding, so present it as something to review, not a defect.
+- **Specific products stopped the check.** The summary shows "stopped by N named items": the missing inputs name products, not a whole export. The check ran, and these products kept it from completing. Say so plainly, rather than letting "not assessed" sound like it never ran, and name the products. Variation checks use explicit JSON status `partial` when some comparisons passed but gaps remain. When the report shows "partially assessed", state the retained assessed counts and that no issues were found in those comparisons; other comparisons remain unverified. Otherwise, do not infer how much was checked. Do not call the full catalog passed.
 
 "Not assessed" is neither a pass nor a fail.
+
+The HTML report lists optional coverage limitations in separate expandable **Checks partially assessed** and **Checks not assessed** sections, omitting empty sections. Required missing information stays under **Information Needed**.
 
 ## Step 6: Wrap up
 

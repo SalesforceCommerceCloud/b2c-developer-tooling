@@ -13,7 +13,23 @@
  * IDs) are Maps so that their insertion order is kept for numeric-looking keys.
  */
 
-export type CheckStatus = 'failed' | 'not_applicable' | 'not_assessed' | 'passed' | 'review';
+/**
+ * A check's outcome over its comparison units (eg. products, variants, etc).
+ *
+ * - passed: all applicable units pass; no findings or gaps remain.
+ * - failed: one or more units do not pass and fail the report; gaps may remain.
+ * - review: one or more units do not pass and add a warning; gaps may remain.
+ * - partial: one or more units pass, but gaps prevent verifying all units;
+ *   requires at least one gap and no findings.
+ * - not_assessed: gaps prevent verifying any unit; requires at least one gap
+ *   and no findings.
+ * - not_applicable: no applicable units exist; no findings or blocking gaps.
+ *
+ * Producers select failed/review for verified violations first, then partial
+ * or not_assessed for remaining gaps, otherwise passed or not_applicable.
+ * Reading an entity alone does not establish an assessed comparison.
+ */
+export type CheckStatus = 'failed' | 'not_applicable' | 'not_assessed' | 'partial' | 'passed' | 'review';
 
 export interface ProductCustomAttribute {
   attributeId: string;
@@ -453,7 +469,7 @@ export function affectedScopeToJson(scope: AffectedScope): AffectedScopeJson {
   };
 }
 
-const STATUSES = new Set<string>(['failed', 'not_applicable', 'not_assessed', 'passed', 'review']);
+const STATUSES = new Set<string>(['failed', 'not_applicable', 'not_assessed', 'partial', 'passed', 'review']);
 
 export interface CheckResultInit {
   definition: CheckDefinition;
@@ -486,7 +502,7 @@ export class CheckResult {
   }
 
   get actionKind(): string {
-    if (this.status === 'not_assessed') return 'provide_information';
+    if (this.status === 'not_assessed' || this.status === 'partial') return 'provide_information';
     if (this.status === 'not_applicable') return 'none';
     if (this.status === 'review' && this.reviewPolicy.actionKind !== 'verify_exports') return 'review_in_bm';
     return this.reviewPolicy.actionKind;
@@ -500,9 +516,9 @@ export class CheckResult {
     return this.definition.group;
   }
 
-  /** Ordering weight; checks that were not assessed or not applicable have none. */
+  /** Ordering weight; incomplete checks without findings and inapplicable checks have none. */
   get importance(): null | string {
-    if (this.status === 'not_assessed' || this.status === 'not_applicable') return null;
+    if (this.status === 'not_assessed' || this.status === 'partial' || this.status === 'not_applicable') return null;
     return this.reviewPolicy.importance;
   }
 

@@ -140,6 +140,121 @@ function steps(output: string): string {
 
 describe('operations/agentic-search-readiness/reporting', () => {
   describe('ReportingTest', () => {
+    it('renders explicit partial coverage without adding a finding or CSV repair row', () => {
+      const value = resultWith(
+        check('variation_definition_invalid', 'partial', {
+          title: 'Partially verified variations',
+          description: 'No issues found in assessed comparisons; however, other comparisons remain unverified.',
+          findings: [],
+          missing_inputs: ['Supply definitions for <unverified>.'],
+          affected_scope: {unit: 'product_families', assessed_count: 2, affected_count: 0},
+        }),
+      );
+      const output = reporting.renderHtml(value);
+      expect(output).to.contain('More information is needed');
+      expect(output).to.contain('Partially verified variations');
+      expect(output).to.contain('No issues found in 2 product families; however, other comparisons remain unverified.');
+      expect(output).not.to.contain('Partially assessed:');
+      expect(output).to.contain('Supply definitions for &lt;unverified&gt;.');
+      expect(output).not.to.contain('Start with these actions');
+      expect(reporting.findingRows(value)).to.deep.equal([]);
+      expect(parseCsv(reporting.renderCsv(value))).to.deep.equal([]);
+    });
+
+    it('keeps optional partial coverage separate from a completed baseline review', () => {
+      const value = resultWith(
+        check('variation_definition_invalid', 'partial', {
+          title: 'Optional variation coverage',
+          findings: [],
+          missing_inputs: ['Supply the remaining families.'],
+          affected_scope: {unit: 'product_families', assessed_count: 1, affected_count: 0},
+        }),
+      );
+      update(value, {assessment_complete: true, review_scope: {incomplete_check_ids: []}});
+      const output = reporting.renderHtml(value);
+      expect(output).to.contain('Export review completed');
+      expect(output).to.contain('<section class="missing"><details><summary>Checks partially assessed</summary>');
+      expect(output).not.to.contain('Checks not assessed');
+      expect(output).to.contain('Optional variation coverage');
+      expect(output).to.contain('No issues found in 1 product family; however, other comparisons remain unverified.');
+      expect(output).not.to.contain('Information Needed');
+    });
+
+    it('renders partial and unassessed checks in separate matching sections', () => {
+      const value = resultWith(
+        check('variation_definition_invalid', 'partial', {
+          title: 'Partial variation coverage',
+          findings: [],
+          missing_inputs: ['Supply remaining families.'],
+          affected_scope: {unit: 'product_families', assessed_count: 1},
+        }),
+        check('missing_id', 'not_assessed', {
+          title: 'Unassessed identity coverage',
+          findings: [],
+          missing_inputs: ['Supply product IDs.'],
+        }),
+      );
+      update(value, {assessment_complete: true, review_scope: {incomplete_check_ids: []}});
+      const output = reporting.renderHtml(value);
+      const sections = [...output.matchAll(/<section class="missing">([\s\S]*?)<\/section>/g)].map((match) => match[1]);
+      expect(sections).to.have.length(2);
+      expect(sections[0]).to.contain('<details><summary>Checks partially assessed</summary>');
+      expect(sections[0]).to.contain('<ul class="missing-list">');
+      expect(sections[0]).to.contain('Partial variation coverage');
+      expect(sections[0]).to.contain('Supply remaining families.');
+      expect(sections[0]).not.to.contain('Unassessed identity coverage');
+      expect(sections[1]).to.contain('<details><summary>Checks not assessed</summary>');
+      expect(sections[1]).to.contain('<ul class="missing-list">');
+      expect(sections[1]).to.contain('Unassessed identity coverage');
+      expect(sections[1]).to.contain('Supply product IDs.');
+      expect(sections[1]).not.to.contain('Partial variation coverage');
+    });
+
+    it('does not infer partial HTML coverage from a not assessed count', () => {
+      const value = resultWith(
+        check('missing_id', 'not_assessed', {
+          findings: [],
+          missing_inputs: ['Supply the catalog.'],
+          affected_scope: {unit: 'products', assessed_count: 2},
+        }),
+      );
+      expect(reporting.renderHtml(value)).not.to.contain('Partially assessed:');
+    });
+
+    it('renders required partial coverage as information needed without suppressing findings', () => {
+      const value = resultWith(
+        check('missing_id', 'partial', {
+          title: 'Required identity coverage',
+          findings: [],
+          missing_inputs: ['Supply remaining definitions.'],
+          affected_scope: {unit: 'product_definitions', assessed_count: 3, affected_count: 0},
+        }),
+        check('invalid_id_format', 'failed', {missing_inputs: ['Confirm other IDs.']}),
+        check('id_duplicate', 'review', {missing_inputs: ['Confirm other catalogs.']}),
+      );
+      update(value, {
+        assessment_complete: false,
+        review_scope: {required_check_ids: ['missing_id'], incomplete_check_ids: ['missing_id']},
+      });
+      const output = reporting.renderHtml(value);
+      expect(output).to.contain('Review Status: Incomplete');
+      expect(output).to.contain('Information Needed');
+      expect(output).to.contain('Required identity coverage');
+      expect(output).to.contain(
+        'No issues found in 3 product definitions; however, other comparisons remain unverified.',
+      );
+      expect(output).to.contain('Confirm other IDs.');
+      expect(output).to.contain('Confirm other catalogs.');
+      expect(reporting.findingRows(value).map((row) => row.error_code)).to.have.members([
+        'invalid_id_format',
+        'id_duplicate',
+      ]);
+      expect(parseCsv(reporting.renderCsv(value)).map((row) => row.error_code)).to.have.members([
+        'invalid_id_format',
+        'id_duplicate',
+      ]);
+    });
+
     it('serializes the canonical error code without a legacy identifier', () => {
       const result = new CheckResult({
         definition: CHECK_DEFINITIONS.get('missing_id')!,
@@ -274,7 +389,8 @@ describe('operations/agentic-search-readiness/reporting', () => {
       }
       const output = reporting.renderHtml(value);
       expect(output).to.contain('Checks not assessed');
-      expect(output).to.contain('need information that wasn&#x27;t supplied');
+      expect(output).to.contain('needed information wasn&#x27;t supplied');
+      expect(output).not.to.contain('Checks partially assessed');
       expect(output).to.contain('Optional launch language check');
       expect(output).to.not.contain('Information Needed');
     });
