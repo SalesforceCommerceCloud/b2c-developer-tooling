@@ -63,74 +63,36 @@ function update(value: ReportInput, extra: Extra): void {
   Object.assign(value, extra);
 }
 
-/** Minimal DOM surface for exercising the report's inline script without a browser dependency. */
-class ReportElement {
-  children: ReportElement[] = [];
-  dataset: Record<string, string> = {};
-  hidden = true;
-  className = '';
-  private content = '';
-  get textContent(): string {
-    return this.content + this.children.map((child) => child.textContent).join('');
-  }
-  set textContent(value: string) {
-    this.content = value;
-    this.children = [];
-  }
-  onclick?: (event: {preventDefault(): void}) => void;
-
-  append(...nodes: ReportElement[]): void {
-    this.children.push(...nodes);
-  }
-
-  querySelectorAll(tag: string): ReportElement[] {
-    return this.children.flatMap((child) => [...(child.tag === tag ? [child] : []), ...child.querySelectorAll(tag)]);
-  }
-
-  replaceChildren(...nodes: ReportElement[]): void {
-    this.children = [...nodes];
-  }
-
-  constructor(readonly tag: string) {}
+function missingGroups(output: string): Array<[string, string[]]> {
+  const markup = output.match(/<div class="missing-list" id="unassessed-inputs" hidden>([\s\S]*?)<\/div><\/div>/)?.[1];
+  expect(markup, 'pre-rendered missing-information view').to.be.a('string');
+  return [...markup!.matchAll(/<div><strong>([\s\S]*?)<\/strong><ul>([\s\S]*?)<\/ul>/g)].map(([, input, members]) => [
+    decodeHTML(input),
+    [...members.matchAll(/<li>([\s\S]*?)<span class="reference">([\s\S]*?)<\/span><\/li>/g)].map(([, title, code]) =>
+      decodeHTML(title + code),
+    ),
+  ]);
 }
 
 function missingView(output: string) {
-  const toggle = new ReportElement('a');
-  toggle.textContent = 'Group by missing information';
-  const list = new ReportElement('div');
-  const markup = output.match(/<div class="missing-list" id="unassessed-checks">([\s\S]*?)<\/div><\/details>/)?.[1];
-  expect(markup, 'optional check list').to.be.a('string');
-  for (const [, title, code, inputs] of markup!.matchAll(
-    /<div><strong>([\s\S]*?)<\/strong><p class="reference">Error code: <code>([\s\S]*?)<\/code><\/p><ul>([\s\S]*?)<\/ul><\/div>/g,
-  )) {
-    const item = new ReportElement('div');
-    const heading = new ReportElement('strong');
-    heading.textContent = decodeHTML(title);
-    const reference = new ReportElement('p');
-    const errorCode = new ReportElement('code');
-    errorCode.textContent = decodeHTML(code);
-    reference.append(errorCode);
-    const nested = new ReportElement('ul');
-    for (const [, key, input] of inputs.matchAll(/<li(?: data-missing-key="(\d+)")?>([\s\S]*?)<\/li>/g)) {
-      const child = new ReportElement('li');
-      if (key !== undefined) child.dataset.missingKey = key;
-      child.textContent = decodeHTML(input);
-      nested.append(child);
-    }
-    item.append(heading, reference, nested);
-    list.append(item);
-  }
+  const toggle: {hidden: boolean; textContent: string; onclick?: (event: {preventDefault(): void}) => void} = {
+    hidden: true,
+    textContent: 'Group by missing information',
+  };
+  const checks = {hidden: false};
+  const inputs = {hidden: true};
   const script = output.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   expect(script, 'report interaction script').to.be.a('string');
   runInNewContext(script!, {
     document: {
-      getElementById: (id: string) => ({'unassessed-checks': list, 'missing-view-toggle': toggle})[id],
-      createElement: (tag: string) => new ReportElement(tag),
+      getElementById: (id: string) =>
+        ({'unassessed-checks': checks, 'unassessed-inputs': inputs, 'missing-view-toggle': toggle})[id],
     },
   });
   return {
     toggle,
-    list,
+    checks,
+    inputs,
     click() {
       expect(toggle.onclick).to.be.a('function');
       toggle.onclick!({preventDefault() {}});
@@ -631,7 +593,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(optional).to.contain('Additional language check');
     });
 
-    it('toggles optional checks by exact missing text, ranks counts stably, and restores the original view', () => {
+    it('pre-renders optional checks by exact missing text and ranks counts stably', () => {
       const value = resultWith(
         check('REQUIRED', 'not_assessed', {title: 'Required check', missing_inputs: ['Shared']}),
         check('FIRST', 'not_assessed', {title: 'First check', missing_inputs: ['First gap', 'Shared', 'Shared']}),
@@ -641,39 +603,37 @@ describe('operations/agentic-search-readiness/reporting', () => {
       );
       update(value, {review_scope: {incomplete_check_ids: ['REQUIRED']}});
       const output = reporting.renderHtml(value);
-      const view = missingView(output);
-      const original = [...view.list.children];
-      expect(original.map((item) => item.children[0].textContent)).to.deep.equal([
+      const checks = output.match(/id="unassessed-checks">([\s\S]*?)<\/div><div class="missing-list"/)?.[1];
+      expect(checks, 'pre-rendered check view').to.be.a('string');
+      expect([...checks!.matchAll(/<div><strong>(.*?)<\/strong>/g)].map(([, title]) => title)).to.deep.equal([
         'First check',
         'Second check',
         'Third check',
         'Fourth check',
       ]);
-      expect(view.toggle.hidden).to.equal(false);
+      expect(output).to.contain('id="missing-view-toggle" aria-controls="unassessed-checks unassessed-inputs" hidden');
       expect(output).to.contain('<p class="reference">Error code: <code>FIRST</code></p>');
-      expect(original.every((item) => item.tag === 'div' && item.children[2].tag === 'ul')).to.equal(true);
-      view.click();
-      expect(view.toggle.textContent).to.equal('Group by check');
-      const reference = view.list.children[0].children[1].children[0].children[0];
-      expect(reference.tag).to.equal('span');
-      expect(reference.className).to.equal('reference');
-      expect(reference.textContent).to.equal(' [FIRST]');
-      expect(
-        view.list.children.map((item) => [
-          item.children[0].textContent,
-          item.children[1].children.map((child) => child.textContent),
-        ]),
-      ).to.deep.equal([
+      expect(missingGroups(output)).to.deep.equal([
         ['Shared', ['First check [FIRST]', 'Second check [SECOND]', 'Third check [THIRD]']],
         ['First gap', ['First check [FIRST]', 'Third check [THIRD]']],
         ['Second gap', ['Second check [SECOND]', 'Fourth check [FOURTH]']],
         ['shared', ['Fourth check [FOURTH]']],
       ]);
-      view.click();
-      expect(view.toggle.textContent).to.equal('Group by missing information');
-      expect(view.list.children).to.deep.equal(original);
-      view.click();
-      expect(view.list.children[0].children[0].textContent).to.equal('Shared');
+    });
+
+    it('switches visibility and labels between the pre-rendered views on repeated clicks', () => {
+      const value = resultWith(check('FIRST', 'not_assessed', {missing_inputs: ['Shared']}));
+      update(value, {review_scope: {incomplete_check_ids: []}});
+      const view = missingView(reporting.renderHtml(value));
+      expect(view.toggle.hidden).to.equal(false);
+      expect(view.checks.hidden).to.equal(false);
+      expect(view.inputs.hidden).to.equal(true);
+      for (const byMissing of [true, false, true]) {
+        view.click();
+        expect(view.checks.hidden).to.equal(byMissing);
+        expect(view.inputs.hidden).to.equal(!byMissing);
+        expect(view.toggle.textContent).to.equal(byMissing ? 'Group by check' : 'Group by missing information');
+      }
     });
 
     it('preserves missing-input substitutions, fallback text, and HTML-like content when grouping', () => {
@@ -686,15 +646,14 @@ describe('operations/agentic-search-readiness/reporting', () => {
       update(value, {review_scope: {incomplete_check_ids: []}});
       const output = reporting.renderHtml(value);
       expect(output).not.to.contain(attack);
-      const view = missingView(output);
-      view.click();
-      expect(view.list.children.map((item) => item.children[0].textContent)).to.deep.equal([
+      const groups = missingGroups(output);
+      expect(groups.map(([input]) => input)).to.deep.equal([
         'Products: a, b',
         attack,
         'Products: b, a',
         'Confirm the complete exports and intended setup for the selected site.',
       ]);
-      expect(view.list.children[1].children[1].children[0].textContent).to.equal(`${attack} [FIRST]`);
+      expect(groups[1][1]).to.deep.equal([`${attack} [FIRST]`]);
     });
 
     it('omits the grouping control and script when there are no optional unassessed checks', () => {
@@ -714,11 +673,11 @@ describe('operations/agentic-search-readiness/reporting', () => {
         check('SECOND', 'not_assessed', {title: 'Second check', missing_inputs: [prefix + 'b']}),
       );
       update(value, {review_scope: {incomplete_check_ids: []}});
-      const view = missingView(reporting.renderHtml(value));
-      view.click();
-      expect(
-        view.list.children.map((item) => item.children[1].children.map((child) => child.textContent)),
-      ).to.deep.equal([['First check [FIRST]', 'Second check [SECOND]'], ['First check [FIRST]']]);
+      const groups = missingGroups(reporting.renderHtml(value));
+      expect(groups.map(([, members]) => members)).to.deep.equal([
+        ['First check [FIRST]', 'Second check [SECOND]'],
+        ['First check [FIRST]'],
+      ]);
     });
 
     it('treats scope gaps as required information even without unassessed check rows', () => {

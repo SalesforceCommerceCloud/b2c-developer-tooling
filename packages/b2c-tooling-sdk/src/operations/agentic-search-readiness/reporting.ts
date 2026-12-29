@@ -403,38 +403,74 @@ function* actionTable(rows: FindingRow[]): Generator<string> {
   yield '</tbody></table></div>';
 }
 
+function missingInputs(check: ReportCheckInput): string[] {
+  const inputs = [...new Set(check.missing_inputs ?? [])];
+  return inputs.length ? inputs : ['Confirm the complete exports and intended setup for the selected site.'];
+}
+
+function missingCheckItem(check: ReportCheckInput): string {
+  const partial =
+    check.status === 'partial' ? `<p>${escapeHtml(partialAssessmentSummary(check.affected_scope ?? {}))}</p>` : '';
+  return (
+    `<div><strong>${escapeHtml(check.title === undefined ? 'Check not completed' : check.title)}</strong>` +
+    `<p class="reference">Error code: <code>${escapeHtml(check.error_code ?? '')}</code></p>` +
+    partial +
+    htmlList(missingInputs(check)) +
+    '</div>'
+  );
+}
+
+function checkView(checks: ReportCheckInput[], id?: string): string {
+  if (!checks.length) return '';
+  return `<div class="missing-list"${id ? ` id="${id}"` : ''}>` + checks.map(missingCheckItem).join('') + '</div>';
+}
+
+function missingInformationView(checks: ReportCheckInput[]): string {
+  const groups = new Map<string, ReportCheckInput[]>();
+  for (const check of checks) {
+    for (const input of missingInputs(check)) {
+      const members = groups.get(input);
+      if (members) members.push(check);
+      else groups.set(input, [check]);
+    }
+  }
+  const rows = [...groups]
+    .sort(([, a], [, b]) => b.length - a.length)
+    .map(
+      ([input, members]) =>
+        `<div><strong>${escapeHtml(input)}</strong><ul>` +
+        members
+          .map(
+            (check) =>
+              `<li>${escapeHtml(check.title === undefined ? 'Check not completed' : check.title)}` +
+              `<span class="reference"> [${escapeHtml(check.error_code ?? '')}]</span></li>`,
+          )
+          .join('') +
+        '</ul></div>',
+    )
+    .join('');
+  return `<div class="missing-list" id="unassessed-inputs" hidden>${rows}</div>`;
+}
+
+function missingChecksSection(summary: string, description: string, content: string): string {
+  if (!content) return '';
+  return (
+    '<section class="missing"><details>' +
+    `<summary>${escapeHtml(summary)}</summary>` +
+    `<p>${escapeHtml(description)}</p>` +
+    content +
+    '</details></section>'
+  );
+}
+
 function missingSection(result: ReportInput): string {
   const missing = missingChecks(result);
   const gaps = result.review_scope?.scope_gaps ?? [];
   if (!missing.length && !gaps.length) return '';
-  const inputKeys = new Map<string, number>();
-  const item = (check: ReportCheckInput, groupable = false): string => {
-    let inputs = [...new Set(check.missing_inputs ?? [])];
-    if (!inputs.length) inputs = ['Confirm the complete exports and intended setup for the selected site.'];
-    const partial =
-      check.status === 'partial' ? `<p>${escapeHtml(partialAssessmentSummary(check.affected_scope ?? {}))}</p>` : '';
-    return (
-      `<div><strong>${escapeHtml(check.title === undefined ? 'Check not completed' : check.title)}</strong>` +
-      `<p class="reference">Error code: <code>${escapeHtml(check.error_code ?? '')}</code></p>` +
-      partial +
-      (groupable
-        ? '<ul>' +
-          inputs
-            .map((input) => {
-              // Preserve exact identity even when the displayed input exceeds the report's text limit.
-              if (!inputKeys.has(input)) inputKeys.set(input, inputKeys.size);
-              return `<li data-missing-key="${inputKeys.get(input)}">${escapeHtml(input)}</li>`;
-            })
-            .join('') +
-          '</ul>'
-        : htmlList(inputs)) +
-      '</div>'
-    );
-  };
   if (result.review_scope !== undefined) {
     const required = new Set(result.review_scope.incomplete_check_ids ?? []);
     const requiredRows = gaps.map((gap) => `<div>${escapeHtml(gap)}</div>`);
-    requiredRows.push(...missing.filter((check) => required.has(check.error_code ?? '')).map((check) => item(check)));
+    requiredRows.push(...missing.filter((check) => required.has(check.error_code ?? '')).map(missingCheckItem));
     const optional = missing.filter((check) => !required.has(check.error_code ?? ''));
     const requiredHtml = requiredRows.length
       ? '<section class="missing"><h2>Information Needed</h2>' +
@@ -443,39 +479,25 @@ function missingSection(result: ReportInput): string {
         requiredRows.join('') +
         '</div></details></section>'
       : '';
-    const optionalHtml = [
-      {
-        status: 'partial',
-        summary: 'Checks partially assessed',
-        description:
-          "These checks assessed some of the data but wasn't able to assess all data due to the scope of this review or because needed information wasn't supplied.",
-      },
-      {
-        status: 'not_assessed',
-        summary: 'Checks not assessed',
-        description:
+    const partialChecks = optional.filter((check) => check.status === 'partial');
+    const unassessedChecks = optional.filter((check) => check.status === 'not_assessed');
+    const partialSection = missingChecksSection(
+      'Checks partially assessed',
+      "These checks assessed some of the data but wasn't able to assess all data due to the scope of this review or because needed information wasn't supplied.",
+      checkView(partialChecks),
+    );
+    const unassessedSection = unassessedChecks.length
+      ? missingChecksSection(
+          'Checks not assessed',
           "These checks could not be fully assessed because they're beyond the scope of this review or because needed information wasn't supplied.",
-      },
-    ]
-      .map(({status, summary, description}) => {
-        const groupable = status === 'not_assessed';
-        const rows = optional.filter((check) => check.status === status).map((check) => item(check, groupable));
-        return rows.length
-          ? '<section class="missing"><details>' +
-              `<summary>${escapeHtml(summary)}</summary>` +
-              `<p>${escapeHtml(description)}</p>` +
-              (groupable
-                ? '<p><a href="#unassessed-checks" id="missing-view-toggle" aria-controls="unassessed-checks" hidden>Group by missing information</a></p><div class="missing-list" id="unassessed-checks">'
-                : '<div class="missing-list">') +
-              rows.join('') +
-              '</div></details></section>' +
-              (groupable ? MISSING_VIEW_SCRIPT : '')
-          : '';
-      })
-      .join('');
-    return requiredHtml + optionalHtml;
+          '<p><a href="#unassessed-checks" id="missing-view-toggle" aria-controls="unassessed-checks unassessed-inputs" hidden>Group by missing information</a></p>' +
+            checkView(unassessedChecks, 'unassessed-checks') +
+            missingInformationView(unassessedChecks),
+        ) + MISSING_VIEW_SCRIPT
+      : '';
+    return requiredHtml + partialSection + unassessedSection;
   }
-  const rows = missing.map((check) => item(check));
+  const rows = missing.map(missingCheckItem);
   return (
     '<section class="missing"><h2>What we could not check</h2>' +
     `<p>${missing.length} check${plural(missing.length)} need${missing.length === 1 ? 's' : ''} more information. This does not mean those checks passed or that the customer data is wrong.</p>` +
@@ -488,45 +510,15 @@ function missingSection(result: ReportInput): string {
 const MISSING_VIEW_SCRIPT = `<script>
 (() => {
   const toggle = document.getElementById('missing-view-toggle');
-  const list = document.getElementById('unassessed-checks');
-  const checks = Array.from(list.children);
+  const checks = document.getElementById('unassessed-checks');
+  const inputs = document.getElementById('unassessed-inputs');
   let byMissing = false;
   toggle.hidden = false;
   toggle.onclick = (event) => {
     event.preventDefault();
     byMissing = !byMissing;
-    if (byMissing) {
-      const groups = new Map();
-      for (const check of checks) {
-        const title = check.children[0].textContent;
-        const code = check.querySelectorAll('code')[0].textContent;
-        for (const input of check.querySelectorAll('li')) {
-          const key = input.dataset.missingKey;
-          if (!groups.has(key)) groups.set(key, {text: input.textContent, titles: []});
-          groups.get(key).titles.push({title, code});
-        }
-      }
-      const rows = Array.from(groups.values()).sort((a, b) => b.titles.length - a.titles.length).map(({text, titles}) => {
-        const row = document.createElement('div');
-        const heading = document.createElement('strong');
-        heading.textContent = text;
-        const members = document.createElement('ul');
-        for (const {title, code} of titles) {
-          const member = document.createElement('li');
-          member.textContent = title;
-          const reference = document.createElement('span');
-          reference.className = 'reference';
-          reference.textContent = ' [' + code + ']';
-          member.append(reference);
-          members.append(member);
-        }
-        row.append(heading, members);
-        return row;
-      });
-      list.replaceChildren(...rows);
-    } else {
-      list.replaceChildren(...checks);
-    }
+    checks.hidden = byMissing;
+    inputs.hidden = !byMissing;
     toggle.textContent = byMissing ? 'Group by check' : 'Group by missing information';
   };
 })();
