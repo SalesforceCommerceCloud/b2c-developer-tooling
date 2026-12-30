@@ -70,7 +70,7 @@
       "source": "./plugins/b2c-dx-mcp",
       "category": "productivity",
       "strict": false,
-      "version": "3.20.0"
+      "version": "3.20.1"
     },
     {
       "name": "storefront-next",

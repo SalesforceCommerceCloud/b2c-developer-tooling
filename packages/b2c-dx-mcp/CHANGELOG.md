@@ -1,5 +1,14 @@
 # @salesforce/b2c-dx-mcp
 
+## 3.20.1
+
+### Patch Changes
+
+- [#921](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/921) [`21c1882`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/21c188250fe2d8c666a57d99b96a84391cf5e8e7) - `b2c logs tail`, the MCP `logs_watch` tool, and the VS Code log tail now show every entry of a log file created while they are running. Before, entries written before the next poll could be skipped, including the error that created the file. (Thanks [@sahilsahni18](https://github.com/sahilsahni18)!)
+
+- Updated dependencies [[`c607b4b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/c607b4b25a10a5000e729f3da8c6591ea880d8ff)]:
+  - @salesforce/b2c-tooling-sdk@2.20.1
+
 ## 3.20.0
 
 ### Minor Changes

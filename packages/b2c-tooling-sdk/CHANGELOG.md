@@ -1,5 +1,11 @@
 # @salesforce/b2c-tooling-sdk
 
+## 2.20.1
+
+### Patch Changes
+
+- [#921](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/921) [`21c1882`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/21c188250fe2d8c666a57d99b96a84391cf5e8e7) - `tailLogs` now reads log files created after tailing starts from their first byte, so `onEntry` receives every entry in them. `lastEntries` applies only to files that existed when tailing started. (Thanks [@sahilsahni18](https://github.com/sahilsahni18)!)
+
 ## 2.20.0
 
 ### Minor Changes
