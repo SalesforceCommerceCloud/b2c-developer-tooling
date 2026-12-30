@@ -12,6 +12,8 @@ Quantity and price validation, numeric enum matching, and numeric bounds compari
 
 All checks are local and deterministic. There is no model call, network request or live storefront access. Internal whitespace and other non-ASCII characters in product IDs are compatibility warnings. Control characters and emoji in IDs are blocking, because they can keep records from matching. Duplicate IDs are warnings that require export verification before correction. Unicode or emoji in product text are not identifier defects. Price book presence does not prove effective shopper-specific pricing. A valid image reference does not prove the image is reachable.
 
+Identifier findings show emoji, control characters, and other non-ASCII characters as Unicode code points such as `U+1F600`, without character names. Internal whitespace findings retain labels such as `contains regular spaces`.
+
 The selected review completes when its supplied-data checks complete. A check not assessed is a coverage limitation: it is neither a pass nor a task that must be cleared. The HTML report is one results.html with expandable evidence; WARNING and BLOCKING severity is separate from the report's review order.
 
 Each check uses one canonical error code, serialized as `error_code` in reports. Use it with `show --check` and include it when asking for help.

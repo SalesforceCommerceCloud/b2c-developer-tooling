@@ -62,7 +62,6 @@ import {
   sourceScopeContentIds,
   type SourceScope,
 } from './source-scope.js';
-import {unicodeName} from './unicode-names.js';
 import {urlSplit} from './url-split.js';
 
 /** Observation modes that review explicit description values without inferring content policy. */
@@ -341,11 +340,10 @@ function identifierCompatibilityChecks(products: Product[]): CheckResult[] {
           .map((c) => WHITESPACE_LABELS[c])
           .join(', ')}`;
       } else {
-        const fallback = key === 'id_control_char' ? 'control character' : 'unnamed character';
         description = sortedStrings(values)
           .map((c) => {
             const code = c.codePointAt(0)!;
-            return `${unicodeName(code) ?? fallback} (U+${code.toString(16).toUpperCase().padStart(4, '0')})`;
+            return `U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
           })
           .join(', ');
       }

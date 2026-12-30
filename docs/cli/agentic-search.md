@@ -129,6 +129,8 @@ The `agentic-search readiness` commands review a site's downloaded Business Mana
 
 The review runs locally on the files you supply. It needs no credentials or instance, makes no network requests, and changes nothing. It reads the exports as Business Manager writes them: catalog, price book, and inventory list XML (`.xml` or `.xml.gz`), and site archives (`.zip`) from Site Import & Export or [`b2c job export`](./jobs.md#b2c-job-export).
 
+Product ID findings for emoji, control characters, and other non-ASCII characters show Unicode code points, such as `U+1F600`, rather than character names. Internal whitespace findings use labels such as `contains regular spaces`.
+
 A typical review:
 
 ```bash
