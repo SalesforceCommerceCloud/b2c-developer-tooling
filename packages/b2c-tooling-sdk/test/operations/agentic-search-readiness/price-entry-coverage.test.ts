@@ -92,7 +92,7 @@ describe('search-readiness price entry coverage', () => {
         currency: 'USD',
         entries: [
           {product_id: 'p', quantity: '1.0', amount: '0'},
-          {product_id: 'inherited', quantity: '1E0', amount: '3'},
+          {product_id: 'inherited', quantity: '1.0', amount: '3'},
         ],
       }),
       book('other', 'other.xml', {currency: 'EUR', entries: [{product_id: 'p', quantity: '3', amount: '4'}]}),

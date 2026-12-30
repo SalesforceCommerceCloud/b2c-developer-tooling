@@ -8,6 +8,8 @@ A check runs only when its required files and scope are available. Missing infor
 
 Accepted sources are the Business Manager site-export ZIP and separate catalog, inventory-list and price book XML exports (`.xml` or `.xml.gz`).
 
+Quantity and price validation, numeric enum matching, and numeric bounds comparisons accept finite plain ASCII decimals with optional surrounding whitespace and use JavaScript number precision. Exponents, underscores, and non-ASCII digits are unsupported for these comparisons. Very precise values can round, and extremely small values can become zero. Attribute type validation remains separate; a valid double in exponent notation is unassessed for bounded comparison rather than out of bounds.
+
 All checks are local and deterministic. There is no model call, network request or live storefront access. Internal whitespace and other non-ASCII characters in product IDs are compatibility warnings. Control characters and emoji in IDs are blocking, because they can keep records from matching. Duplicate IDs are warnings that require export verification before correction. Unicode or emoji in product text are not identifier defects. Price book presence does not prove effective shopper-specific pricing. A valid image reference does not prove the image is reachable.
 
 The selected review completes when its supplied-data checks complete. A check not assessed is a coverage limitation: it is neither a pass nor a task that must be cleared. The HTML report is one results.html with expandable evidence; WARNING and BLOCKING severity is separate from the report's review order.

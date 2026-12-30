@@ -104,7 +104,7 @@ describe('search-readiness inventory and pricing', () => {
           'p.xml',
           'USD',
           '',
-          ['1', '1.0', '1E0'].map((quantity) => ({product_id: 'p', quantity, amount: '2'})),
+          ['1', '1.0', '01'].map((quantity) => ({product_id: 'p', quantity, amount: '2'})),
         ),
       ],
     });
@@ -115,7 +115,7 @@ describe('search-readiness inventory and pricing', () => {
     expect(check.affectedScope!.affectedCount).to.equal(3);
   });
 
-  it('prints the first spelling of a repeated numeric tier as an exact decimal', () => {
+  it('preserves the first spelling of a repeated numeric tier', () => {
     const data = createDataset({
       pricebooks: [
         book(
@@ -123,13 +123,22 @@ describe('search-readiness inventory and pricing', () => {
           'p.xml',
           'USD',
           '',
-          ['1.0', '1', '1E0'].map((quantity) => ({product_id: 'p', quantity, amount: '2'})),
+          ['1.0', '1', '01'].map((quantity) => ({product_id: 'p', quantity, amount: '2'})),
         ),
       ],
     });
     expect(priceChecks(data)['price_duplicate_entry'].findings[0].examples).to.deep.equal([
       'usd: p quantity=1.0 (3 repeated entries)',
     ]);
+  });
+
+  it('rejects exponent notation, underscores and non-ASCII digits in price quantities', () => {
+    for (const quantity of ['1E0', '1_0', '\u0661']) {
+      const data = createDataset({
+        pricebooks: [book('usd', 'p.xml', 'USD', '', [{product_id: 'p', quantity, amount: '2'}])],
+      });
+      expect(priceChecks(data)['price_tier_qty_invalid'].status, quantity).to.equal('failed');
+    }
   });
 
   it('does not repeat distinct tiers and date intervals', () => {

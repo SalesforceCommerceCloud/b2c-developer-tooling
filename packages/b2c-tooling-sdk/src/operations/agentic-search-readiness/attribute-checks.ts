@@ -20,7 +20,7 @@ import {
   ATTRIBUTE_TYPE_MISMATCH,
 } from './check-definitions.js';
 import {getOrCreate, repr, sorted, sortedStrings, strip, unique} from './compat.js';
-import {compareDecimal, parseDecimal, type Decimal} from './decimal.js';
+import {parseDecimal} from './decimal.js';
 import {
   CheckResult,
   scopeSite,
@@ -76,11 +76,6 @@ function lookup(definition: AttributeDefinition, key: string, fallback?: unknown
 function truthy(value: unknown): boolean {
   if (Array.isArray(value)) return value.length > 0;
   return Boolean(value);
-}
-
-function numberOf(value: string): Decimal | null {
-  const text = strip(value);
-  return NUMERIC.test(text) ? parseDecimal(text) : null;
 }
 
 /**
@@ -1007,7 +1002,7 @@ export async function runAttributeChecks(
       .map((value) => repr(value))
       .join(', ');
     if (allowed.size > 5) allowedValues += ', ...';
-    const allowedNumbers = kind === 'enum-of-int' ? [...allowed].map((item) => numberOf(item)) : [];
+    const allowedNumbers = kind === 'enum-of-int' ? [...allowed].map((item) => parseDecimal(item)) : [];
     for (const [locale, entries] of values) {
       const label = labelOf(product, field, locale);
       const context = contextFor(product, field, locale);
@@ -1015,9 +1010,9 @@ export async function runAttributeChecks(
         if (value === '') continue;
         enumMetrics.inspect(product.productId, context);
         let matches = allowed.has(value);
-        const number = kind === 'enum-of-int' ? numberOf(value) : null;
-        if (number) {
-          matches = allowedNumbers.some((item) => item !== null && compareDecimal(number, item) === 0);
+        const number = kind === 'enum-of-int' ? parseDecimal(value) : null;
+        if (number !== null) {
+          matches = allowedNumbers.some((item) => item !== null && number === item);
         }
         if (!matches) {
           invalidEnums.push(`${label} = ${repr(value)}; expected one of ${allowedValues}`);
@@ -1064,12 +1059,12 @@ export async function runAttributeChecks(
     const high = lookup(definition, 'max_value');
     const hasLow = low !== undefined && low !== null;
     const hasHigh = high !== undefined && high !== null;
-    const minimum = hasLow ? numberOf(pyStr(low)) : null;
-    const maximum = hasHigh ? numberOf(pyStr(high)) : null;
+    const minimum = hasLow ? parseDecimal(pyStr(low)) : null;
+    const maximum = hasHigh ? parseDecimal(pyStr(high)) : null;
     const badRange =
       (hasLow && minimum === null) ||
       (hasHigh && maximum === null) ||
-      (minimum !== null && maximum !== null && compareDecimal(minimum, maximum) > 0);
+      (minimum !== null && maximum !== null && minimum > maximum);
     if (badRange) boundGaps.push(`Confirm valid numeric bounds in Product metadata for ${field}.`);
     for (const [locale, entries] of values) {
       const label = labelOf(product, field, locale);
@@ -1077,17 +1072,15 @@ export async function runAttributeChecks(
       for (const value of entries) {
         if (value === '') continue;
         if (!badRange && ['int', 'double', 'set-of-int', 'set-of-double'].includes(kind)) {
-          const number = numberOf(value);
+          const number = parseDecimal(value);
           if (number === null && ['INF', '-INF', 'NaN'].includes(value) && (minimum !== null || maximum !== null)) {
             boundGaps.push(`Confirm how non-finite values should be handled for bounded numeric attribute ${field}.`);
           } else if (number === null && typeValid(value, kind) === true && (minimum !== null || maximum !== null)) {
-            boundGaps.push(`The numeric value for ${field} exceeds this tool's supported comparison range.`);
+            boundGaps.push(
+              `The numeric value for ${field} is outside this tool's supported finite plain-decimal format.`,
+            );
           }
-          if (
-            number !== null &&
-            ((minimum !== null && compareDecimal(number, minimum) < 0) ||
-              (maximum !== null && compareDecimal(number, maximum) > 0))
-          ) {
+          if (number !== null && ((minimum !== null && number < minimum) || (maximum !== null && number > maximum))) {
             invalidBounds.push(
               `${label} = ${repr(value)}; outside declared bounds ${hasLow ? pyStr(low) : 'none'} to ${hasHigh ? pyStr(high) : 'none'}`,
             );

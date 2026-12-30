@@ -241,6 +241,10 @@ The `image_path_invalid` check flags empty image references, control characters,
 
 A review that completes with no flagged checks is not a launch approval. The exports cannot show customer intent, such as launch languages or which products must be in stock, and a passed check says nothing about data that was not supplied.
 
+### Numeric Comparisons
+
+Quantity and price validation, numeric enum matching, and numeric bounds comparisons accept plain ASCII decimals such as `-12.50`, with optional surrounding whitespace. They use standard JavaScript number precision, so very precise values can round and extremely small values can become zero. Exponent notation (`1e3`), underscores, non-ASCII digits, and values that overflow to infinity are not supported by these comparisons. Attribute type validation is separate: a valid double written with an exponent is left unassessed for bounded comparison, not reported as out of bounds.
+
 ### Finding Status
 
 Each check can be in one of the following states:
