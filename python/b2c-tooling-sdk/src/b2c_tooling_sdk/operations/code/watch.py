@@ -176,6 +176,9 @@ async def watch_cartridges(instance: B2CInstance, directory: str, options: Watch
                     # Re-queue so the while loop retries after the rate-limit wait.
                     for fc in upload_changes:
                         files_to_upload.add(fc.src)
+                    # If one of these is back by then, upload_files uploads it and skips the delete.
+                    for fc in delete_changes:
+                        files_to_delete.add(fc.src)
         finally:
             state["is_processing"] = False
 

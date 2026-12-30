@@ -11,6 +11,7 @@ import {setupServer} from 'msw/node';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import sinon from 'sinon';
 import {WebDavClient} from '../../../src/clients/webdav.js';
 import {createOcapiClient} from '../../../src/clients/ocapi.js';
 import {MockAuthStrategy} from '../../helpers/mock-auth.js';
@@ -357,6 +358,93 @@ describe('operations/code/watch', () => {
       expect(onUploadCount).to.equal(onUploadCountBefore, 'onUpload callback should not fire after stop()');
 
       watchResult = null; // already stopped
+    });
+
+    describe('after a failed upload', () => {
+      let clock: sinon.SinonFakeTimers;
+      let cartridgeDir: string;
+      let oldFile: string;
+      let deleted: string[];
+      let duringFailedUpload: () => Promise<void>;
+      let onUpload: (files: string[]) => void;
+
+      /** Makes a change and waits until the given file is uploaded. */
+      const uploadAfter = (change: () => void, file: string) =>
+        new Promise<void>((resolve) => {
+          onUpload = (files) => {
+            if (files.includes(file)) resolve();
+          };
+          change();
+        });
+
+      const renameOldFile = () => fs.renameSync(oldFile, path.join(cartridgeDir, 'new.js'));
+
+      /** Batches run one at a time, so the earlier ones are complete once a later change is uploaded. */
+      const finishEarlierBatches = () =>
+        uploadAfter(() => fs.writeFileSync(path.join(cartridgeDir, 'later.js'), '// later'), 'app_test/later.js');
+
+      beforeEach(async () => {
+        cartridgeDir = path.join(tempDir, 'app_test');
+        oldFile = path.join(cartridgeDir, 'old.js');
+        fs.mkdirSync(cartridgeDir, {recursive: true});
+        fs.writeFileSync(path.join(cartridgeDir, '.project'), '<projectDescription/>');
+        fs.writeFileSync(oldFile, '// old');
+
+        // Only the first upload fails
+        let uploads = 0;
+        deleted = [];
+        duringFailedUpload = async () => {};
+        server.use(
+          http.put(`${WEBDAV_BASE}/*`, async () => {
+            uploads++;
+            if (uploads > 1) return new HttpResponse(null, {status: 201});
+            await duringFailedUpload();
+            return new HttpResponse(null, {status: 500});
+          }),
+          http.delete(`${WEBDAV_BASE}/*`, ({request}) => {
+            deleted.push(path.posix.basename(request.url));
+            return new HttpResponse(null, {status: 204});
+          }),
+          http.all(`${WEBDAV_BASE}/*`, () => new HttpResponse(null, {status: 201})),
+        );
+
+        // Time runs as usual, except that the wait before a retry is skipped
+        clock = sinon.useFakeTimers({
+          now: Date.now(),
+          shouldAdvanceTime: true,
+          toFake: ['setTimeout', 'clearTimeout', 'Date'],
+        });
+        watchResult = await watchCartridges(mockInstance, tempDir, {
+          debounceTime: 200, // Deletions are reported 100ms late, so this keeps a rename in one batch
+          onUpload: (files) => onUpload(files),
+          onError: () => void clock.tickAsync(5000),
+        });
+        await new Promise<void>((resolve) => watchResult!.watcher.once('ready', resolve));
+      });
+
+      afterEach(() => {
+        clock.restore();
+      });
+
+      it('should retry deletions from the same batch', async () => {
+        await uploadAfter(renameOldFile, 'app_test/new.js');
+        await finishEarlierBatches();
+
+        expect(deleted).to.include('old.js');
+      });
+
+      it('should not delete a file that is back before the retry', async () => {
+        duringFailedUpload = async () => {
+          const seen = new Promise((resolve) => watchResult!.watcher.once('add', resolve));
+          fs.writeFileSync(oldFile, '// back');
+          await seen;
+        };
+
+        await uploadAfter(renameOldFile, 'app_test/old.js');
+        await finishEarlierBatches();
+
+        expect(deleted).to.not.include('old.js');
+      });
     });
   });
 });

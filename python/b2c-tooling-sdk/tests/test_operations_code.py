@@ -1078,6 +1078,43 @@ async def test_watch_cartridges_detects_add_and_uploads(tmp_path: Path, monkeypa
     assert any("new_file.js" in dest for batch in uploaded for dest in batch)
 
 
+async def test_watch_cartridges_retries_deletes_after_failed_upload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cartridge_dir = _make_cartridge(tmp_path, "app_custom")
+    old_file = cartridge_dir / "old.js"
+    old_file.write_text("x")
+
+    import b2c_tooling_sdk.operations.code.watch as watch_module
+
+    monkeypatch.setattr(watch_module, "_ERROR_RATE_LIMIT_SECONDS", 0.0)
+
+    # PUT (fails) -> PUT (retry) -> POST (unzip) -> DELETE (temp archive cleanup) -> DELETE (old.js).
+    auth = _FakeWebDavAuth(
+        httpx.Response(500), httpx.Response(201), httpx.Response(200), httpx.Response(204), httpx.Response(204)
+    )
+    instance = _FakeInstance(webdav_auth=auth)
+
+    result = await watch_cartridges(
+        instance,  # type: ignore[arg-type]
+        str(tmp_path),
+        WatchOptions(poll_interval_seconds=0.01, debounce_time_ms=1),
+    )
+    try:
+        # Let the poll loop take its initial snapshot before the rename.
+        await asyncio.sleep(0.02)
+        old_file.rename(cartridge_dir / "new.js")
+        for _ in range(50):
+            await asyncio.sleep(0.02)
+            if len(auth.calls) == 5:
+                break
+    finally:
+        await result.stop()
+
+    assert [c["method"] for c in auth.calls] == ["PUT", "PUT", "POST", "DELETE", "DELETE"]
+    assert auth.calls[-1]["url"].endswith("old.js")
+
+
 async def test_watch_cartridges_raises_without_cartridges(tmp_path: Path) -> None:
     instance = _FakeInstance()
     with pytest.raises(RuntimeError, match="No cartridges found"):

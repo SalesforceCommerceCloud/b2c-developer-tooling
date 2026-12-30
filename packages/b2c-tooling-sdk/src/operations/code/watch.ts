@@ -179,6 +179,10 @@ export async function watchCartridges(
           for (const f of uploadChanges) {
             filesToUpload.add(f.src);
           }
+          // If one of these is back by then, uploadFiles uploads it and skips the delete
+          for (const f of deleteChanges) {
+            filesToDelete.add(f.src);
+          }
         }
       }
     } finally {
