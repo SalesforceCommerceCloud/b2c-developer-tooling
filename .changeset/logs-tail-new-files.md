@@ -1,7 +1,7 @@
 ---
 '@salesforce/b2c-cli': patch
 '@salesforce/b2c-dx-mcp': patch
-'@salesforce/b2c-tooling-sdk': patch
+'b2c-vs-extension': patch
 ---
 
 pr: #921
