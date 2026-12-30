@@ -102,10 +102,9 @@ export interface FindingRow {
   anchor: string;
 }
 
-/** Python's `str(value or "")`, shortened to `limit` characters. */
+/** Converts a string to readable text, truncated to `limit` characters. If truncated, ellipsis are added. */
 function text(value: unknown, limit = TEXT_LIMIT): string {
-  const value_ = value === undefined || value === null || value === false || value === 0 || value === '' ? '' : value;
-  const result = String(value_);
+  const result = String(value ?? '');
   if (codePointLength(result) <= limit) return result;
   return Array.from(result).slice(0, limit).join('') + '…';
 }

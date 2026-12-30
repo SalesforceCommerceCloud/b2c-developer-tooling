@@ -139,6 +139,20 @@ function steps(output: string): string {
 }
 
 describe('operations/agentic-search-readiness/reporting', () => {
+  describe('escapeHtml', () => {
+    for (const [value, expected] of [
+      [false, 'false'],
+      [0, '0'],
+      [null, ''],
+      [undefined, ''],
+      ['', ''],
+    ] as const) {
+      it(`renders ${String(value)} as ${JSON.stringify(expected)}`, () => {
+        expect(reporting.escapeHtml(value)).to.equal(expected);
+      });
+    }
+  });
+
   describe('ReportingTest', () => {
     it('renders explicit partial coverage without adding a finding or CSV repair row', () => {
       const value = resultWith(
