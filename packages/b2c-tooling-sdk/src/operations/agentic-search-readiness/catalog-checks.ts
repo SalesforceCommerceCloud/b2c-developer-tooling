@@ -23,15 +23,11 @@ import {
   CONTENT_PLACEHOLDER,
   DESCRIPTION_EQUALS_NAME,
   CONTENT_SHORT_DESCRIPTION_COVERAGE,
-  FLAG_ONLINE_INVALID_BOOL,
-  FLAG_SEARCHABLE_INVALID_BOOL,
   ID_CONTROL_CHAR,
   ID_DUPLICATE,
   ID_EMOJI,
-  MISSING_ID,
   ID_WHITESPACE,
   ID_NON_ASCII,
-  INVALID_ID_FORMAT,
   IMAGE_MISSING_EXTENSION,
   IMAGE_PATH_INVALID,
   MISSING_IMAGE_URL,
@@ -801,7 +797,6 @@ function checkSortValues(dataset: Dataset): CheckResult {
 
 const VARIANT_KINDS = new Set(['variant', 'variation group']);
 const COMPONENT_KINDS = new Set(['bundle component', 'set member']);
-const FLAG_VALUES = new Set(['true', 'false', '1', '0']);
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'];
 
 /** True when an image path is not a usable http(s) reference. Parsing never touches the network. */
@@ -917,26 +912,6 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
       : [];
   };
 
-  // MISSING_ID
-  const emptyIdProducts = products.filter((p) => !strip(p.productId));
-  checks.push(
-    create(
-      MISSING_ID,
-      products.flatMap((p, index) => (strip(p.productId) ? [] : [`${label(p)} (source definition ${index + 1})`])),
-      {metrics: definitionMetrics(products, emptyIdProducts, 'product-id')},
-    ),
-  );
-
-  // INVALID_ID_FORMAT
-  const whitespaceProducts = products.filter((p) => p.productId && p.productId !== strip(p.productId));
-  checks.push(
-    create(
-      INVALID_ID_FORMAT,
-      whitespaceProducts.map((p) => label(p)),
-      {metrics: definitionMetrics(products, whitespaceProducts, 'product-id')},
-    ),
-  );
-
   // ID_WHITESPACE, ID_EMOJI, ID_CONTROL_CHAR, ID_NON_ASCII
   checks.push(...identifierCompatibilityChecks(products).map((check) => blockResult(check, catalogGap)));
 
@@ -964,37 +939,6 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
       },
     ),
   );
-
-  // FLAG_ONLINE_INVALID_BOOL and FLAG_SEARCHABLE_INVALID_BOOL
-  for (const [definition, flagName, flags] of [
-    [FLAG_ONLINE_INVALID_BOOL, 'online', (p: Product) => p.online],
-    [FLAG_SEARCHABLE_INVALID_BOOL, 'searchable', (p: Product) => p.searchable],
-  ] as Array<[CheckDefinition, string, (p: Product) => Map<string, string>]>) {
-    const eligible = products.filter((p) =>
-      [...flags(p).keys()].some((setting) => !p.clearedFields.has(`${flagName}:${setting}`)),
-    );
-    const badValues = eligible.flatMap((p) =>
-      [...flags(p)]
-        .filter(
-          ([setting, value]) =>
-            !p.clearedFields.has(`${flagName}:${setting}`) && !FLAG_VALUES.has(strip(value).toLowerCase()),
-        )
-        .map(([setting, value]): [Product, string, string] => [p, setting, value]),
-    );
-    checks.push(
-      create(
-        definition,
-        badValues.map(([p, setting, value]) => `${label(p)}: ${setting}=${repr(value)}`),
-        {
-          metrics: definitionMetrics(
-            eligible,
-            badValues.map(([p]) => p),
-            flagName,
-          ),
-        },
-      ),
-    );
-  }
 
   // LINK_SELF_REFERENCE
   const selfLinked = products.filter((p) => refs(p).some(([, target]) => target === p.productId));

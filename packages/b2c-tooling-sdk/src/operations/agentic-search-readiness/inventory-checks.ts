@@ -12,19 +12,14 @@ import {activationDate} from './activation-checks.js';
 import {compareInstants, instantFromDate} from './bm-datetime.js';
 import {
   INVENTORY_DUPLICATE_RECORDS,
-  INVENTORY_MISSING_ID,
-  INVALID_QUANTITY_TYPE,
-  INVENTORY_AVAILABILITY_INVALID_BOOL,
   INVENTORY_EMPTY_BLACKOUT,
-  PRICE_RECORD_INVALID,
   PRICE_TIER_QTY_INVALID,
-  PRICE_CURRENCY_INVALID,
   PRICE_DUPLICATE_ENTRY,
   PRICE_PARENT_CYCLE,
   PRICE_PARENT_MISSING,
   PRICE_BASE_QTY_ONE_MISSING,
 } from './check-definitions.js';
-import {codePointLength, repr, sortedStrings, strip, tupleKey, unique} from './compat.js';
+import {repr, sortedStrings, strip, tupleKey, unique} from './compat.js';
 import {compareDecimal, decimalKey, parseDecimal, type Decimal} from './decimal.js';
 import {
   CheckResult,
@@ -171,7 +166,7 @@ export function createResult(
   });
 }
 
-/** Runs the five inventory checks. */
+/** Runs the two inventory checks. */
 export function runInventoryChecks(dataset: Dataset): CheckResult[] {
   const checks: CheckResult[] = [];
   const lists = dataset.inventories;
@@ -227,94 +222,6 @@ export function runInventoryChecks(dataset: Dataset): CheckResult[] {
     }),
   );
 
-  // inventory_missing_id
-  const emptyIds: string[] = [];
-  const emptyIdMetrics = new ScopeMetrics({
-    unit: 'inventory_records',
-    basis: 'Supplied inventory records inspected for a product identifier.',
-  });
-  for (const inventory of lists) {
-    inventory.records.forEach((record, index) => {
-      const recordKey = [inventory.source, inventory.listId, index];
-      emptyIdMetrics.inspect(recordKey);
-      if (!strip(record.product_id ?? '')) {
-        emptyIds.push(`${inventory.listId}: record ${index + 1}`);
-        emptyIdMetrics.flag(recordKey, {attributeId: 'product-id'});
-      }
-    });
-  }
-  checks.push(
-    createResult(INVENTORY_MISSING_ID, emptyIds, {
-      missingInputs: recordsMissing,
-      available: present && (recordsMissing.length === 0 || emptyIds.length > 0),
-      unavailable: recordsUnavailable,
-      metrics: emptyIdMetrics,
-    }),
-  );
-
-  // invalid_quantity_type
-  const invalidNumbers: string[] = [];
-  const invalidNumberMetrics = new ScopeMetrics({
-    unit: 'inventory_records',
-    basis: 'Supplied inventory records containing at least one inspected numeric quantity.',
-  });
-  for (const inventory of lists) {
-    inventory.records.forEach((record, index) => {
-      const productId = record.product_id ?? '';
-      const recordKey = [inventory.source, inventory.listId, index];
-      for (const field of ['allocation', 'ats', 'preorder_backorder_allocation']) {
-        if (!Object.hasOwn(record, field)) continue;
-        invalidNumberMetrics.inspect(recordKey, {attributeId: field});
-        if (number(record[field]) === null) {
-          invalidNumbers.push(`${inventory.listId}/${productId}: ${field}=${repr(record[field])}`);
-          invalidNumberMetrics.flag(recordKey, {attributeId: field, productId, source: inventory.source});
-        }
-      }
-    });
-  }
-  checks.push(
-    createResult(INVALID_QUANTITY_TYPE, invalidNumbers, {
-      missingInputs: recordsMissing,
-      available: present && (recordsMissing.length === 0 || invalidNumbers.length > 0),
-      unavailable: recordsUnavailable,
-      metrics: invalidNumberMetrics,
-    }),
-  );
-
-  // inventory_availability_invalid_bool
-  const invalidFlags: string[] = [];
-  const invalidFlagMetrics = new ScopeMetrics({
-    unit: 'inventory_settings',
-    basis: 'Explicit availability settings on supplied inventory lists and records.',
-  });
-  for (const inventory of lists) {
-    const defaultKey = [inventory.source, inventory.listId, 'default-instock'];
-    if (inventory.defaultInstock) invalidFlagMetrics.inspect(defaultKey, {attributeId: 'default-instock'});
-    if (inventory.defaultInstock && !BOOLEAN_FLAGS.has(inventory.defaultInstock.toLowerCase())) {
-      invalidFlags.push(
-        `${inventory.listId}: Default In Stock has an invalid value: ${repr(inventory.defaultInstock)}.`,
-      );
-      invalidFlagMetrics.flag(defaultKey, {attributeId: 'default-instock'});
-    }
-    inventory.records.forEach((record, index) => {
-      const productId = record.product_id ?? '';
-      const recordKey = [inventory.source, inventory.listId, index, 'perpetual'];
-      if (!Object.hasOwn(record, 'perpetual')) return;
-      invalidFlagMetrics.inspect(recordKey, {attributeId: 'perpetual'});
-      if (!BOOLEAN_FLAGS.has(record.perpetual.toLowerCase())) {
-        invalidFlags.push(`${inventory.listId}/${productId}: perpetual=${repr(record.perpetual)}`);
-        invalidFlagMetrics.flag(recordKey, {attributeId: 'perpetual', productId, source: inventory.source});
-      }
-    });
-  }
-  checks.push(
-    createResult(INVENTORY_AVAILABILITY_INVALID_BOOL, invalidFlags, {
-      missingInputs,
-      available: present,
-      metrics: invalidFlagMetrics,
-    }),
-  );
-
   // inventory_empty_blackout
   const site = scopeSite(dataset);
   const listId = site ? site.inventoryListId : '';
@@ -351,7 +258,7 @@ export function runInventoryChecks(dataset: Dataset): CheckResult[] {
   return checks;
 }
 
-/** Runs the seven pricebook checks. */
+/** Runs the five pricebook checks. */
 export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date}): CheckResult[] {
   const checks: CheckResult[] = [];
   const priceBooks = dataset.pricebooks;
@@ -360,39 +267,6 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
     ? []
     : ["Download the relevant books and their parents using Business Manager's Price Books Export."];
   const entriesOf = (book: Pricebook): Array<Partial<PricebookEntry>> => book.entries;
-
-  // price_record_invalid
-  const malformed: string[] = [];
-  const malformedMetrics = new ScopeMetrics({
-    unit: 'price_entries',
-    basis: 'Supplied amount or percentage price entries inspected, not unique sellable products.',
-  });
-  let unknownRepresentation = false;
-  for (const book of priceBooks) {
-    entriesOf(book).forEach((entry, index) => {
-      const productId = entry.product_id ?? '';
-      const entryKey = [book.source, book.pricebookId, index];
-      const kind = entry.price_kind ?? 'amount';
-      const known = kind === 'amount' || kind === 'percentage';
-      const value = known ? (entry[kind] ?? '') : '';
-      if (!known) unknownRepresentation = true;
-      if (known || !productId) malformedMetrics.inspect(entryKey, {attributeId: kind});
-      if (!productId || (known && number(value) === null)) {
-        malformed.push(`${book.pricebookId}/${productId}: ${kind}=${repr(value)}`);
-        malformedMetrics.flag(entryKey, {attributeId: kind, productId, source: book.source});
-      }
-    });
-  }
-  checks.push(
-    createResult(PRICE_RECORD_INVALID, malformed, {
-      missingInputs: [
-        ...missing,
-        ...(unknownRepresentation ? ['A price representation outside amount/percentage needs an adapter'] : []),
-      ],
-      available: present && (!unknownRepresentation || malformed.length > 0),
-      metrics: malformedMetrics,
-    }),
-  );
 
   // price_tier_qty_invalid
   const quantities: string[] = [];
@@ -425,28 +299,6 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
             : [],
       available: present && (!quantityOmitted || quantities.length > 0),
       metrics: quantitiesMetrics,
-    }),
-  );
-
-  // price_currency_invalid
-  const currencies: string[] = [];
-  const currenciesMetrics = new ScopeMetrics({
-    unit: 'pricebooks',
-    basis: 'Supplied pricebook definitions inspected for currency format.',
-  });
-  for (const book of priceBooks) {
-    const bookKey = [book.source, book.pricebookId];
-    currenciesMetrics.inspect(bookKey, {attributeId: 'currency'});
-    if (!book.currency || codePointLength(book.currency) !== 3 || !/^\p{L}+$/u.test(book.currency)) {
-      currencies.push(`${book.pricebookId}: currency=${repr(book.currency)}`);
-      currenciesMetrics.flag(bookKey, {attributeId: 'currency'});
-    }
-  }
-  checks.push(
-    createResult(PRICE_CURRENCY_INVALID, currencies, {
-      missingInputs: missing,
-      available: present,
-      metrics: currenciesMetrics,
     }),
   );
 

@@ -75,42 +75,6 @@ export const CONTENT_MEDIA_ONLY: CheckDefinition = {
   blocking: false,
 };
 
-export const MISSING_ID: CheckDefinition = {
-  group: 'product_setup',
-  title: 'Missing product ID',
-  description: 'A product has an empty product ID.',
-  recommendation: 'Add an ID to the product.',
-  errorCode: 'missing_id',
-  steps: ['Find the product in Business Manager and review the product ID.', 'If missing, add an ID to the product.'],
-  reviewPolicy: {
-    importance: 'High',
-    potentialImpact:
-      'Missing product IDs can prevent products in a catalog from showing the correct prices, stock and product families.',
-    actionKind: 'review_in_bm',
-  },
-  blocking: true,
-};
-
-export const INVALID_ID_FORMAT: CheckDefinition = {
-  group: 'product_setup',
-  title: 'Product ID has whitespace',
-  description: 'A product has a product ID that contain leading or trailing whitespace.',
-  recommendation:
-    'Confirm the intended identifier before changing it; coordinate inventory, pricebook and product references. Unicode itself is valid.',
-  errorCode: 'invalid_id_format',
-  steps: [
-    'Find the product in Business Manager and review the product ID.',
-    'Remove any extra spaces before and after the ID.',
-  ],
-  reviewPolicy: {
-    importance: 'High',
-    potentialImpact:
-      'Extra spaces around product IDs can prevent products in a catalog from showing the correct prices, stock and product families.',
-    actionKind: 'review_in_bm',
-  },
-  blocking: true,
-};
-
 export const ID_DUPLICATE: CheckDefinition = {
   group: 'product_setup',
   title: 'Duplicate product ID',
@@ -251,25 +215,6 @@ export const CONFIG_REFINEMENT_INVALID: CheckDefinition = {
   blocking: false,
 };
 
-export const CONFIG_SORT_INVALID: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Sorting rule has invalid settings',
-  description: 'A sorting rule has a missing attribute or an invalid sort direction in the data set.',
-  recommendation:
-    'Confirm the same site and export snapshot in Business Manager before correcting the indicated setting.',
-  errorCode: 'config_sort_invalid',
-  steps: [
-    'Open the example Sorting Rule in Business Manager for the confirmed site and review the indicated criterion.',
-    'Confirm the intended attribute and direction, then export the rule again. Built-in price, relevance and availability criteria do not need custom product fields.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact: 'An invalid sorting setting can affect product ordering.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
 export const CONFIG_SORT_REFERENCE: CheckDefinition = {
   group: 'search_and_selling',
   title: 'Sorting reference cannot be resolved',
@@ -285,48 +230,6 @@ export const CONFIG_SORT_REFERENCE: CheckDefinition = {
   reviewPolicy: {
     importance: 'Medium',
     potentialImpact: 'An unresolved sorting reference can affect product ordering.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
-export const FLAG_ONLINE_INVALID_BOOL: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Invalid online/offline settings',
-  description: 'The Online/Offline settings are invalid or unknown.',
-  recommendation:
-    "Verify the product's online settings and correct any invalid or incorrect values. Do not turn products online just to remove a warning",
-  errorCode: 'flag_online_invalid_bool',
-  steps: [
-    'Find the product in Business Manager',
-    "Review the product's Online/Offline settings.",
-    'Correct any invalid Online, Online From and Online To settings.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact:
-      'An invalid Online/Offline setting may affect the availability of the product in context search results.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
-export const FLAG_SEARCHABLE_INVALID_BOOL: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Invalid source searchable flag',
-  description:
-    'Explicit searchable flags must contain a supported boolean value; omitted flags are not treated as false.',
-  recommendation:
-    'Verify the source/export value and correct malformed boolean values. This does not determine live storefront eligibility.',
-  errorCode: 'flag_searchable_invalid_bool',
-  steps: [
-    "Check the indicated product's searchable setting in Business Manager.",
-    'Correct a genuinely malformed source value and export again. Keep intentionally unsearchable products unchanged.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact:
-      'An invalid product setting or schedule may prevent the intended availability from being interpreted correctly.',
     actionKind: 'check_in_bm',
   },
   blocking: false,
@@ -766,60 +669,6 @@ export const INVENTORY_DUPLICATE_RECORDS: CheckDefinition = {
   blocking: false,
 };
 
-export const INVENTORY_MISSING_ID: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Inventory records without product identifiers',
-  description: 'A stock record without a product ID cannot be associated with a product.',
-  recommendation: 'Correct missing source product references and export the inventory list again.',
-  errorCode: 'inventory_missing_id',
-  steps: [
-    'Locate the incomplete record in the selected inventory list.',
-    'Correct its source product reference and export the inventory list again.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact: 'Missing or inconsistent stock information can affect whether products are available for sale.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
-export const INVALID_QUANTITY_TYPE: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Inventory quantities are not valid numbers',
-  description: 'A malformed number cannot be interpreted as an inventory quantity.',
-  recommendation: 'Correct the invalid source quantity.',
-  errorCode: 'invalid_quantity_type',
-  steps: [
-    'Review the indicated quantity in the selected Business Manager inventory list and correct its format.',
-    'Preserve valid zero stock and intended stock settings.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact: 'Missing or inconsistent stock information can affect whether products are available for sale.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
-export const INVENTORY_AVAILABILITY_INVALID_BOOL: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Invalid inventory availability settings',
-  description: 'An invalid stock flag cannot be interpreted consistently.',
-  recommendation: 'Review the availability flag.',
-  errorCode: 'inventory_availability_invalid_bool',
-  steps: [
-    'Review the indicated availability flag and export again.',
-    'Do not turn on Default In Stock or perpetual stock as a general workaround.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact: 'Missing or inconsistent stock information can affect whether products are available for sale.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
 export const INVENTORY_EMPTY_BLACKOUT: CheckDefinition = {
   group: 'search_and_selling',
   title: 'Assigned inventory list is empty with Default In Stock turned off',
@@ -843,25 +692,6 @@ export const INVENTORY_EMPTY_BLACKOUT: CheckDefinition = {
   blocking: false,
 };
 
-export const PRICE_RECORD_INVALID: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Price entries have missing IDs or nonnumeric values',
-  description: 'A missing product ID or malformed amount prevents reliable interpretation of a price record.',
-  recommendation:
-    'Correct malformed source IDs or numeric values and re-export. Amount and percentage entries are supported; a zero price is not treated as missing.',
-  errorCode: 'price_record_invalid',
-  steps: [
-    'Review the indicated product entry in its Business Manager price book.',
-    'Correct the ID or numeric value and export again. A valid zero price is not treated as missing.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact: 'An unresolved price book setup can affect available prices or which products can be sold.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
 export const PRICE_TIER_QTY_INVALID: CheckDefinition = {
   group: 'search_and_selling',
   title: 'Price tier quantities are invalid',
@@ -871,25 +701,6 @@ export const PRICE_TIER_QTY_INVALID: CheckDefinition = {
   steps: [
     "Review the product's price tiers in the selected Business Manager price book.",
     'Supply a valid positive numeric tier quantity and export again.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact: 'An unresolved price book setup can affect available prices or which products can be sold.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
-export const PRICE_CURRENCY_INVALID: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Price book currency is absent or malformed',
-  description: 'The supplied price book does not identify its currency in the expected three-letter format.',
-  recommendation:
-    'Supply the source price book currency. This checks the three-letter format, not a live currency registry.',
-  errorCode: 'price_currency_invalid',
-  steps: [
-    'Confirm the intended currency in Business Manager and review the original price book export.',
-    'Correct a genuinely malformed source currency.',
   ],
   reviewPolicy: {
     importance: 'Medium',
@@ -1101,26 +912,6 @@ export const VARIATION_GROUP_MISMATCH: CheckDefinition = {
   blocking: false,
 };
 
-export const ACTIVATION_DATE_INVALID: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Product activation dates are malformed',
-  description: 'A product has an invalid Online From or Online To date.',
-  recommendation:
-    'Open the indicated product and site-specific online settings in Business Manager. Confirm the intended dates and re-export. Keep an intentionally cleared or open-ended date unchanged.',
-  errorCode: 'activation_date_invalid',
-  steps: [
-    'Open the indicated product and site-specific online settings in Business Manager.',
-    'Confirm the intended dates and re-export. Keep an intentionally cleared or open-ended date unchanged.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact:
-      'An invalid product setting or schedule may prevent the intended availability from being interpreted correctly.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
 export const ACTIVATION_ORDER_INVALID: CheckDefinition = {
   group: 'search_and_selling',
   title: 'Product activation date range is inverted',
@@ -1161,48 +952,6 @@ export const ACTIVATION_TIMING_EXCLUDED: CheckDefinition = {
   blocking: false,
 };
 
-export const PRICE_ACTIVATION_FLAG_INVALID: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Exported price book online flag is invalid',
-  description:
-    'A price book has an invalid Online setting in the data set. This check does not determine whether the price book is selected or active on the storefront.',
-  recommendation:
-    "Review the indicated price book's online flag in Business Manager. Correct a genuinely malformed value and export again. Do not enable an intentionally offline book automatically.",
-  errorCode: 'price_activation_flag_invalid',
-  steps: [
-    "Review the indicated price book's online flag in Business Manager.",
-    'Correct a genuinely malformed value and export again; do not enable an intentionally offline book automatically.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact:
-      'An invalid product setting or schedule may prevent the intended availability from being interpreted correctly.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
-export const PRICE_ACTIVATION_DATE_INVALID: CheckDefinition = {
-  group: 'search_and_selling',
-  title: 'Exported price book activation dates are malformed',
-  description:
-    'A price book has an invalid Online From or Online To date in the data set. This check does not determine whether the price book is selected or active on the storefront.',
-  recommendation:
-    'Open the indicated exported price book in Business Manager and confirm its dates. Correct a genuinely malformed value and download a fresh price book export.',
-  errorCode: 'price_activation_date_invalid',
-  steps: [
-    'Open the indicated exported price book in Business Manager and confirm its dates.',
-    'Correct the unintended value or export selection and download a fresh price book export.',
-  ],
-  reviewPolicy: {
-    importance: 'Medium',
-    potentialImpact:
-      'An invalid product setting or schedule may prevent the intended availability from being interpreted correctly.',
-    actionKind: 'check_in_bm',
-  },
-  blocking: false,
-};
-
 export const PRICE_ACTIVATION_ORDER_INVALID: CheckDefinition = {
   group: 'search_and_selling',
   title: 'Exported price book activation range is inverted',
@@ -1229,8 +978,6 @@ export const CHECK_DEFINITIONS: ReadonlyMap<string, CheckDefinition> = new Map(
     DESCRIPTION_EQUALS_NAME,
     CONTENT_PLACEHOLDER,
     CONTENT_MEDIA_ONLY,
-    MISSING_ID,
-    INVALID_ID_FORMAT,
     ID_DUPLICATE,
     ATTRIBUTE_TYPE_MISMATCH,
     ATTRIBUTE_VALUE_NOT_ALLOWED,
@@ -1238,10 +985,7 @@ export const CHECK_DEFINITIONS: ReadonlyMap<string, CheckDefinition> = new Map(
     ATTRIBUTE_VALUE_PATTERN_MISMATCH,
     ATTRIBUTE_REQUIRED_MISSING,
     CONFIG_REFINEMENT_INVALID,
-    CONFIG_SORT_INVALID,
     CONFIG_SORT_REFERENCE,
-    FLAG_ONLINE_INVALID_BOOL,
-    FLAG_SEARCHABLE_INVALID_BOOL,
     LINK_SELF_REFERENCE,
     LINK_DUPLICATE_REFERENCE,
     VARIATION_GRAPH_CYCLE,
@@ -1263,13 +1007,8 @@ export const CHECK_DEFINITIONS: ReadonlyMap<string, CheckDefinition> = new Map(
     ID_CONTROL_CHAR,
     ID_NON_ASCII,
     INVENTORY_DUPLICATE_RECORDS,
-    INVENTORY_MISSING_ID,
-    INVALID_QUANTITY_TYPE,
-    INVENTORY_AVAILABILITY_INVALID_BOOL,
     INVENTORY_EMPTY_BLACKOUT,
-    PRICE_RECORD_INVALID,
     PRICE_TIER_QTY_INVALID,
-    PRICE_CURRENCY_INVALID,
     PRICE_DUPLICATE_ENTRY,
     PRICE_PARENT_CYCLE,
     PRICE_PARENT_MISSING,
@@ -1280,11 +1019,8 @@ export const CHECK_DEFINITIONS: ReadonlyMap<string, CheckDefinition> = new Map(
     VARIATION_VALUE_INVALID,
     VARIATION_COMBINATION_DUPLICATE,
     VARIATION_GROUP_MISMATCH,
-    ACTIVATION_DATE_INVALID,
     ACTIVATION_ORDER_INVALID,
     ACTIVATION_TIMING_EXCLUDED,
-    PRICE_ACTIVATION_FLAG_INVALID,
-    PRICE_ACTIVATION_DATE_INVALID,
     PRICE_ACTIVATION_ORDER_INVALID,
   ].map((definition) => [definition.errorCode, definition]),
 );

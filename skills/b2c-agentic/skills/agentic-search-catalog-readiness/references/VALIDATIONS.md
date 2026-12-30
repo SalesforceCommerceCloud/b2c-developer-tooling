@@ -1,6 +1,6 @@
 # Supported validations
 
-This version has 60 native BM data checks. These are tool checks, not a percentage of all onboarding requirements.
+This version has 47 native BM data checks. These are tool checks, not a percentage of all onboarding requirements.
 
 File-reading, parsing and input-selection errors are CLI diagnostics, not report findings. They stop `b2c agentic-search readiness check` with exit code 2, and no report is written.
 
@@ -8,7 +8,7 @@ A check runs only when its required files and scope are available. Missing infor
 
 Accepted sources are the Business Manager site-export ZIP and separate catalog, inventory-list and price book XML exports (`.xml` or `.xml.gz`).
 
-All checks are local and deterministic. There is no model call, network request or live storefront access. Internal whitespace and other non-ASCII characters in product IDs are compatibility warnings. Missing IDs, surrounding whitespace, control characters, and emoji in IDs are blocking, because they can keep records from matching. Unicode or emoji in product text are not identifier defects. Price book presence does not prove effective shopper-specific pricing. A valid image reference does not prove the image is reachable.
+All checks are local and deterministic. There is no model call, network request or live storefront access. Internal whitespace and other non-ASCII characters in product IDs are compatibility warnings. Control characters and emoji in IDs are blocking, because they can keep records from matching. Duplicate IDs are warnings that require export verification before correction. Unicode or emoji in product text are not identifier defects. Price book presence does not prove effective shopper-specific pricing. A valid image reference does not prove the image is reachable.
 
 The selected review completes when its supplied-data checks complete. A check not assessed is a coverage limitation: it is neither a pass nor a task that must be cleared. The HTML report is one results.html with expandable evidence; WARNING and BLOCKING severity is separate from the report's review order.
 
@@ -25,8 +25,6 @@ Each check uses one canonical error code, serialized as `error_code` in reports.
 
 | Error code | What is checked | Potential impact |
 | --- | --- | --- |
-| missing_id | Missing product ID | Missing product IDs can prevent products in a catalog from showing the correct prices, stock and product families. |
-| invalid_id_format | Product ID has whitespace | Extra spaces around product IDs can prevent products in a catalog from showing the correct prices, stock and product families. |
 | id_duplicate | Duplicate product ID | Multiple products with same product ID within a catalog can make it unclear which product information should be used and prevent consistent matching with prices, stock and product relationships. |
 | attribute_type_mismatch | Custom attribute value conflicts with its declared type | An unintended attribute type can make product information inconsistent. |
 | attribute_value_not_allowed | Custom attribute enum value is outside the configured choices | An unintended attribute value can make product information inconsistent. |
@@ -66,30 +64,19 @@ Each check uses one canonical error code, serialized as `error_code` in reports.
 | Error code | What is checked | Potential impact |
 | --- | --- | --- |
 | config_refinement_invalid | Refinement definition has invalid settings | An invalid refinement setting can affect product discovery. |
-| config_sort_invalid | Sorting rule has invalid settings | An invalid sorting setting can affect product ordering. |
 | config_sort_reference | Sorting reference cannot be resolved | An unresolved sorting reference can affect product ordering. |
-| flag_online_invalid_bool | Invalid online/offline settings | An invalid Online/Offline setting may affect the availability of the product in context search results. |
-| flag_searchable_invalid_bool | Invalid source searchable flag | An invalid product setting or schedule may prevent the intended availability from being interpreted correctly. |
 | category_unknown | Assignment references a missing category | Missing or inconsistent intended categories, refinements, sorting or language settings may affect product discovery. |
 | category_product_unknown | Category references a missing product | Missing or inconsistent categories may affect product discovery. |
 | category_missing_unknown | Product has no category assignment | Missing or inconsistent categories may affect product discovery. |
 | sort_attr_missing | Sorting field has no source value | Missing or inconsistent categories, refinements, sorting or language settings may affect product discovery. |
 | inventory_duplicate_records | Conflicting repeated inventory records | Missing or inconsistent stock information can affect whether products are available for sale. |
-| inventory_missing_id | Inventory records without product identifiers | Missing or inconsistent stock information can affect whether products are available for sale. |
-| invalid_quantity_type | Inventory quantities are not valid numbers | Missing or inconsistent stock information can affect whether products are available for sale. |
-| inventory_availability_invalid_bool | Invalid inventory availability settings | Missing or inconsistent stock information can affect whether products are available for sale. |
 | inventory_empty_blackout | Assigned inventory list is empty with Default In Stock turned off | Missing or inconsistent stock information can affect whether products are available for sale. |
-| price_record_invalid | Price entries have missing IDs or nonnumeric values | An unresolved price book setup can affect available prices or which products can be sold. |
 | price_tier_qty_invalid | Price tier quantities are invalid | An unresolved price book setup can affect available prices or which products can be sold. |
-| price_currency_invalid | Price book currency is absent or malformed | An unresolved price book setup can affect available prices or which products can be sold. |
 | price_duplicate_entry | Repeated price entries for the same product and tier | An unresolved price book setup can affect available prices or which products can be sold. |
 | price_parent_cycle | Price book parent references contain a cycle | An unresolved intended price book setup can affect available prices or which products can be sold. |
 | price_parent_missing | Referenced parent price book is missing from the supplied exports | Omitted parent exports limit review of inherited price information. |
 | price_base_qty_one_missing | Exported product price entries lack a current quantity-one amount | Exported product price entries may lack a current quantity-one amount in their supplied chain. |
 | variation_combination_duplicate | Several variants share a complete dimension combination | The supplied choice may affect availability or product selection, but may also be intentional. |
-| activation_date_invalid | Product activation dates are malformed | An invalid product setting or schedule may prevent the intended availability from being interpreted correctly. |
 | activation_order_invalid | Product activation date range is inverted | An invalid product setting or schedule may prevent the intended availability from being interpreted correctly. |
 | activation_timing_excluded | Product schedule excludes the assessment time | The supplied choice may affect availability or product selection, but may also be intentional. |
-| price_activation_flag_invalid | Exported price book online flag is invalid | An invalid product setting or schedule may prevent the intended availability from being interpreted correctly. |
-| price_activation_date_invalid | Exported price book activation dates are malformed | An invalid product setting or schedule may prevent the intended availability from being interpreted correctly. |
 | price_activation_order_invalid | Exported price book activation range is inverted | An invalid product setting or schedule may prevent the intended availability from being interpreted correctly. |

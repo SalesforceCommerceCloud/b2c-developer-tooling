@@ -68,24 +68,24 @@ describe('agentic-search readiness show', () => {
     expect(text).to.include('Checks: 1 failed, 1 to review, 1 passed, 1 not assessed');
     expect(text).to.include('Files: 1 catalog, 1 site');
     expect(text).to.include('Flagged checks: 2');
-    expect(text.indexOf('missing_image_url')).to.be.lessThan(text.indexOf('invalid_id_format'));
-    expect(text).to.include('Product IDs with surrounding spaces (1 of 2 products checked (50%))');
+    expect(text.indexOf('missing_image_url')).to.be.lessThan(text.indexOf('id_emoji'));
+    expect(text).to.include('Product IDs containing emoji (1 of 2 products checked (50%))');
     expect(text).to.include('Not assessed: 1');
     expect(text).to.include('      needs: Export the system object type extensions.');
     expect(text).to.include(`Full report: ${path.join(tmp, 'results.html')}`);
   });
 
   it('shows the details of one check', async () => {
-    const command = await createCommand(path.join(tmp, 'results.json'), {check: 'invalid_id_format'});
+    const command = await createCommand(path.join(tmp, 'results.json'), {check: 'id_emoji'});
 
     const check = await command.run();
 
-    expect(check.error_code).to.equal('invalid_id_format');
+    expect(check.error_code).to.equal('id_emoji');
     const text = output();
-    expect(text).to.include('invalid_id_format: Product IDs with surrounding spaces');
+    expect(text).to.include('id_emoji: Product IDs containing emoji');
     expect(text).to.include('Status: failed · WARNING');
     expect(text).to.include('Affected: 1 of 2 products checked (50%)');
-    expect(text).to.include('  - hat-2 ');
+    expect(text).to.include('  - hat-2\u{1F600}');
     expect(text).to.include('What to do: ');
   });
 
@@ -219,7 +219,7 @@ describe('agentic-search readiness show', () => {
     const report = await command.run();
 
     expect(report).to.deep.equal(sampleReport());
-    expect(report.checks[0]).to.have.property('error_code', 'invalid_id_format');
+    expect(report.checks[0]).to.have.property('error_code', 'id_emoji');
     expect(JSON.stringify(report)).not.to.include('validation_id');
     expect(stdout.called).to.equal(false);
   });

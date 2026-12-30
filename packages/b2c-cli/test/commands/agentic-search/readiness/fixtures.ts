@@ -27,7 +27,7 @@ export function writeExports(root: string): string {
     <display-name xml:lang="x-default">Wool hat</display-name>
     <online-flag>true</online-flag><searchable-flag>true</searchable-flag>
   </product>
-  <product product-id="hat-2 ">
+  <product product-id="hat-2\u{1F600}">
     <display-name xml:lang="x-default">Cotton hat</display-name>
     <online-flag>true</online-flag><searchable-flag>true</searchable-flag>
   </product>
@@ -82,10 +82,10 @@ export function reportCheck(overrides: Partial<ReportCheck> & Pick<ReportCheck, 
 export function sampleReport(overrides: Partial<ReadinessReport> = {}): ReadinessReport {
   const checks = [
     reportCheck({
-      error_code: 'invalid_id_format',
+      error_code: 'id_emoji',
       status: 'failed',
-      title: 'Product IDs with surrounding spaces',
-      findings: [{examples: ['hat-2 '], count: 1}],
+      title: 'Product IDs containing emoji',
+      findings: [{examples: ['hat-2\u{1F600}'], count: 1}],
       affected_scope: {
         ...reportCheck({error_code: 'x'}).affected_scope,
         affected_count: 1,
@@ -102,7 +102,7 @@ export function sampleReport(overrides: Partial<ReadinessReport> = {}): Readines
       title: 'Products without images',
       findings: [{examples: ['hat-1', 'hat-2 '], count: 2}],
     }),
-    reportCheck({error_code: 'missing_id'}),
+    reportCheck({error_code: 'id_duplicate'}),
     reportCheck({
       error_code: 'attribute_type_mismatch',
       status: 'not_assessed',
@@ -129,7 +129,7 @@ export function sampleReport(overrides: Partial<ReadinessReport> = {}): Readines
     affected_entities_omitted_checks: [],
     review_scope: {
       name: 'Business Manager export review',
-      required_check_ids: ['missing_id', 'invalid_id_format'],
+      required_check_ids: ['id_duplicate', 'id_emoji'],
       incomplete_check_ids: [],
       scope_gaps: [],
       optional_unassessed_count: 1,

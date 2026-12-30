@@ -24,7 +24,6 @@ const ADVANCED_IDS = new Set([
   'attribute_value_pattern_mismatch',
   'attribute_required_missing',
   'config_refinement_invalid',
-  'config_sort_invalid',
   'config_sort_reference',
 ]);
 
@@ -69,7 +68,6 @@ describe('operations/agentic-search-readiness/advanced-definition-contract', () 
         attribute_value_pattern_mismatch: 'attribute_value_pattern_mismatch',
         attribute_required_missing: 'attribute_required_missing',
         config_refinement_invalid: 'config_refinement_invalid',
-        config_sort_invalid: 'config_sort_invalid',
         config_sort_reference: 'config_sort_reference',
       };
       expect(new Set(Object.keys(expectedCodes))).to.deep.equal(ADVANCED_IDS);

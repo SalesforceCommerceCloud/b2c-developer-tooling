@@ -1,17 +1,17 @@
 ---
 name: agentic-search-catalog-readiness
-description: Review a B2C Commerce site's catalog data before Agentic Commerce Search (ACS) onboarding with the beta `b2c agentic-search readiness` commands. Helps the user get one matching set of Business Manager exports for one site (files they already have, an export with `b2c job export`, or Business Manager downloads step by step), runs the local read-only review (60 checks on product IDs, variations, categories, attributes, images, prices, stock, and search settings), summarizes the report, then walks through each finding and each check it could not assess, one at a time. Use this skill whenever the user wants to check, validate, audit, or assess a catalog, product data, or site exports before Agentic Commerce Search onboarding, has a site.zip, catalog.xml, pricebooks.xml, or inventory.xml to check, or asks "is the catalog ready", "what does this readiness report mean", or "why was this check not assessed".
+description: Review a B2C Commerce site's catalog data before Agentic Commerce Search (ACS) onboarding with the beta `b2c agentic-search readiness` commands. Helps the user get one matching set of Business Manager exports for one site (files they already have, an export with `b2c job export`, or Business Manager downloads step by step), runs the local read-only review (47 checks on product IDs, variations, categories, attributes, images, prices, stock, and search settings), summarizes the report, then walks through each finding and each check it could not assess, one at a time. Use this skill whenever the user wants to check, validate, audit, or assess a catalog, product data, or site exports before Agentic Commerce Search onboarding, has a site.zip, catalog.xml, pricebooks.xml, or inventory.xml to check, or asks "is the catalog ready", "what does this readiness report mean", or "why was this check not assessed".
 ---
 
 # Catalog data readiness
 
 Agentic Commerce Search reads a site's products, categories, attributes, prices, stock, and search settings from B2C Commerce. This skill checks, before onboarding starts, that a site's exports can be read that way. It uses three beta CLI commands that run on the user's local files, make no network calls, and change nothing:
 
-| Command | What it does |
-|---|---|
+| Command                                           | What it does                                                                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `b2c agentic-search readiness inspect <paths...>` | Lists the catalogs, price books, inventory lists, and sites in the exports, and what a complete review still needs |
-| `b2c agentic-search readiness check <paths...>` | Runs the review (rules version 1.2.0) and writes the report folder |
-| `b2c agentic-search readiness show <report>` | Summarizes a report, or one check with `--check <error_code>` |
+| `b2c agentic-search readiness check <paths...>`   | Runs the review (rules version 1.3.0) and writes the report folder                                                 |
+| `b2c agentic-search readiness show <report>`      | Summarizes a report, or one check with `--check <error_code>`                                                      |
 
 > **Tip:** If `b2c` is not installed globally, use `npx @salesforce/b2c-cli` instead (for example, `npx @salesforce/b2c-cli agentic-search readiness inspect ./exports`).
 
@@ -104,11 +104,11 @@ Always pass `--site-id`. Without it, when the exports hold more than one site, t
 
 The exit code says what happened:
 
-| Exit code | Meaning | What to do |
-|---|---|---|
-| 0 | The review ran and flagged no checks | Go to step 4. Checks can still be not assessed. |
-| 1 | The review ran and flagged checks | Go to step 4. |
-| 2 | An input problem stopped the review; no report was written | Read the message and fix the input (below). Rerun with a new `--output`. |
+| Exit code | Meaning                                                    | What to do                                                               |
+| --------- | ---------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 0         | The review ran and flagged no checks                       | Go to step 4. Checks can still be not assessed.                          |
+| 1         | The review ran and flagged checks                          | Go to step 4.                                                            |
+| 2         | An input problem stopped the review; no report was written | Read the message and fix the input (below). Rerun with a new `--output`. |
 
 Common exit 2 messages:
 
@@ -171,7 +171,7 @@ The HTML report lists optional coverage limitations in separate expandable **Che
 
 Tell the user what is in the working folder: the exports in `exports/<round>`, and the report in `reports/<round>` (`results.html`, `results.json`, `checks.csv`, and `affected-products.csv` when a check has affected items).
 
-**Send to the onboarding team:** `results.html` (or `checks.csv`), the rules version (1.2.0, shown by `show`), the site ID, the instance, and the export date. When they ask for the exports, send only the catalog, price book, and inventory files (from route B, `catalog-data.zip`). Don't send the site archive: its site preferences can hold API keys, and a full Business Manager site export also holds users and service credentials.
+**Send to the onboarding team:** `results.html` (or `checks.csv`), the rules version (1.3.0, shown by `show`), the site ID, the instance, and the export date. When they ask for the exports, send only the catalog, price book, and inventory files (from route B, `catalog-data.zip`). Don't send the site archive: its site preferences can hold API keys, and a full Business Manager site export also holds users and service credentials.
 
 **After fixes:** export fresh files into a new `exports/<round>` and run again into a new `reports/<round>`. Keep the earlier rounds. Take any configuration question the report can't settle to the site owner or the onboarding team.
 

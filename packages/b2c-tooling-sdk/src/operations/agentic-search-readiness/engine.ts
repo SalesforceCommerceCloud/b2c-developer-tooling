@@ -27,7 +27,7 @@ import {analyzeSourceScope, type SourceScopeAnalysis} from './source-scope.js';
 import {runVariationChecks} from './variation-checks.js';
 
 /** The version of the review rules. Reports record it so results can be compared across releases. */
-export const RULES_VERSION = '1.2.0';
+export const RULES_VERSION = '1.3.0';
 
 /**
  * These observations use explicit values within each source catalog. They do
@@ -35,15 +35,11 @@ export const RULES_VERSION = '1.2.0';
  * customer intent. Other catalog checks keep the bundle-scope guard.
  */
 const SOURCE_INTRINSIC_CATALOG_CHECKS: ReadonlySet<string> = new Set([
-  'missing_id',
-  'invalid_id_format',
   'id_duplicate',
   'id_whitespace',
   'id_emoji',
   'id_control_char',
   'id_non_ascii',
-  'flag_online_invalid_bool',
-  'flag_searchable_invalid_bool',
   'link_self_reference',
   'link_duplicate_reference',
   'category_duplicate',
@@ -142,22 +138,10 @@ function reviewScope(dataset: Dataset, checks: ReportCheck[], gaps: string[]): R
   const required = new Set<string>();
   if (dataset.catalogs.length > 0) for (const id of SOURCE_INTRINSIC_CATALOG_CHECKS) required.add(id);
   if (dataset.inventories.length > 0) {
-    for (const id of [
-      'inventory_duplicate_records',
-      'inventory_missing_id',
-      'invalid_quantity_type',
-      'inventory_availability_invalid_bool',
-    ])
-      required.add(id);
+    required.add('inventory_duplicate_records');
   }
   if (dataset.pricebooks.length > 0) {
-    for (const id of [
-      'price_record_invalid',
-      'price_tier_qty_invalid',
-      'price_currency_invalid',
-      'price_duplicate_entry',
-      'price_parent_cycle',
-    ]) {
+    for (const id of ['price_tier_qty_invalid', 'price_duplicate_entry', 'price_parent_cycle']) {
       required.add(id);
     }
   }

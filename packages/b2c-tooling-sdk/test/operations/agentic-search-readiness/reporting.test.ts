@@ -35,15 +35,15 @@ function resultWith(...checks: ReportCheckInput[]): ReportInput {
   return {tool_version: '1.1.0', generated_at: '2026-11-17T12:00:00Z', site_id: 'demo-site', checks};
 }
 
-function check(key = 'missing_id', status = 'failed', extra: Extra = {}): ReportCheckInput {
+function check(key = 'id_emoji', status = 'failed', extra: Extra = {}): ReportCheckInput {
   const value: Extra = {
     error_code: key,
-    title: 'Product definition has no ID',
+    title: 'Product ID contains emoji',
     group: CHECK_DEFINITIONS.get(key)?.group ?? 'product_setup',
     status,
-    description: 'A product definition is missing its ID.',
+    description: 'A product ID contains an emoji character.',
     priority: 'WARNING',
-    recommendation: 'Correct a genuinely missing source product ID.',
+    recommendation: 'Review the source product identifier.',
     findings: [{examples: ['catalog/product-1'], count: 1}],
     missing_inputs: [],
     ...extra,
@@ -188,7 +188,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
           missing_inputs: ['Supply remaining families.'],
           affected_scope: {unit: 'product_families', assessed_count: 1},
         }),
-        check('missing_id', 'not_assessed', {
+        check('id_control_char', 'not_assessed', {
           title: 'Unassessed identity coverage',
           findings: [],
           missing_inputs: ['Supply product IDs.'],
@@ -212,7 +212,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('does not infer partial HTML coverage from a not assessed count', () => {
       const value = resultWith(
-        check('missing_id', 'not_assessed', {
+        check('id_control_char', 'not_assessed', {
           findings: [],
           missing_inputs: ['Supply the catalog.'],
           affected_scope: {unit: 'products', assessed_count: 2},
@@ -223,18 +223,18 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('renders required partial coverage as information needed without suppressing findings', () => {
       const value = resultWith(
-        check('missing_id', 'partial', {
+        check('id_control_char', 'partial', {
           title: 'Required identity coverage',
           findings: [],
           missing_inputs: ['Supply remaining definitions.'],
           affected_scope: {unit: 'product_definitions', assessed_count: 3, affected_count: 0},
         }),
-        check('invalid_id_format', 'failed', {missing_inputs: ['Confirm other IDs.']}),
+        check('id_emoji', 'failed', {missing_inputs: ['Confirm other IDs.']}),
         check('id_duplicate', 'review', {missing_inputs: ['Confirm other catalogs.']}),
       );
       update(value, {
         assessment_complete: false,
-        review_scope: {required_check_ids: ['missing_id'], incomplete_check_ids: ['missing_id']},
+        review_scope: {required_check_ids: ['id_control_char'], incomplete_check_ids: ['id_control_char']},
       });
       const output = reporting.renderHtml(value);
       expect(output).to.contain('Review Status: Incomplete');
@@ -245,24 +245,21 @@ describe('operations/agentic-search-readiness/reporting', () => {
       );
       expect(output).to.contain('Confirm other IDs.');
       expect(output).to.contain('Confirm other catalogs.');
-      expect(reporting.findingRows(value).map((row) => row.error_code)).to.have.members([
-        'invalid_id_format',
-        'id_duplicate',
-      ]);
+      expect(reporting.findingRows(value).map((row) => row.error_code)).to.have.members(['id_emoji', 'id_duplicate']);
       expect(parseCsv(reporting.renderCsv(value)).map((row) => row.error_code)).to.have.members([
-        'invalid_id_format',
+        'id_emoji',
         'id_duplicate',
       ]);
     });
 
     it('serializes the canonical error code without a legacy identifier', () => {
       const result = new CheckResult({
-        definition: CHECK_DEFINITIONS.get('missing_id')!,
+        definition: CHECK_DEFINITIONS.get('id_emoji')!,
         status: 'failed',
-        description: 'A product definition is missing its ID.',
+        description: 'A product ID contains an emoji character.',
       }).toJson();
 
-      expect(result).to.have.property('error_code', 'missing_id');
+      expect(result).to.have.property('error_code', 'id_emoji');
       expect(result).to.not.have.property('validation_id');
     });
 
@@ -287,7 +284,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       for (const definition of CHECK_DEFINITIONS.values()) {
         expect(JSON.stringify(definition)).to.not.match(/master(?:\/storefront| and storefront)? catalogs?/);
       }
-      const value = resultWith(check('missing_id', 'passed'));
+      const value = resultWith(check('id_emoji', 'passed'));
       update(value, {input_warnings: [{code: 'site_membership_unconfirmed', detail: 'Unconfirmed families'}]});
       expect(reporting.renderHtml(value)).to.contain('base catalog');
     });
@@ -329,7 +326,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
               ],
             }),
           ),
-          'Confirm the site being reviewed when reviewing a standalone sorting export without site provenance.',
+          'Confirm the Business Manager site for its default sorting assignments.',
         ],
       ];
       for (const [name, results, expected] of cases) {
@@ -340,7 +337,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('combines starting actions and collapsed evidence in the canonical report', () => {
       const value = resultWith(
-        check('missing_id', 'failed', {
+        check('id_emoji', 'failed', {
           affected_scope: {
             unit: 'products',
             affected_count: 1,
@@ -365,7 +362,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('keeps a completed standard review complete when optional checks are unassessed', () => {
       const value = resultWith(
-        check('missing_id', 'passed'),
+        check('id_emoji', 'passed'),
         check('OPTIONAL-REQUIREMENT', 'not_assessed', {
           findings: [],
           title: 'Optional launch language check',
@@ -376,7 +373,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
         assessment_complete: true,
         review_scope: {
           name: 'Standard BM export review',
-          required_check_ids: ['missing_id'],
+          required_check_ids: ['id_emoji'],
           incomplete_check_ids: [],
           optional_unassessed_count: 1,
         },
@@ -397,7 +394,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('separates required and optional missing evidence', () => {
       const value = resultWith(
-        check('missing_id', 'passed'),
+        check('id_emoji', 'passed'),
         check('REQUESTED-CHECK', 'not_assessed', {
           findings: [],
           title: 'Requested stock validation',
@@ -413,7 +410,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
         assessment_complete: false,
         review_scope: {
           name: 'Supplied BM export review',
-          required_check_ids: ['missing_id', 'REQUESTED-CHECK'],
+          required_check_ids: ['id_emoji', 'REQUESTED-CHECK'],
           incomplete_check_ids: ['REQUESTED-CHECK'],
           optional_unassessed_count: 1,
         },
@@ -435,12 +432,12 @@ describe('operations/agentic-search-readiness/reporting', () => {
         'Complete inventory lists were declared, but no matching export was supplied.',
         'Requested validation <future-rule> is unavailable in this tool version.',
       ]) {
-        const value = resultWith(check('missing_id', 'passed'));
+        const value = resultWith(check('id_emoji', 'passed'));
         update(value, {
           assessment_complete: false,
           review_scope: {
             name: 'Supplied BM export review',
-            required_check_ids: ['missing_id'],
+            required_check_ids: ['id_emoji'],
             incomplete_check_ids: [],
             scope_gaps: [gap],
             optional_unassessed_count: 0,
@@ -496,7 +493,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
         assessment_complete: true,
         review_scope: {
           name: 'Standard BM export review',
-          required_check_ids: ['missing_id'],
+          required_check_ids: ['id_emoji'],
           incomplete_check_ids: [],
           optional_unassessed_count: 1,
         },
@@ -505,12 +502,12 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(output).to.contain('1 item needs attention');
       expect(output).to.contain('outside the completed review');
       expect(output).to.not.contain('Review Status: Incomplete');
-      expect(output).to.contain('Product definition has no ID');
+      expect(output).to.contain('Product ID contains emoji');
     });
 
     it('orders blockers before higher importance warnings by explicit public severity', () => {
       const value = resultWith(
-        check('invalid_id_format', 'failed', {priority: 'WARNING'}),
+        check('id_emoji', 'failed', {priority: 'WARNING'}),
         check('activation_timing_excluded', 'failed', {priority: 'BLOCKING'}),
       );
       const rows = reporting.findingRows(value);
@@ -530,7 +527,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
     });
 
     it('reports a review signal from a blocking definition as a warning', () => {
-      const definition = CHECK_DEFINITIONS.get('missing_id')!;
+      const definition = CHECK_DEFINITIONS.get('id_emoji')!;
       const result = new CheckResult({definition, status: 'review', description: 'Review ID'}).toJson();
       const row = reporting.findingRows(resultWith(result as unknown as ReportCheckInput))[0];
       expect(row.priority).to.equal('WARNING');
@@ -538,7 +535,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('separates unique affected scope from occurrences', () => {
       const value = resultWith(
-        check('missing_id', 'failed', {
+        check('id_emoji', 'failed', {
           affected_scope: {
             unit: 'products',
             affected_count: 4,
@@ -564,7 +561,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('does not display a small nonzero impact as zero percent', () => {
       const value = resultWith(
-        check('missing_id', 'failed', {
+        check('id_emoji', 'failed', {
           affected_scope: {
             unit: 'products',
             affected_count: 1,
@@ -580,7 +577,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
     });
 
     it('never gives an unquantified product population a percentage', () => {
-      const value = resultWith(check('missing_id', 'failed', {findings: [{count: 20, examples: ['p1']}]}));
+      const value = resultWith(check('id_emoji', 'failed', {findings: [{count: 20, examples: ['p1']}]}));
       const output = reporting.renderSummaryHtml(value);
       expect(output).to.contain('20 reported occurrences');
       expect(output).to.contain('Product impact is not quantified for this check');
@@ -602,7 +599,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('limits starting actions in the summary without hiding other findings', () => {
       const keys = [
-        'missing_id',
+        'id_emoji',
         'id_duplicate',
         'image_path_invalid',
         'inventory_empty_blackout',
@@ -634,7 +631,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
             {
               priority: 'High',
               title: 'Observed source issue',
-              error_code: 'missing_id',
+              error_code: 'id_emoji',
               product_id: '+formula',
               catalog_id: 'master',
               site_id: 'US',
@@ -714,17 +711,15 @@ describe('operations/agentic-search-readiness/reporting', () => {
       const message = 'Inspect `site_id`, catalog_ids and JSON for <store_US>.';
       const escaped = 'Inspect `site_id`, catalog_ids and JSON for &lt;store_US&gt;.';
       const cases: ReportInput[] = [
-        resultWith(check('missing_id', 'not_assessed', {findings: [], missing_inputs: [message]})),
-        resultWith(
-          check('missing_id', 'failed', {missing_inputs: [message], affected_scope: {scope_notes: [message]}}),
-        ),
-        resultWith(check('missing_id', 'failed', {affected_scope: {scope_notes: [message]}})),
+        resultWith(check('id_emoji', 'not_assessed', {findings: [], missing_inputs: [message]})),
+        resultWith(check('id_emoji', 'failed', {missing_inputs: [message], affected_scope: {scope_notes: [message]}})),
+        resultWith(check('id_emoji', 'failed', {affected_scope: {scope_notes: [message]}})),
         {
-          ...resultWith(check('missing_id', 'passed')),
+          ...resultWith(check('id_emoji', 'passed')),
           assessment_complete: false,
           review_scope: {incomplete_check_ids: [], scope_gaps: [message]},
         },
-        {...resultWith(check('missing_id', 'passed')), input_warnings: [{detail: message, action: message}]},
+        {...resultWith(check('id_emoji', 'passed')), input_warnings: [{detail: message, action: message}]},
       ];
       cases.forEach((value, index) => {
         const original = structuredClone(value);
@@ -755,7 +750,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       const missing = 'This source review does not assess required facet or sorting fields.';
       const scopeOnly = 'Counts cover only the supplied product definitions.';
       const value = resultWith(
-        check('missing_id', 'failed', {
+        check('id_emoji', 'failed', {
           missing_inputs: [missing],
           affected_scope: {scope_notes: [missing, scopeOnly]},
         }),
@@ -786,14 +781,12 @@ describe('operations/agentic-search-readiness/reporting', () => {
     it('labels potential impact in the CSV', () => {
       const rows = parseCsv(reporting.renderCsv(resultWith(check())));
       expect(rows[0]).to.not.have.property('why');
-      expect(rows[0].potential_impact).to.equal(
-        'Missing product IDs can prevent products in a catalog from showing the correct prices, stock and product families.',
-      );
+      expect(rows[0].potential_impact).to.equal(CHECK_DEFINITIONS.get('id_emoji')!.reviewPolicy.potentialImpact);
     });
 
     it('keeps passed and not applicable checks out of the worklist', () => {
       const value = resultWith(
-        check('missing_id', 'passed', {title: 'Unnecessary success row'}),
+        check('id_emoji', 'passed', {title: 'Unnecessary success row'}),
         check('NOT-APPLICABLE', 'not_applicable', {title: 'Unnecessary inactive row'}),
       );
       const output = reporting.renderSummaryHtml(value);
@@ -805,7 +798,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('separates missing information and never makes it an all clear', () => {
       const value = resultWith(
-        check('missing_id', 'not_assessed', {
+        check('id_emoji', 'not_assessed', {
           findings: [],
           missing_inputs: [
             'This source review does not assess required locales or locale fallback policy.',
@@ -826,10 +819,10 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('omits an undefined validation from the findings', () => {
       const rows = reporting.findingRows(resultWith(check('NOT-A-CHECK'), check()));
-      expect(rows.map((row) => row.error_code)).to.deep.equal(['missing_id']);
+      expect(rows.map((row) => row.error_code)).to.deep.equal(['id_emoji']);
       const output = reporting.renderHtml(resultWith(check('NOT-A-CHECK')));
       expect(output).to.not.contain('NOT-A-CHECK');
-      expect(output).to.not.contain('Product definition has no ID');
+      expect(output).to.not.contain('Product ID contains emoji');
     });
 
     it('does not turn unknown only or zero checks into pass reports', () => {
@@ -863,16 +856,16 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('uses the serialized priority', () => {
       expect(
-        reporting.findingRows(resultWith(check('missing_id', 'failed', {priority: 'BLOCKING'})))[0].priority,
+        reporting.findingRows(resultWith(check('id_emoji', 'failed', {priority: 'BLOCKING'})))[0].priority,
       ).to.equal('BLOCKING');
       expect(
-        reporting.findingRows(resultWith(check('missing_id', 'failed', {priority: 'WARNING'})))[0].priority,
+        reporting.findingRows(resultWith(check('id_emoji', 'failed', {priority: 'WARNING'})))[0].priority,
       ).to.equal('WARNING');
     });
 
     it('caps examples at ten and says when more exist', () => {
       const finding = {examples: Array.from({length: 20}, (_, n) => `example-${n}`), count: 20};
-      const value = resultWith(check('missing_id', 'failed', {findings: [finding]}));
+      const value = resultWith(check('id_emoji', 'failed', {findings: [finding]}));
       const row = reporting.findingRows(value)[0];
       expect(row.examples).to.have.length(10);
       expect(row.more_examples).to.equal(true);
@@ -885,7 +878,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
     it('escapes all customer content in HTML', () => {
       const attack = '<script>alert("customer")</script>';
       const value = resultWith(
-        check('missing_id', 'failed', {
+        check('id_emoji', 'failed', {
           title: attack,
           description: attack,
           recommendation: attack,
@@ -901,7 +894,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('neutralizes formulas in customer content in the CSV', () => {
       const value = resultWith(
-        check('missing_id', 'failed', {title: '=1+1', findings: [{count: 1, examples: ['+formula']}]}),
+        check('id_emoji', 'failed', {title: '=1+1', findings: [{count: 1, examples: ['+formula']}]}),
       );
       const row = parseCsv(reporting.renderCsv(value))[0];
       expect(row.title).to.equal("'=1+1");
@@ -910,7 +903,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
     });
 
     it('keeps report links local and lets the detail open evidence', () => {
-      const output = reporting.renderHtml(resultWith(check(), check('price_record_invalid')));
+      const output = reporting.renderHtml(resultWith(check(), check('price_tier_qty_invalid')));
       const parser = htmlStructure(output);
       expect(parser.externalAssets).to.deep.equal([]);
       expect(parser.links.every((link) => !/^https?:/.test(link))).to.equal(true);
@@ -925,7 +918,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('turns missing refinement, sort and locale inputs into action instructions', () => {
       const value = resultWith(
-        check('missing_id', 'not_assessed', {
+        check('id_emoji', 'not_assessed', {
           findings: [],
           missing_inputs: [
             'This source review does not assess required BM refinements.',
@@ -944,7 +937,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
 
     it('uses the check recommendation in the summary', () => {
       const value = resultWith(
-        check('missing_id', 'failed', {
+        check('id_emoji', 'failed', {
           recommendation: "Review this check's recommendation.",
           findings: [{count: 1, examples: ['p1']}],
         }),
@@ -953,14 +946,14 @@ describe('operations/agentic-search-readiness/reporting', () => {
       const detailed = reporting.renderHtml(value);
       expect(summary).to.contain('What to do in Business Manager');
       expect(summary).to.not.contain('Guidance for this finding');
-      const recommendation = reporting.escapeHtml(CHECK_DEFINITIONS.get('missing_id')!.recommendation);
+      const recommendation = reporting.escapeHtml(CHECK_DEFINITIONS.get('id_emoji')!.recommendation);
       expect(summary).to.contain(recommendation);
       expect(detailed).to.contain(recommendation);
       expect(summary).to.contain('Finding and next action');
     });
 
     it('shows conflicting instance settings as export notes', () => {
-      const value = resultWith(check('missing_id', 'passed'));
+      const value = resultWith(check('id_emoji', 'passed'));
       update(value, {
         input_warnings: [
           {
@@ -983,7 +976,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
     });
 
     it('does not present unrecognized extra XML as a customer data defect', () => {
-      const value = resultWith(check('missing_id', 'passed'));
+      const value = resultWith(check('id_emoji', 'passed'));
       update(value, {
         input_warnings: [{source: 'extra.xml', code: 'unsupported_xml', detail: "XML root 'extra' is not supported"}],
       });
@@ -995,7 +988,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
     });
 
     it('keeps an explicit incomplete assessment visible without unassessed checks', () => {
-      const value = resultWith(check('missing_id', 'passed'));
+      const value = resultWith(check('id_emoji', 'passed'));
       update(value, {
         assessment_complete: false,
         input_warnings: [
@@ -1029,7 +1022,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       });
       const output = reporting.renderSummaryHtml(value);
       expect(output).to.contain('Review Status: Incomplete');
-      expect(output).to.contain('Product definition has no ID');
+      expect(output).to.contain('Product ID contains emoji');
       expect(output).to.not.contain('<script>');
       expect(output).to.contain('&lt;script&gt;');
     });
@@ -1043,12 +1036,12 @@ describe('operations/agentic-search-readiness/reporting', () => {
     });
 
     it('uses definition metadata instead of serialized overrides', () => {
-      const custom = check('missing_id', 'failed', {
+      const custom = check('id_emoji', 'failed', {
         steps: ['First step', 'Second step'],
         recommendation: 'Override recommendation',
       });
       const row = reporting.findingRows(resultWith(custom))[0];
-      const definition = CHECK_DEFINITIONS.get('missing_id')!;
+      const definition = CHECK_DEFINITIONS.get('id_emoji')!;
       expect(row.error_code).to.equal(definition.errorCode);
       expect(row.steps).to.deep.equal([...definition.steps]);
       expect(row.recommendation).to.equal(definition.recommendation);
@@ -1061,8 +1054,8 @@ describe('operations/agentic-search-readiness/reporting', () => {
     it('does not fall back to the recommendation when the steps are empty', () => {
       const value = resultWith(check());
       const definitions = CHECK_DEFINITIONS as Map<string, NonNullable<ReturnType<typeof CHECK_DEFINITIONS.get>>>;
-      const original = definitions.get('missing_id')!;
-      definitions.set('missing_id', {...original, steps: []});
+      const original = definitions.get('id_emoji')!;
+      definitions.set('id_emoji', {...original, steps: []});
       let row;
       let output;
       let csvRow;
@@ -1071,7 +1064,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
         output = reporting.renderHtml(value);
         csvRow = parseCsv(reporting.renderCsv(value))[0];
       } finally {
-        definitions.set('missing_id', original);
+        definitions.set('id_emoji', original);
       }
       expect(row.steps).to.deep.equal([]);
       expect(steps(output)).to.equal('');
@@ -1079,8 +1072,8 @@ describe('operations/agentic-search-readiness/reporting', () => {
     });
 
     it('does not repeat the check recommendation in the detailed steps', () => {
-      const canonicalSteps = [...CHECK_DEFINITIONS.get('missing_id')!.steps];
-      const custom = check('missing_id', 'failed', {
+      const canonicalSteps = [...CHECK_DEFINITIONS.get('id_emoji')!.steps];
+      const custom = check('id_emoji', 'failed', {
         steps: canonicalSteps,
         findings: [
           {examples: ['p1'], count: 1},

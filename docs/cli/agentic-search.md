@@ -125,7 +125,7 @@ b2c agentic-search questionnaire complete <form> [--answers <file>] [--output-di
 
 ## Readiness review
 
-The `agentic-search readiness` commands review a site's downloaded Business Manager exports before Agentic Commerce Search onboarding. They check product IDs, online and searchable flags, product links and variations, categories, content, images, prices, inventory, activation dates, custom attributes, and search refinement and sorting settings: 60 checks in rules version 1.2.0.
+The `agentic-search readiness` commands review a site's downloaded Business Manager exports before Agentic Commerce Search onboarding. They check product IDs, product links and variations, categories, content, images, prices, inventory, activation schedules, custom attributes, and search refinement and sorting settings: 47 checks in rules version 1.3.0.
 
 The review runs locally on the files you supply. It needs no credentials or instance, makes no network requests, and changes nothing. It reads the exports as Business Manager writes them: catalog, price book, and inventory list XML (`.xml` or `.xml.gz`), and site archives (`.zip`) from Site Import & Export or [`b2c job export`](./jobs.md#b2c-job-export).
 
@@ -232,8 +232,6 @@ The report directory holds:
 | `affected-products.csv` | Every affected item per check. Written only when a check has affected items.                                                                   |
 
 Each check is identified by its canonical `error_code` in JSON and CSV reports and by the same error code with `--check`. Short and long description checks have distinct codes: `content_short_description_coverage` and `content_long_description_coverage`.
-
-The `price_record_invalid` check flags price entries with missing product IDs or malformed numeric amounts or percentages. It does not flag a price solely because it is negative.
 
 The `attribute_type_mismatch` check compares custom attribute values with their declared types, including numeric, boolean, date, and email types, and checks single-value and multiple-selection constraints.
 

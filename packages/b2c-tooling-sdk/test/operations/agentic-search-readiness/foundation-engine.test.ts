@@ -40,19 +40,19 @@ describe('operations/agentic-search-readiness/foundation-engine', () => {
     it('catalog registration retains the existing contract and unique IDs', async () => {
       const result = await assess('<catalog catalog-id="master"><product product-id="p"/></catalog>');
       const ids = result.checks.map((check) => check.error_code);
-      expect(ids).to.include('missing_id');
+      expect(ids).to.include('id_emoji');
       expect(ids).to.not.include('INPUT-001');
       expect(ids).to.have.length(new Set(ids).size);
-      expect(runCatalogChecks(createDataset())).to.have.length(28);
+      expect(runCatalogChecks(createDataset())).to.have.length(24);
     });
 
-    it('an empty ID preserves each legacy source occurrence', async () => {
+    it('emoji identifiers preserve each source occurrence', async () => {
       const result = await assess(
-        '<catalog catalog-id="master"><product/><product product-id=""/>' +
-          '<product product-id="  "/><product product-id="valid"/></catalog>',
+        '<catalog catalog-id="master"><product product-id="a\u{1F600}"/><product product-id="b\u{1F600}"/>' +
+          '<product product-id="c\u{1F600}"/><product product-id="valid"/></catalog>',
       );
-      const check = checkById(result, 'missing_id');
-      expect(check.title).to.equal('Missing product ID');
+      const check = checkById(result, 'id_emoji');
+      expect(check.error_code).to.equal('id_emoji');
       expect(check.status).to.equal('failed');
       expect(check.priority).to.equal('BLOCKING');
       expect(check.findings[0].count).to.equal(3);
@@ -61,19 +61,19 @@ describe('operations/agentic-search-readiness/foundation-engine', () => {
       expect(check.affected_scope!.assessed_count).to.equal(4);
     });
 
-    it('identifier observations do not change the missing ID rule', async () => {
+    it('identifier observations remain separate from duplicate definitions', async () => {
       const result = await assess(
         '<catalog catalog-id="master"><product product-id="STYLE RED"/>' +
           '<product product-id="色-é"/><product product-id="p😀"/></catalog>',
       );
       expect(result).to.not.have.property('input_errors');
-      expect(checkById(result, 'missing_id').status).to.equal('passed');
+      expect(checkById(result, 'id_duplicate').status).to.equal('passed');
       expect(result.assessment_complete).to.equal(true);
     });
 
-    it('an empty native catalog retains the existing no-empty-ID finding behavior', async () => {
+    it('an empty native catalog leaves identifier checks unassessed', async () => {
       const result = await assess('<catalog catalog-id="master"/>');
-      const empty = checkById(result, 'missing_id');
+      const empty = checkById(result, 'id_emoji');
       expect(empty.status).to.equal('not_assessed');
       expect(empty.findings).to.be.empty;
     });
@@ -83,7 +83,7 @@ describe('operations/agentic-search-readiness/foundation-engine', () => {
         '<catalog xmlns="urn:sfcc:catalog" catalog-id="master">' +
           '<product product-id="set"><set-products><product/></set-products></product></catalog>',
       );
-      expect(checkById(result, 'missing_id').status).to.equal('passed');
+      expect(checkById(result, 'id_duplicate').status).to.equal('passed');
       expect(result.measurements.product_definitions).to.equal(1);
     });
 

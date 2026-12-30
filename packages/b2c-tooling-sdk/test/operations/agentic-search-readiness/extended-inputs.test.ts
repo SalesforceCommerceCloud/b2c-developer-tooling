@@ -8,7 +8,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {runActivationChecks} from '../../../src/operations/agentic-search-readiness/activation-checks.js';
-import {runCatalogChecks} from '../../../src/operations/agentic-search-readiness/catalog-checks.js';
 import {descriptionContent} from '../../../src/operations/agentic-search-readiness/content-text.js';
 import type {CheckResult, Dataset} from '../../../src/operations/agentic-search-readiness/model.js';
 import {loadInputs} from '../../../src/operations/agentic-search-readiness/xml-inputs.js';
@@ -56,20 +55,21 @@ describe('operations/agentic-search-readiness/extended-inputs', () => {
       expect(checks.get('activation_timing_excluded')!.status).to.equal('passed');
     });
 
-    it('a native empty date without nil is malformed', async () => {
+    it('a native empty date without nil leaves timing unassessed', async () => {
       const data = await load('<catalog catalog-id="demo"><product product-id="p"><online-from/></product></catalog>');
       const checks = byId(runActivationChecks(data, {startedAt: new Date(Date.UTC(2026, 10, 17))}));
-      expect(checks.get('activation_date_invalid')!.status).to.equal('failed');
+      expect(checks.get('activation_timing_excluded')!.status).to.equal('not_assessed');
+      expect(data.catalogs[0].products[0].clearedFields.has('online_from:default')).to.equal(false);
     });
 
-    it('native nil flags are not invalid booleans', async () => {
+    it('native nil flags preserve explicit clear markers', async () => {
       const data = await load(
         '<catalog catalog-id="demo" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
           '<product product-id="p"><online-flag xsi:nil="true"/><searchable-flag xsi:nil="true"/></product></catalog>',
       );
-      const checks = byId(runCatalogChecks(data));
-      expect(checks.get('flag_online_invalid_bool')!.status).to.equal('passed');
-      expect(checks.get('flag_searchable_invalid_bool')!.status).to.equal('passed');
+      const product = data.catalogs[0].products[0];
+      expect(product.clearedFields.has('online:default')).to.equal(true);
+      expect(product.clearedFields.has('searchable:default')).to.equal(true);
     });
 
     it('native shared and legacy variation definitions are preserved', async () => {
