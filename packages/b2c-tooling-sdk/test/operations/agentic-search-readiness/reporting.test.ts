@@ -1234,6 +1234,110 @@ describe('operations/agentic-search-readiness/reporting', () => {
     );
 
     it(
+      'writes HTML finding rows separately without changing the rendered document',
+      withTemporaryDirectory(async (directory) => {
+        const value = resultWith(check('id_duplicate'), check('link_duplicate_reference'));
+        update(value, {site_id: 'Site \u00e9 <test>'});
+        const output = path.join(directory, 'streamed-report');
+        const chunks: string[] = [];
+        const realOpen = fsPromises.open.bind(fsPromises);
+        const openStub = sinon.stub(fsPromises, 'open').callsFake(async (file, flags, mode) => {
+          const handle = await realOpen(file, flags, mode);
+          if (file === path.join(output, 'results.html')) {
+            const writeFile = handle.writeFile.bind(handle);
+            sinon.stub(handle, 'writeFile').callsFake(async (data, options) => {
+              chunks.push(String(data));
+              await writeFile(data, options);
+            });
+          }
+          return handle;
+        });
+        try {
+          await reporting.writeReports(value, output);
+        } finally {
+          openStub.restore();
+        }
+        expect(fs.readFileSync(path.join(output, 'results.html'), 'utf8')).to.equal(reporting.renderHtml(value));
+        const rows = chunks.filter((chunk) => chunk.startsWith('<tr><td colspan="4">'));
+        expect(rows).to.have.length(reporting.findingRows(value).length);
+        for (const row of rows) expect(row.match(/<tr>/g)).to.have.length(1);
+      }),
+    );
+
+    it(
+      'closes and removes partially written HTML after a finding row write fails',
+      withTemporaryDirectory(async (directory) => {
+        const output = path.join(directory, 'failed-html');
+        const realOpen = fsPromises.open.bind(fsPromises);
+        let partial = '';
+        let htmlHandle: Awaited<ReturnType<typeof fsPromises.open>> | undefined;
+        const openStub = sinon.stub(fsPromises, 'open').callsFake(async (file, flags, mode) => {
+          const handle = await realOpen(file, flags, mode);
+          if (file === path.join(output, 'results.html')) {
+            htmlHandle = handle;
+            const writeFile = handle.writeFile.bind(handle);
+            sinon.stub(handle, 'writeFile').callsFake(async (data, options) => {
+              if (String(data).startsWith('<tr><td colspan="4">')) {
+                partial = fs.readFileSync(file, 'utf8');
+                throw new Error('simulated HTML row write failure');
+              }
+              await writeFile(data, options);
+            });
+          }
+          return handle;
+        });
+        let error: Error | undefined;
+        try {
+          await reporting.writeReports(resultWith(check('id_duplicate')), output);
+        } catch (caught) {
+          error = caught as Error;
+        } finally {
+          openStub.restore();
+        }
+        expect(error?.message).to.equal('simulated HTML row write failure');
+        expect(partial).to.contain('<tbody>');
+        expect(htmlHandle?.fd).to.equal(-1);
+        expect(fs.existsSync(output)).to.equal(false);
+      }),
+    );
+
+    it(
+      'removes partial HTML when UTF-8 output exceeds the byte budget',
+      withTemporaryDirectory(async (directory) => {
+        const output = path.join(directory, 'oversized-html');
+        const value = resultWith(check());
+        update(value, {
+          affected_entities_omitted_checks: Array.from({length: 4100}, () => ({title: '\u00e9'.repeat(4000)})),
+        });
+        const realOpen = fsPromises.open.bind(fsPromises);
+        let partial = '';
+        const openStub = sinon.stub(fsPromises, 'open').callsFake(async (file, flags, mode) => {
+          const handle = await realOpen(file, flags, mode);
+          if (file === path.join(output, 'results.html')) {
+            const close = handle.close.bind(handle);
+            sinon.stub(handle, 'close').callsFake(async () => {
+              partial = fs.readFileSync(file, 'utf8');
+              await close();
+            });
+          }
+          return handle;
+        });
+        let error: Error | undefined;
+        try {
+          await reporting.writeReports(value, output);
+        } catch (caught) {
+          error = caught as Error;
+        } finally {
+          openStub.restore();
+        }
+        expect(error?.message).to.match(/too large/);
+        expect(partial).to.contain('<!doctype html>');
+        expect(partial).not.to.contain('</html>');
+        expect(fs.existsSync(output)).to.equal(false);
+      }),
+    );
+
+    it(
       'never overwrites an existing directory or file',
       withTemporaryDirectory(async (directory) => {
         const existing = path.join(directory, 'report');

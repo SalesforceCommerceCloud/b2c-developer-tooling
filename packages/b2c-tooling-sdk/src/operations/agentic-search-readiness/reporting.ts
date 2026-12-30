@@ -383,28 +383,23 @@ const ACTION_LABELS: Record<string, string> = {
   check_in_bm: 'Check in Business Manager',
 };
 
-function actionTable(rows: FindingRow[]): string {
-  if (!rows.length) return '';
-  const output = [
-    '<div class="table-wrap"><table class="worklist"><thead><tr><th>Severity</th><th>Finding and next action</th><th>Affected scope</th><th>Potential impact</th></tr></thead><tbody>',
-  ];
+function* actionTable(rows: FindingRow[]): Generator<string> {
+  if (!rows.length) return;
+  yield '<div class="table-wrap"><table class="worklist"><thead><tr><th>Severity</th><th>Finding and next action</th><th>Affected scope</th><th>Potential impact</th></tr></thead><tbody>';
   for (const row of rows) {
     const badge = row.priority === 'BLOCKING' ? 'high' : 'medium';
     const actionLabel = ACTION_LABELS[row.advice.action_kind] ?? 'Review';
     const [extentTitle, extentNote] = affectedExtent(row);
-    output.push(
-      '<tr><td colspan="4"><details id="' +
-        row.anchor +
-        '"><summary><span class="action-row">' +
-        `<span><span class="priority ${badge}">${escapeHtml(row.priority)}</span><small>${escapeHtml(actionLabel)}</small></span>` +
-        `<span class="action-title">${escapeHtml(row.title)}<span class="next-step">${escapeHtml(row.recommendation)}</span><small>Expand for steps and examples</small></span>` +
-        `<span class="extent">${escapeHtml(extentTitle)}<small>${escapeHtml(extentNote)}</small></span><span>${escapeHtml(row.advice.potential_impact)}</span></span></summary>` +
-        rowBody(row) +
-        '</details></td></tr>',
-    );
+    yield '<tr><td colspan="4"><details id="' +
+      row.anchor +
+      '"><summary><span class="action-row">' +
+      `<span><span class="priority ${badge}">${escapeHtml(row.priority)}</span><small>${escapeHtml(actionLabel)}</small></span>` +
+      `<span class="action-title">${escapeHtml(row.title)}<span class="next-step">${escapeHtml(row.recommendation)}</span><small>Expand for steps and examples</small></span>` +
+      `<span class="extent">${escapeHtml(extentTitle)}<small>${escapeHtml(extentNote)}</small></span><span>${escapeHtml(row.advice.potential_impact)}</span></span></summary>` +
+      rowBody(row) +
+      '</details></td></tr>';
   }
-  output.push('</tbody></table></div>');
-  return output.join('');
+  yield '</tbody></table></div>';
 }
 
 function missingSection(result: ReportInput): string {
@@ -582,33 +577,45 @@ a:focus-visible,summary:focus-visible{outline:3px solid #367abe;outline-offset:4
 
 /** Renders the canonical results.html: the summary plus expandable evidence. */
 export function renderHtml(result: ReportInput): string {
+  return [...htmlChunks(result)].join('');
+}
+
+/** Generates the document in order, keeping each finding row in its own chunk. */
+function* htmlChunks(result: ReportInput): Generator<string> {
   const rows = findingRows(result);
   const [title, message] = reviewStatus(result, rows);
   const site = result.site_id;
   const scope = site ? 'Site: ' + String(site) : 'Review of the supplied Business Manager exports';
   const page = 'Catalog Review';
-  let content = nextActions(rows) + '<div id="findings">';
+  yield '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    `<title>${page}</title><style>${STYLE}</style></head><body><main><header><p class="scope">${escapeHtml(scope)}</p>` +
+    `<h1>${page}</h1><nav><a href="#findings">View findings and next steps</a>` +
+    (result.affected_entities_file ? '<a href="affected-products.csv">Download affected items CSV</a>' : '') +
+    '</nav><p class="reading-note">This review assesses only the exports you supplied. The review doesn’t measure model quality or live search performance, which require separate verification. The review doesn’t change files or Business Manager settings.</p>' +
+    '<p class="reading-note">Counts reported in this review cover only the applicable source entities that each check assessed. Different checks can count products, product families, values or settings. Don’t add counts to get a total catalog percentage.</p>' +
+    '<p class="reading-note">A successful completion of this review doesn’t mean that your launch is approved.</p></header>' +
+    '<section class="status" aria-label="Review status">' +
+    `<h2>${escapeHtml(title)}</h2><p>${escapeHtml(message)}</p></section>`;
+  yield nextActions(rows);
+  yield '<div id="findings">';
   for (const [priority, heading] of [
     ['BLOCKING', 'Blocking findings'],
     ['WARNING', 'Warnings to Review'],
   ] as const) {
     const members = rows.filter((row) => row.priority === priority);
     if (!members.length) continue;
-    content += '<section class="finding-severity"><h2>' + heading + '</h2>';
+    yield '<section class="finding-severity"><h2>' + heading + '</h2>';
     for (const [group, groupHeading] of GROUPS) {
       const inGroup = members.filter((row) => row.group === group);
       if (inGroup.length) {
-        content +=
-          '<section class="finding-group"><h3>' +
-          escapeHtml(groupHeading) +
-          '</h3>' +
-          actionTable(inGroup) +
-          '</section>';
+        yield '<section class="finding-group"><h3>' + escapeHtml(groupHeading) + '</h3>';
+        yield* actionTable(inGroup);
+        yield '</section>';
       }
     }
-    content += '</section>';
+    yield '</section>';
   }
-  content += '</div>';
+  yield '</div>';
   const version = String(result.tool_version ?? 'unknown');
   const source = result.source_commit;
   const provenance = `Tool version ${escapeHtml(version)}` + (source ? ` · Source ${escapeHtml(source)}` : '');
@@ -619,28 +626,16 @@ export function renderHtml(result: ReportInput): string {
       omitted.map((check) => escapeHtml(check.title)).join('; ') +
       '.</p>'
     : '';
-  return (
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    `<title>${page}</title><style>${STYLE}</style></head><body><main><header><p class="scope">${escapeHtml(scope)}</p>` +
-    `<h1>${page}</h1><nav><a href="#findings">View findings and next steps</a>` +
-    (result.affected_entities_file ? '<a href="affected-products.csv">Download affected items CSV</a>' : '') +
-    '</nav><p class="reading-note">This review assesses only the exports you supplied. The review doesn’t measure model quality or live search performance, which require separate verification. The review doesn’t change files or Business Manager settings.</p>' +
-    '<p class="reading-note">Counts reported in this review cover only the applicable source entities that each check assessed. Different checks can count products, product families, values or settings. Don’t add counts to get a total catalog percentage.</p>' +
-    '<p class="reading-note">A successful completion of this review doesn’t mean that your launch is approved.</p></header>' +
-    '<section class="status" aria-label="Review status">' +
-    `<h2>${escapeHtml(title)}</h2><p>${escapeHtml(message)}</p></section>` +
-    content +
-    identifierNote +
-    missingSection(result) +
-    exportNotesSection(result) +
-    '<details class="priority-help"><summary>How severity and counts work</summary><p>The severity levels of warnings are assigned as follows:</p><p><strong>BLOCKING:</strong> A defect that prevents processing or reliable product matching and needs correction.</p><p><strong>WARNING:</strong> A compatibility risk or potentially intentional choice. Complete the suggested next steps before changing data.</p></details>' +
+  yield identifierNote;
+  yield missingSection(result);
+  yield exportNotesSection(result);
+  yield '<details class="priority-help"><summary>How severity and counts work</summary><p>The severity levels of warnings are assigned as follows:</p><p><strong>BLOCKING:</strong> A defect that prevents processing or reliable product matching and needs correction.</p><p><strong>WARNING:</strong> A compatibility risk or potentially intentional choice. Complete the suggested next steps before changing data.</p></details>' +
     '<details class="priority-help"><summary>Troubleshooting downloads</summary><nav><a href="checks.csv">Download findings CSV</a><a href="results.json">Download troubleshooting results</a></nav></details>' +
     '<footer><h2>What To Do Next</h2><p>After addressing the issues flagged by this review, export fresh Business Manager files and run the review again. Save a copy of this report, including the tool version indicated below, in case you need it later.</p>' +
     '<p>To save a PDF, open the action details you want to include, then use your browser’s Print → Save as PDF.</p>' +
     `<p>${provenance}` +
     (generated ? ` · Generated ${generated}` : '') +
-    '</p></footer></main></body></html>\n'
-  );
+    '</p></footer></main></body></html>\n';
 }
 
 /** The summary is the same single report. */
@@ -794,9 +789,13 @@ async function writeText(handle: fs.FileHandle, content: string, maxBytes: numbe
   return bytes;
 }
 
-/** Renders and writes the HTML report. */
+/** Writes the HTML report incrementally, with one finding row per chunk. */
 async function writeHtml(handle: fs.FileHandle, result: ReportInput, maxBytes: number): Promise<number> {
-  return writeText(handle, renderHtml(result), maxBytes);
+  let total = 0;
+  for (const chunk of htmlChunks(result)) {
+    total += await writeText(handle, chunk, maxBytes - total);
+  }
+  return total;
 }
 
 /** Writes public report data, excluding internal fields. */
