@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "generatedAt": "2026-12-30T23:07:34.148Z",
+  "generatedAt": "2026-12-30T23:39:35.458Z",
   "entries": [
     {
       "id": "cli-account-manager",
@@ -17,7 +17,7 @@
       "category": "tooling",
       "url": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html",
       "sourceUrl": "https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.md",
-      "headings": "Reading the form • Common questionnaire flags • b2c agentic-search questionnaire read • Usage • Arguments • b2c agentic-search questionnaire check • Usage • Examples • b2c agentic-search questionnaire report • Usage • Flags • b2c agentic-search questionnaire complete • Usage • Flags • Readiness review • b2c agentic-search readiness inspect • Usage • Arguments • Flags • Output • b2c agentic-search readiness check • Usage • Arguments • Flags • Report • Numeric Comparisons • Finding Status • Exit Codes • b2c agentic-search readiness show • Usage • Arguments • Flags • Output",
+      "headings": "Reading the form • Common questionnaire flags • b2c agentic-search questionnaire read • Usage • Arguments • b2c agentic-search questionnaire check • Usage • Examples • b2c agentic-search questionnaire report • Usage • Flags • b2c agentic-search questionnaire complete • Usage • Flags • Readiness review • b2c agentic-search readiness inspect • Usage • Arguments • Flags • Output • b2c agentic-search readiness check • Usage • Arguments • Flags • Report • Finding Status • Exit Codes • b2c agentic-search readiness show • Usage • Arguments • Flags • Output",
       "preview": "Check an Agentic Commerce Search discovery questionnaire with b2c agentic-search questionnaire, and review downloaded Business Manager exports for data problems with b2c agentic-search readiness."
     },
     {
