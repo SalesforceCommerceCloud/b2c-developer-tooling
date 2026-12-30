@@ -16,11 +16,12 @@
 
 import {createHash, type Hash} from 'node:crypto';
 import type {Stats} from 'node:fs';
-import {lstat, open, readdir, stat} from 'node:fs/promises';
+import {lstat, open, readdir, readFile as readFileContent, stat} from 'node:fs/promises';
 import nodePath from 'node:path';
 import {TextDecoder} from 'node:util';
 import {Readable, pipeline} from 'node:stream';
 import {createGunzip} from 'node:zlib';
+import JSZip from 'jszip';
 import sax from 'sax';
 import {WS_CLASS, deepEqual, repr, sameMembers, sorted, sortedStrings, strip, unique} from './compat.js';
 import {
@@ -42,16 +43,6 @@ import {
   type Site,
   type VariationAttributeDefinition,
 } from './model.js';
-import {
-  BadZipFileError,
-  ZipArchive,
-  ZipEofError,
-  ZipNotSupportedError,
-  isDirectory,
-  isSymbolicLink,
-  reprBytes,
-  type ZipEntry,
-} from './zip-reader.js';
 
 const LANG = '{http://www.w3.org/XML/1998/namespace}lang';
 const NIL = '{http://www.w3.org/2001/XMLSchema-instance}nil';
@@ -1025,7 +1016,7 @@ async function parse(
         if (!recognized) {
           // Site archives include libraries, promotions and other files that
           // no check uses. Inspect the root, then read the rest for the shared
-          // size budget, the hash and ZIP integrity, without interpreting it.
+          // size budget and the hash, without interpreting it.
           while ((await reader.read(65_536)).length > 0) {
             // Drain.
           }
@@ -1327,27 +1318,39 @@ function merge(result: DatasetParsingResult, parsed: DatasetParsingResult): void
 }
 
 /** The archive's XML members, in name order, after rejecting unsafe archives. */
-function archiveMembers(entries: ZipEntry[]): ZipEntry[] {
-  const result: ZipEntry[] = [];
-  const seen = new Set<string>();
+function archiveMembers(entries: JSZip.JSZipObject[]): JSZip.JSZipObject[] {
+  const result: JSZip.JSZipObject[] = [];
   for (const entry of entries) {
-    const name = entry.filename;
+    const name = entry.unsafeOriginalName ?? entry.name;
     const parts = name.split('/');
     if (name.includes('\\') || name.startsWith('/') || parts.includes('..') || parts[0].includes(':')) {
       throw new InputValueError('Archive contains an unsafe member path');
     }
-    if (isSymbolicLink(entry)) throw new InputValueError('Archive contains a symbolic-link member');
-    const normalized = posixParts(name).join('/') || '.';
-    if (isDirectory(entry)) continue;
-    if (seen.has(normalized)) throw new InputValueError('Archive contains duplicate member paths');
-    seen.add(normalized);
+    const mode =
+      typeof entry.unixPermissions === 'string' ? Number.parseInt(entry.unixPermissions, 8) : entry.unixPermissions;
+    if (mode !== null && (mode & 0o170_000) === 0o120_000) {
+      throw new InputValueError('Archive contains a symbolic-link member');
+    }
+    if (entry.dir) continue;
     // Finder adds AppleDouble files to otherwise valid exports. Their paths are
     // checked above, but resource forks are never read as XML.
     if (parts.includes('__MACOSX') || (posixParts(name).at(-1) ?? '').startsWith('._')) continue;
     const lower = name.toLowerCase();
     if (lower.endsWith('.xml') || lower.endsWith('.xml.gz')) result.push(entry);
   }
-  return sorted(result, (entry) => entry.filename);
+  return sorted(result, (entry) => entry.name);
+}
+
+/** Adapts JSZip's legacy Node stream to an async iterable with input diagnostics. */
+async function* archiveData(member: JSZip.JSZipObject): AsyncGenerator<Buffer> {
+  const stream = new Readable().wrap(member.nodeStream('nodebuffer'));
+  try {
+    yield* stream;
+  } catch (error) {
+    throw new InputValueError((error as Error).message);
+  } finally {
+    stream.destroy();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1403,9 +1406,6 @@ function isInputError(error: unknown): error is Error {
     error instanceof XmlParseError ||
     error instanceof InputValueError ||
     error instanceof BadGzipFileError ||
-    error instanceof BadZipFileError ||
-    error instanceof ZipEofError ||
-    error instanceof ZipNotSupportedError ||
     isSystemError(error)
   );
 }
@@ -1420,7 +1420,7 @@ async function* gunzip(chunks: AsyncIterable<Buffer>): AsyncGenerator<Buffer> {
   try {
     const magic = await reader.read(2);
     if (magic.length === 0) return;
-    if (magic[0] !== 0x1f || magic[1] !== 0x8b) throw new BadGzipFileError(`Not a gzipped file (${reprBytes(magic)})`);
+    if (magic[0] !== 0x1f || magic[1] !== 0x8b) throw new BadGzipFileError('Not a gzipped file');
     const compressed = async function* (): AsyncGenerator<Buffer> {
       yield magic;
       for (;;) {
@@ -1592,33 +1592,34 @@ export async function loadInputs(inputs: string[], options: LoadInputsOptions = 
   };
 
   const readArchive = async (filePath: string, label: string): Promise<void> => {
-    const archive = await ZipArchive.open(filePath);
+    const content = await readFileContent(filePath);
+    let archive: JSZip;
     try {
-      const members = archiveMembers(archive.entries);
-      if (count + members.length > maxFiles) throw new InputValueError('The XML file-count limit was exceeded');
-      if (members.length === 0) error(label, 'The archive contains no supported XML files');
-      const siteRoots = new Set<string>();
-      for (const member of members) {
-        const parts = posixParts(member.filename);
-        for (let i = 0; i < parts.length - 2; i++) {
-          if (parts[i] === 'sites' && i <= 1) siteRoots.add(JSON.stringify(parts.slice(0, i)));
-        }
+      archive = await JSZip.loadAsync(content);
+    } catch (caught) {
+      throw new InputValueError((caught as Error).message);
+    }
+    const members = archiveMembers(Object.values(archive.files));
+    if (count + members.length > maxFiles) throw new InputValueError('The XML file-count limit was exceeded');
+    if (members.length === 0) error(label, 'The archive contains no supported XML files');
+    const siteRoots = new Set<string>();
+    for (const member of members) {
+      const parts = posixParts(member.name);
+      for (let i = 0; i < parts.length - 2; i++) {
+        if (parts[i] === 'sites' && i <= 1) siteRoots.add(JSON.stringify(parts.slice(0, i)));
       }
-      for (const member of members) {
-        if (limitReached) break;
-        // Header, encryption and compression problems stop the whole archive.
-        let chunks: AsyncIterable<Buffer> = await archive.openEntry(member);
-        if (member.filename.toLowerCase().endsWith('.gz')) chunks = gunzip(chunks);
-        const parts = posixParts(member.filename);
-        const fileName = (parts.at(-1) ?? '').toLowerCase();
-        const provenance =
-          (fileName === 'sort.xml' || fileName === 'sort.xml.gz') && siteRoots.has(JSON.stringify(parts.slice(0, -1)))
-            ? {scope: 'global', site_id: ''}
-            : null;
-        await parseStream(chunks, `${label}/${member.filename}`, provenance);
-      }
-    } finally {
-      await archive.close();
+    }
+    for (const member of members) {
+      if (limitReached) break;
+      let chunks: AsyncIterable<Buffer> = archiveData(member);
+      if (member.name.toLowerCase().endsWith('.gz')) chunks = gunzip(chunks);
+      const parts = posixParts(member.name);
+      const fileName = (parts.at(-1) ?? '').toLowerCase();
+      const provenance =
+        (fileName === 'sort.xml' || fileName === 'sort.xml.gz') && siteRoots.has(JSON.stringify(parts.slice(0, -1)))
+          ? {scope: 'global', site_id: ''}
+          : null;
+      await parseStream(chunks, `${label}/${member.name}`, provenance);
     }
   };
 
