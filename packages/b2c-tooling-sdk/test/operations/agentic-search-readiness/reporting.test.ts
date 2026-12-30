@@ -1095,12 +1095,18 @@ describe('operations/agentic-search-readiness/reporting', () => {
     it(
       'writes one HTML file and diagnostics and preserves the input',
       withTemporaryDirectory(async (directory) => {
-        const value = resultWith(check());
+        const value = resultWith(
+          check('missing_id', 'failed', {
+            affected_scope: {unit: 'products', assessed_count: 2, affected_count: 1, percentage: 50},
+          }),
+        );
         const original = structuredClone(value);
         const output = path.join(directory, 'new-report');
         expect(await reporting.writeReports(value, output)).to.equal(output);
         expect(new Set(fs.readdirSync(output))).to.deep.equal(new Set(['results.html', 'results.json', 'checks.csv']));
-        expect(JSON.parse(fs.readFileSync(path.join(output, 'results.json'), 'utf8'))).to.deep.equal(value);
+        const json = fs.readFileSync(path.join(output, 'results.json'), 'utf8');
+        expect(JSON.parse(json)).to.deep.equal(value);
+        expect(json).to.equal(JSON.stringify(value, null, 2) + '\n');
         expect(fs.readFileSync(path.join(output, 'results.html'), 'utf8')).to.contain('What to do in Business Manager');
         expect(fs.existsSync(path.join(output, 'results.txt'))).to.equal(false);
         expect(value).to.deep.equal(original);

@@ -722,30 +722,6 @@ const AFFECTED_FIELDS = [
   'source',
 ] as const;
 
-/** Writes `value` as Python's `json.dumps(..., ensure_ascii=False, indent=2)` would. */
-export function pythonJson(value: unknown, indent = ''): string {
-  if (value === null || value === undefined) return 'null';
-  if (typeof value === 'string') return JSON.stringify(value);
-  if (typeof value === 'number' || typeof value === 'boolean') return JSON.stringify(value);
-  const inner = indent + '  ';
-  if (Array.isArray(value)) {
-    if (!value.length) return '[]';
-    return '[\n' + value.map((item) => inner + pythonJson(item, inner)).join(',\n') + '\n' + indent + ']';
-  }
-  const entries = Object.entries(value as Record<string, unknown>).filter(([, item]) => item !== undefined);
-  if (!entries.length) return '{}';
-  const lines = entries.map(([key, item]) => {
-    // Deviation: the only floats in a result are the percentages, which Python
-    // writes with a decimal point even when they are whole numbers.
-    const member =
-      key === 'percentage' && typeof item === 'number' && Number.isInteger(item)
-        ? `${item}.0`
-        : pythonJson(item, inner);
-    return `${inner}${JSON.stringify(key)}: ${member}`;
-  });
-  return '{\n' + lines.join(',\n') + '\n' + indent + '}';
-}
-
 /** File operations that tests replace to simulate failures. */
 export interface ReportWriteOptions {
   /** The size limit for all files together. */
@@ -837,7 +813,7 @@ export async function writeReports(
   const publicResult = Object.fromEntries(Object.entries(result).filter(([key]) => !key.startsWith('_')));
   const files: Array<[string, string]> = [
     ['results.html', renderHtml(result)],
-    ['results.json', pythonJson(publicResult) + '\n'],
+    ['results.json', JSON.stringify(publicResult, null, 2) + '\n'],
     ['checks.csv', renderCsv(result)],
   ];
   const encoded = files.map(([name, content]) => [name, Buffer.from(content, 'utf8')] as const);
