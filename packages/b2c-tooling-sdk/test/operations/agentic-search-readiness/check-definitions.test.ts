@@ -22,8 +22,6 @@ const CANONICAL_CODES = [
   'description_equals_name',
   'content_placeholder',
   'content_media_only',
-  'missing_id',
-  'invalid_id_format',
   'id_duplicate',
   'attribute_type_mismatch',
   'attribute_value_not_allowed',
@@ -31,10 +29,7 @@ const CANONICAL_CODES = [
   'attribute_value_pattern_mismatch',
   'attribute_required_missing',
   'config_refinement_invalid',
-  'config_sort_invalid',
   'config_sort_reference',
-  'flag_online_invalid_bool',
-  'flag_searchable_invalid_bool',
   'link_self_reference',
   'link_duplicate_reference',
   'variation_graph_cycle',
@@ -56,13 +51,8 @@ const CANONICAL_CODES = [
   'id_control_char',
   'id_non_ascii',
   'inventory_duplicate_records',
-  'inventory_missing_id',
-  'invalid_quantity_type',
-  'inventory_availability_invalid_bool',
   'inventory_empty_blackout',
-  'price_record_invalid',
   'price_tier_qty_invalid',
-  'price_currency_invalid',
   'price_duplicate_entry',
   'price_parent_cycle',
   'price_parent_missing',
@@ -73,11 +63,8 @@ const CANONICAL_CODES = [
   'variation_value_invalid',
   'variation_combination_duplicate',
   'variation_group_mismatch',
-  'activation_date_invalid',
   'activation_order_invalid',
   'activation_timing_excluded',
-  'price_activation_flag_invalid',
-  'price_activation_date_invalid',
   'price_activation_order_invalid',
 ];
 
@@ -87,10 +74,10 @@ function definitionFor(id: string): CheckDefinition {
 
 describe('operations/agentic-search-readiness/check-definitions', () => {
   describe('CheckDefinitionTests', () => {
-    it('registers all 60 canonical error codes as the sole registry keys', () => {
+    it('registers all 47 canonical error codes as the sole registry keys', () => {
       expect([...CHECK_DEFINITIONS.keys()]).to.deep.equal(CANONICAL_CODES);
       for (const [code, definition] of CHECK_DEFINITIONS) expect(definition.errorCode).to.equal(code);
-      expect(CHECK_DEFINITIONS.size).to.equal(60);
+      expect(CHECK_DEFINITIONS.size).to.equal(47);
     });
 
     it('exports each registered definition under its uppercase canonical error code', () => {

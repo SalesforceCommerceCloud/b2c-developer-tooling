@@ -85,19 +85,20 @@ describe('search-readiness affected scope', () => {
     expect(scope.affected_attribute_ids).to.deep.equal(['short-description']);
   });
 
-  it('counts one inventory record with two bad quantities as one affected record', () => {
+  it('counts duplicate inventory product IDs once regardless of repeated records', () => {
     const records: InventoryRecord[] = [
-      {product_id: 'p', source: 'inventory.xml', allocation: 'bad', ats: 'also bad'},
+      {product_id: 'p', source: 'inventory.xml'},
+      {product_id: 'p', source: 'inventory.xml'},
       {product_id: 'q', source: 'inventory.xml', allocation: '0'},
       {product_id: 'uninspected', source: 'inventory.xml'},
     ];
     const data = createDataset({inventories: [createInventory({listId: 'online', source: 'inventory.xml', records})]});
-    const check = runInventoryChecks(data).find((result) => result.errorCode === 'invalid_quantity_type')!;
+    const check = runInventoryChecks(data).find((result) => result.errorCode === 'inventory_duplicate_records')!;
     const scope = check.toJson().affected_scope;
-    expect(scope.unit).to.equal('inventory_records');
-    expect(scope.occurrence_count).to.equal(2);
+    expect(scope.unit).to.equal('inventory_product_ids');
+    expect(scope.occurrence_count).to.equal(1);
     expect(scope.affected_count).to.equal(1);
-    expect(scope.assessed_count).to.equal(2);
+    expect(scope.assessed_count).to.equal(3);
   });
 
   it('counts duplicate price entries as entries, not products', () => {

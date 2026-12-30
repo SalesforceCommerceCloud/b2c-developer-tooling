@@ -105,10 +105,10 @@ describe('search-readiness activation checks', () => {
     }
   });
 
-  it('returns six stable unassessed checks for an empty dataset', () => {
+  it('returns three stable unassessed checks for an empty dataset', () => {
     const result = runActivationChecks(createDataset(), {startedAt: new Date(Date.UTC(2026, 10, 17))});
-    expect(result).to.have.length(6);
-    expect(new Set(result.map((check) => check.errorCode)).size).to.equal(6);
+    expect(result).to.have.length(3);
+    expect(new Set(result.map((check) => check.errorCode)).size).to.equal(3);
     expect(result.every((check) => check.status === 'not_assessed')).to.equal(true);
     expect(new Set(GUIDANCE_ADDITIONS.keys())).to.deep.equal(new Set(result.map((check) => check.errorCode)));
   });
@@ -117,7 +117,7 @@ describe('search-readiness activation checks', () => {
     const result = assess([
       product({start: {default: '2026-01-01T00:00:00Z'}, end: {default: '2027-01-01T00:00:00Z'}}),
     ]);
-    for (const key of ['activation_date_invalid', 'activation_order_invalid', 'activation_timing_excluded']) {
+    for (const key of ['activation_order_invalid', 'activation_timing_excluded']) {
       expect(result[key].status, key).to.equal('passed');
     }
   });
@@ -130,23 +130,14 @@ describe('search-readiness activation checks', () => {
         clearedFields: ['online_from:US', 'online_to:default'],
       }),
     ]);
-    expect(result['activation_date_invalid'].status).to.equal('passed');
     expect(result['activation_order_invalid'].status).to.equal('passed');
     expect(result['activation_timing_excluded'].status).to.equal('passed');
   });
 
   it('separates malformed product dates from schedule review', () => {
     const result = assess([product({start: {default: 'not a date'}})]);
-    expect(result['activation_date_invalid'].status).to.equal('failed');
-    expect(JSON.stringify(result['activation_date_invalid'].findings)).to.contain('P');
     expect(result['activation_timing_excluded'].status).to.equal('not_assessed');
-  });
-
-  it('validates explicit dates on a group-only master', () => {
-    const master = product({productId: 'master', variationGroups: ['group'], start: {default: 'bad'}});
-    const result = assess([master, product({productId: 'group'})]);
-    expect(result['activation_date_invalid'].status).to.equal('failed');
-    expect(JSON.stringify(result['activation_date_invalid'].findings)).to.contain('master');
+    expect(result['activation_timing_excluded'].findings).to.deep.equal([]);
   });
 
   it('reviews an explicit future schedule on a group-only master', () => {
@@ -156,23 +147,16 @@ describe('search-readiness activation checks', () => {
     expect(JSON.stringify(result['activation_timing_excluded'].findings)).to.contain('master');
   });
 
-  it('treats an empty date without a nil marker as malformed and a nil clear as valid', () => {
+  it('leaves an empty date unassessed and accepts an explicit nil clear', () => {
     const invalid = assess([product({start: {default: ''}})]);
-    expect(invalid['activation_date_invalid'].status).to.equal('failed');
+    expect(invalid['activation_timing_excluded'].status).to.equal('not_assessed');
     const cleared = assess([product({start: {default: ''}, clearedFields: ['online_from:default']})]);
-    expect(cleared['activation_date_invalid'].status).to.equal('passed');
     expect(cleared['activation_timing_excluded'].status).to.equal('passed');
   });
 
   it('leaves a huge year unassessed instead of crashing', () => {
     const result = assess([product({start: {default: `${'9'.repeat(5000)}-01-01T00:00:00Z`}})]);
-    expect(result['activation_date_invalid'].status).to.equal('not_assessed');
     expect(result['activation_timing_excluded'].status).to.equal('not_assessed');
-  });
-
-  it('does not accept a date without a time as an XSD date time', () => {
-    const result = assess([product({start: {default: '2026-11-17'}})]);
-    expect(result['activation_date_invalid'].status).to.equal('failed');
   });
 
   // Deviation: the reference runs this with a start time that has no time zone, which leaves the timing
@@ -193,7 +177,6 @@ describe('search-readiness activation checks', () => {
     expect(check.status).to.equal('review');
     expect(check.findings[0].count).to.equal(2);
     expect(check.description).to.contain('intentional');
-    expect(result['activation_date_invalid'].status).to.equal('passed');
   });
 
   it('does not treat an intentionally offline product as a timing issue', () => {
@@ -221,7 +204,6 @@ describe('search-readiness activation checks', () => {
 
   it('does not call a naive XSD date time malformed but cannot place it in time', () => {
     const result = assess([product({start: {default: '2026-01-01T00:00:00'}, end: {default: '2027-01-01T00:00:00'}})]);
-    expect(result['activation_date_invalid'].status).to.equal('passed');
     expect(result['activation_order_invalid'].status).to.equal('not_assessed');
     expect(result['activation_timing_excluded'].status).to.equal('not_assessed');
   });
@@ -230,7 +212,6 @@ describe('search-readiness activation checks', () => {
     const result = assess([
       product({start: {default: '2027-01-01T00:00:00Z', US: '2026-01-01T00:00:00Z', CA: 'malformed'}}),
     ]);
-    expect(result['activation_date_invalid'].status).to.equal('passed');
     expect(result['activation_timing_excluded'].status).to.equal('passed');
   });
 
@@ -247,7 +228,6 @@ describe('search-readiness activation checks', () => {
     const result = Object.fromEntries(
       runActivationChecks(data, {startedAt: AT}).map((check) => [check.errorCode, check]),
     );
-    expect(result['activation_date_invalid'].status).to.equal('not_assessed');
     expect(result['activation_timing_excluded'].status).to.equal('not_assessed');
   });
 
@@ -273,30 +253,18 @@ describe('search-readiness activation checks', () => {
   it('inspects every supplied pricebook without choosing a primary one', () => {
     const primary = book('sale', 'sale.xml', {parentId: 'base', online: 'true'});
     const parent = book('base', 'base.xml', {online: 'true'});
-    const unrelated = book('other', 'other.xml', {online: 'bad', onlineFrom: 'bad'});
+    const unrelated = book('other', 'other.xml', {
+      onlineFrom: '2027-01-01T00:00:00Z',
+      onlineTo: '2026-01-01T00:00:00Z',
+    });
     const result = assess([], {books: [primary, parent, unrelated], pricebookIds: ['sale']});
-    for (const key of ['flag', 'date']) {
-      const check = result[`price_activation_${key}_invalid`];
-      expect(check.status, key).to.equal('failed');
-      expect(JSON.stringify(check.findings), key).to.contain('other');
-    }
-    expect(Object.keys(result).filter((key) => key.startsWith('price_activation_'))).to.have.length(3);
+    const check = result['price_activation_order_invalid'];
+    expect(check.status).to.equal('failed');
+    expect(JSON.stringify(check.findings)).to.contain('other');
+    expect(Object.keys(result).filter((key) => key.startsWith('price_activation_'))).to.have.length(1);
   });
 
-  it('accepts offline pricebooks that have valid boolean flags', () => {
-    const primary = book('sale', 'sale.xml', {parentId: 'base', online: 'true'});
-    const parent = book('base', 'base.xml', {online: 'false'});
-    const result = assess([], {books: [primary, parent], pricebookIds: ['sale']});
-    expect(result['price_activation_flag_invalid'].status).to.equal('passed');
-    expect(result['price_activation_flag_invalid'].affectedScope!.assessedCount).to.equal(2);
-  });
-
-  it('does not assume an unknown pricebook flag is online', () => {
-    const result = assess([], {books: [book('base', 'base.xml')], pricebookIds: ['base']});
-    expect(result['price_activation_flag_invalid'].status).to.equal('not_applicable');
-  });
-
-  it('flags a malformed pricebook flag, a malformed date and an inverted window', () => {
+  it('keeps an inverted pricebook window finding alongside malformed dates', () => {
     const books = [
       book('base', 'base.xml', {parentId: 'parent', online: 'yes', onlineFrom: 'bad'}),
       book('parent', 'parent.xml', {
@@ -306,7 +274,7 @@ describe('search-readiness activation checks', () => {
       }),
     ];
     const result = assess([], {books, pricebookIds: ['base']});
-    for (const key of ['flag', 'date', 'order']) {
+    for (const key of ['order']) {
       const check = result[`price_activation_${key}_invalid`];
       expect(check.status, key).to.equal('failed');
       expect(check.findings[0].count, key).to.equal(1);
@@ -326,7 +294,7 @@ describe('search-readiness activation checks', () => {
         }),
       ],
     });
-    for (const key of ['flag', 'date', 'order']) {
+    for (const key of ['order']) {
       expect(result[`price_activation_${key}_invalid`].status, key).to.equal('passed');
     }
   });
@@ -335,7 +303,6 @@ describe('search-readiness activation checks', () => {
     const primary = book('sale', 'sale.xml', {parentId: 'base', online: 'true', onlineFrom: '2027-01-01T00:00:00Z'});
     const parent = book('base', 'base.xml', {online: 'true', onlineTo: '2026-01-01T00:00:00Z'});
     const result = assess([], {books: [primary, parent], pricebookIds: ['sale']});
-    expect(result['price_activation_date_invalid'].status).to.equal('passed');
     expect(result['price_activation_order_invalid'].status).to.equal('not_applicable');
   });
 
@@ -343,17 +310,26 @@ describe('search-readiness activation checks', () => {
     let result = assess([], {
       books: [book('naive', 'naive.xml', {onlineFrom: '2027-01-01T00:00:00', onlineTo: '2026-01-01T00:00:00'})],
     });
-    expect(result['price_activation_date_invalid'].status).to.equal('passed');
     expect(result['price_activation_order_invalid'].status).to.equal('not_assessed');
-    result = assess([], {books: [book('precise', 'precise.xml', {onlineFrom: '2026-01-01T00:00:00.1234567Z'})]});
-    expect(result['price_activation_date_invalid'].status).to.equal('not_assessed');
+    result = assess([], {
+      books: [
+        book('precise', 'precise.xml', {
+          onlineFrom: '2026-01-01T00:00:00.1234567Z',
+          onlineTo: '2027-01-01T00:00:00Z',
+        }),
+      ],
+    });
+    expect(result['price_activation_order_invalid'].status).to.equal('not_assessed');
   });
 
   it('validates distinct pricebook snapshots without choosing precedence', () => {
     const result = assess([], {
-      books: [book('same', 'one.xml', {online: 'true'}), book('same', 'two.xml', {online: 'bad'})],
+      books: [
+        book('same', 'one.xml', {onlineFrom: '2026-01-01T00:00:00Z', onlineTo: '2027-01-01T00:00:00Z'}),
+        book('same', 'two.xml', {onlineFrom: '2027-01-01T00:00:00Z', onlineTo: '2026-01-01T00:00:00Z'}),
+      ],
     });
-    const check = result['price_activation_flag_invalid'];
+    const check = result['price_activation_order_invalid'];
     expect(check.status).to.equal('failed');
     expect(check.affectedScope!.assessedCount).to.equal(2);
     expect(JSON.stringify(check.findings)).to.contain('two.xml');
@@ -361,9 +337,8 @@ describe('search-readiness activation checks', () => {
 
   it('supports XSD midnight and does not treat unusual precision as a defect', () => {
     const result = assess([product({start: {default: '2026-11-16T24:00:00Z'}})]);
-    expect(result['activation_date_invalid'].status).to.equal('passed');
     expect(result['activation_timing_excluded'].status).to.equal('passed');
     const fine = assess([product({start: {default: '2026-11-16T00:00:00.1234567Z'}})]);
-    expect(fine['activation_date_invalid'].status).to.equal('not_assessed');
+    expect(fine['activation_timing_excluded'].status).to.equal('not_assessed');
   });
 });

@@ -123,10 +123,10 @@ describe('operations/agentic-search-readiness/review', () => {
     });
 
     it('records a genuine source issue with an affected example', async () => {
-      bundle({catalog: CATALOG.replace('<online-flag>true', '<online-flag>wrong')});
+      bundle({catalog: CATALOG.replace('</catalog>', '<product product-id="P"/></catalog>')});
       const output = report();
       await reviewExports([path.join(exports, 'catalog.xml')], {output, startedAt: STARTED_AT});
-      const check = checksOf(readResult(output), 'flag_online_invalid_bool');
+      const check = checksOf(readResult(output), 'id_duplicate');
       expect(check.status).to.equal('failed');
       expect(JSON.stringify(check.findings)).to.include('P');
     });
@@ -211,7 +211,7 @@ describe('operations/agentic-search-readiness/review', () => {
       expect(result.site_id).to.equal('US');
       expect(result.measurements.catalogs).to.equal(1);
       expect(result.measurements.product_definitions).to.equal(1);
-      expect(checksOf(result, 'invalid_id_format').affected_scope!.catalog_ids).to.deep.equal(['store']);
+      expect(checksOf(result, 'id_emoji').affected_scope!.catalog_ids).to.deep.equal(['store']);
     });
 
     it('rejects an internal wrapped catalog without customer data corrections', async () => {
@@ -319,15 +319,15 @@ describe('operations/agentic-search-readiness/review', () => {
     });
 
     it('clears the original finding after the export is corrected and re-exported', async () => {
-      bundle({catalog: CATALOG.replace('<online-flag>true', '<online-flag>wrong')});
+      bundle({catalog: CATALOG.replace('</catalog>', '<product product-id="P"/></catalog>')});
       const catalog = path.join(exports, 'catalog.xml');
       const first = report('first');
       await reviewExports([catalog], {output: first});
-      expect(checksOf(readResult(first), 'flag_online_invalid_bool').status).to.equal('failed');
+      expect(checksOf(readResult(first), 'id_duplicate').status).to.equal('failed');
       fs.writeFileSync(catalog, CATALOG);
       const second = report('second');
       await reviewExports([catalog], {output: second});
-      expect(checksOf(readResult(second), 'flag_online_invalid_bool').status).to.equal('passed');
+      expect(checksOf(readResult(second), 'id_duplicate').status).to.equal('passed');
       expect(fs.statSync(path.join(first, 'results.json')).isFile()).to.equal(true);
     });
 

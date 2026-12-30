@@ -13,7 +13,7 @@
  */
 
 import {repr, sortedStrings, stableStringify, strip} from './compat.js';
-import {CONFIG_REFINEMENT_INVALID, CONFIG_SORT_INVALID, CONFIG_SORT_REFERENCE} from './check-definitions.js';
+import {CONFIG_REFINEMENT_INVALID, CONFIG_SORT_REFERENCE} from './check-definitions.js';
 import {
   CheckResult,
   createFinding,
@@ -72,9 +72,7 @@ export function createResult(
 
 /** Keeps Business Manager configuration intent separate from source-value requirements. */
 export function runSearchConfigChecks(dataset: Dataset): CheckResult[] {
-  const siteId = dataset.selectedSiteId;
   const site = scopeSite(dataset);
-  const effectiveSiteId = siteId || (site ? site.siteId : '');
   const checks: CheckResult[] = [];
 
   // CONFIG_REFINEMENT_INVALID
@@ -127,44 +125,6 @@ export function runSearchConfigChecks(dataset: Dataset): CheckResult[] {
       available: catalogs.length > 0,
       missing: refinementGaps,
       applicable: refinementCount > 0,
-    }),
-  );
-
-  // CONFIG_SORT_INVALID
-  const sortingDefinitions = dataset.searchDefinitions.filter((definition) => definition.kind === 'sorting-rule');
-  const sortGaps: string[] = [];
-  const selectedRules: SearchDefinition[] = [];
-  if (sortingDefinitions.length === 0) {
-    sortGaps.push("Supply the site's Business Manager sorting-rule export to inspect sorting instructions.");
-  } else if (!effectiveSiteId) {
-    sortGaps.push('Confirm the site for these sorting rules; no site is inferred from an unrelated file name.');
-  }
-  for (const definition of sortingDefinitions) {
-    const originSite = definition.site_id ?? '';
-    if (originSite && effectiveSiteId && originSite !== effectiveSiteId) continue;
-    if (!originSite && definition.scope !== 'global' && !siteId) {
-      sortGaps.push(
-        'Confirm the site being reviewed when reviewing a standalone sorting export without site provenance.',
-      );
-      continue;
-    }
-    selectedRules.push(definition);
-  }
-  const sortExamples: string[] = [];
-  for (const definition of selectedRules) {
-    const label = `${effectiveSiteId || '(unconfirmed site)'}/${text(definition, 'rule_id') || '(rule without ID)'}`;
-    for (const direction of definition.directions ?? []) {
-      if (!DIRECTIONS.has(direction)) sortExamples.push(`${label}: unsupported direction ${repr(direction)}`);
-    }
-    for (const path of definition.attribute_paths ?? []) {
-      if (!strip(String(path))) sortExamples.push(`${label}: attribute path is empty`);
-    }
-  }
-  checks.push(
-    createResult(CONFIG_SORT_INVALID, sortExamples, {
-      available: sortingDefinitions.length > 0,
-      missing: sortGaps,
-      applicable: selectedRules.length > 0,
     }),
   );
 

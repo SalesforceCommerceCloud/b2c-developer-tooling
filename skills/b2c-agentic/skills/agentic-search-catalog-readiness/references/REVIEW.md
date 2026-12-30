@@ -1,6 +1,6 @@
 # Reading the report
 
-How to explain a report written by `b2c agentic-search readiness check` (rules version 1.2.0). Explain only what the report establishes. [VALIDATIONS.md](VALIDATIONS.md) lists every check with its error code and potential impact.
+How to explain a report written by `b2c agentic-search readiness check` (rules version 1.3.0). Explain only what the report establishes. [VALIDATIONS.md](VALIDATIONS.md) lists every check with its error code and potential impact.
 
 ## Contents
 
@@ -24,8 +24,8 @@ How to explain a report written by `b2c agentic-search readiness check` (rules v
 
 ## Severity
 
-- **BLOCKING:** a clear product-ID defect, such as an empty, duplicated, or control-character ID, that needs fixing before onboarding goes on.
-- **WARNING:** a compatibility risk, or setup that may be intentional. Review it with the site owner. Don't tell the user to rename IDs or change settings only because a warning exists. Internal spaces and other non-ASCII characters in IDs are warnings; Unicode or emoji in product text are not ID problems.
+- **BLOCKING:** a clear product-ID defect, such as a control character or emoji in an ID, that needs fixing before onboarding goes on.
+- **WARNING:** a compatibility risk, or setup that may be intentional. Review it with the site owner. Don't tell the user to rename IDs or change settings only because a warning exists. Duplicate IDs require export verification before correction. Internal spaces and other non-ASCII characters in IDs are warnings; Unicode or emoji in product text are not ID problems.
 
 The report's order within a severity is the checker's own review order. Don't re-rank findings by your own judgment of impact.
 
@@ -34,7 +34,7 @@ The report's order within a severity is the checker's own review order. Don't re
 `b2c agentic-search readiness show` prints both from `results.json`, as **Review** and **All N checks assessed**:
 
 - **Review complete** (`assessment_complete`): every check in the fixed baseline ran (`review_scope.required_check_ids`), and the checker found no gap in the selected scope. A complete review can still have BLOCKING and WARNING findings.
-- **All registered checks assessed** (`all_registered_checks_assessed`): every one of the 60 checks ran. This is often "no" even for a complete review, because some checks need data the exports don't hold.
+- **All registered checks assessed** (`all_registered_checks_assessed`): every one of the 47 checks ran. This is often "no" even for a complete review, because some checks need data the exports don't hold.
 
 When the review isn't complete, `review_scope.incomplete_check_ids` lists the baseline checks that didn't run, and `review_scope.scope_gaps` says why. Say so before discussing any finding: the results cover only part of what the files should support.
 

@@ -22,11 +22,8 @@ import {
   type ParsedDateTime,
 } from './bm-datetime.js';
 import {
-  ACTIVATION_DATE_INVALID,
   ACTIVATION_ORDER_INVALID,
   ACTIVATION_TIMING_EXCLUDED,
-  PRICE_ACTIVATION_DATE_INVALID,
-  PRICE_ACTIVATION_FLAG_INVALID,
   PRICE_ACTIVATION_ORDER_INVALID,
 } from './check-definitions.js';
 import {CheckResult, scopeSite, type CheckDefinition, type CheckStatus, type Dataset, type Product} from './model.js';
@@ -38,14 +35,10 @@ const FALSE_FLAGS = new Set(['false', '0']);
 
 /** The activation checks' definitions, by canonical error code. */
 export const GUIDANCE_ADDITIONS: ReadonlyMap<string, CheckDefinition> = new Map(
-  [
-    ACTIVATION_DATE_INVALID,
-    ACTIVATION_ORDER_INVALID,
-    ACTIVATION_TIMING_EXCLUDED,
-    PRICE_ACTIVATION_FLAG_INVALID,
-    PRICE_ACTIVATION_DATE_INVALID,
-    PRICE_ACTIVATION_ORDER_INVALID,
-  ].map((definition) => [definition.errorCode, definition]),
+  [ACTIVATION_ORDER_INVALID, ACTIVATION_TIMING_EXCLUDED, PRICE_ACTIVATION_ORDER_INVALID].map((definition) => [
+    definition.errorCode,
+    definition,
+  ]),
 );
 
 const UNSUPPORTED_ACTIVATION_DATE = 'Activation dates outside the supported year or microsecond range need review.';
@@ -240,10 +233,6 @@ function outsideAssessment(
   return {details, gaps};
 }
 
-function unsupportedNotes(...dates: ActivationDate[]): string[] {
-  return dates.filter((parsed) => parsed.unsupported).map((parsed) => parsed.unsupported);
-}
-
 function productChecks(dataset: Dataset, assessmentTime: BmInstant): CheckResult[] {
   const catalogs = dataset.catalogs;
   const products = catalogs.flatMap((catalog) => catalog.products);
@@ -269,17 +258,14 @@ function productChecks(dataset: Dataset, assessmentTime: BmInstant): CheckResult
   for (const product of products) getOrCreate(byId, product.productId, () => []).push(product);
   const site = scopeSite(dataset);
   const siteId = dataset.selectedSiteId || (site ? site.siteId : '');
-  const malformed: string[] = [];
   const inverted: string[] = [];
   const timing: string[] = [];
   const basis =
     'Unique supplied product IDs with a supported explicit activation comparison inspected; intentional schedules are not defects and live eligibility was not checked.';
   const metrics = {
-    date: new ScopeMetrics({basis}),
     order: new ScopeMetrics({basis}),
     timing: new ScopeMetrics({basis}),
   };
-  const dateMissing = [...base];
   const orderMissing = [...base];
   const timingMissing = [...base];
   for (const [productId, rows] of grouped) {
@@ -306,22 +292,11 @@ function productChecks(dataset: Dataset, assessmentTime: BmInstant): CheckResult
     });
     const context = {catalogId: rows[0].catalogId, siteId};
     const contextKnown = start.gaps.length === 0 && end.gaps.length === 0;
-    if (
-      contextKnown &&
-      !win.start.unsupported &&
-      !win.end.unsupported &&
-      (start.value !== null || end.value !== null)
-    ) {
-      metrics.date.inspect(productId, context);
-    }
-    if (win.malformed.length > 0) metrics.date.flag(productId, context);
     if (contextKnown && win.gaps.length === 0 && win.start.value !== null && win.end.value !== null) {
       metrics.order.inspect(productId, context);
     }
     if (win.inverted.length > 0) metrics.order.flag(productId, context);
-    malformed.push(...win.malformed);
     inverted.push(...win.inverted);
-    dateMissing.push(...start.gaps, ...end.gaps, ...unsupportedNotes(win.start, win.end));
     orderMissing.push(...start.gaps, ...end.gaps, ...win.gaps, ...inheritedGap);
     if (flag.value !== null && FALSE_FLAGS.has(flag.value.toLowerCase())) continue;
     timingMissing.push(...start.gaps, ...end.gaps, ...flag.gaps, ...win.gaps, ...inheritedGap);
@@ -347,7 +322,6 @@ function productChecks(dataset: Dataset, assessmentTime: BmInstant): CheckResult
   }
   const applicable = selected.length > 0;
   return [
-    createResult(ACTIVATION_DATE_INVALID, malformed, {missingInputs: dateMissing, applicable, metrics: metrics.date}),
     createResult(ACTIVATION_ORDER_INVALID, inverted, {missingInputs: orderMissing, applicable, metrics: metrics.order}),
     createResult(ACTIVATION_TIMING_EXCLUDED, timing, {
       missingInputs: timingMissing,
@@ -361,52 +335,23 @@ function productChecks(dataset: Dataset, assessmentTime: BmInstant): CheckResult
 function pricebookChecks(dataset: Dataset): CheckResult[] {
   const missing =
     dataset.pricebooks.length > 0 ? [] : ['Supply native pricebook exports to inspect their activation settings.'];
-  const invalidFlags: string[] = [];
-  const malformed: string[] = [];
   const inverted: string[] = [];
   const basis =
     'Supplied pricebook source/ID definitions with an applicable explicit activation value inspected; not primary pricebook selection, inherited activation or live storefront eligibility.';
   const metrics = {
-    flag: new ScopeMetrics({unit: 'pricebooks', basis}),
-    date: new ScopeMetrics({unit: 'pricebooks', basis}),
     order: new ScopeMetrics({unit: 'pricebooks', basis}),
   };
-  const dateMissing = [...missing];
   const orderMissing = [...missing];
   for (const book of dataset.pricebooks) {
     const identity = [book.source, book.pricebookId];
     const label = `Pricebook ${book.pricebookId} (${book.source})`;
-    const flag = strip(book.online);
-    if (flag) {
-      metrics.flag.inspect(identity);
-      if (!TRUE_FLAGS.has(flag) && !FALSE_FLAGS.has(flag)) {
-        invalidFlags.push(`${label}: online-flag=${repr(book.online)}`);
-        metrics.flag.flag(identity, {source: book.source});
-      }
-    }
     const win = dateWindow(label, book.onlineFrom, book.onlineTo);
-    if ((book.onlineFrom || book.onlineTo) && !win.start.unsupported && !win.end.unsupported) {
-      metrics.date.inspect(identity);
-    }
-    if (win.malformed.length > 0) metrics.date.flag(identity, {source: book.source});
     if (win.gaps.length === 0 && win.start.value !== null && win.end.value !== null) metrics.order.inspect(identity);
     if (win.inverted.length > 0) metrics.order.flag(identity, {source: book.source});
-    malformed.push(...win.malformed);
     inverted.push(...win.inverted);
-    dateMissing.push(...unsupportedNotes(win.start, win.end));
     orderMissing.push(...win.gaps);
   }
   return [
-    createResult(PRICE_ACTIVATION_FLAG_INVALID, invalidFlags, {
-      missingInputs: missing,
-      applicable: metrics.flag.assessed.size > 0,
-      metrics: metrics.flag,
-    }),
-    createResult(PRICE_ACTIVATION_DATE_INVALID, malformed, {
-      missingInputs: dateMissing,
-      applicable: metrics.date.assessed.size > 0,
-      metrics: metrics.date,
-    }),
     createResult(PRICE_ACTIVATION_ORDER_INVALID, inverted, {
       missingInputs: orderMissing,
       applicable: metrics.order.assessed.size > 0,
@@ -416,7 +361,7 @@ function pricebookChecks(dataset: Dataset): CheckResult[] {
 }
 
 /**
- * Returns the six activation checks. Reads no clock: `startedAt` is the assessment time used to review
+ * Returns the three activation checks. Reads no clock: `startedAt` is the assessment time used to review
  * product schedules.
  */
 export function runActivationChecks(dataset: Dataset, options: {startedAt: Date}): CheckResult[] {

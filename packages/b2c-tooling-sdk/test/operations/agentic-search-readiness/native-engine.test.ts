@@ -113,7 +113,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         );
         const result = await analyze(await loadInputs([inventory]), NO_SCOPE);
         const checks = byId(result);
-        for (const id of ['inventory_duplicate_records', 'inventory_missing_id', 'invalid_quantity_type']) {
+        for (const id of ['inventory_duplicate_records']) {
           expect(checks[id].status).to.equal('passed');
           expect(checks[id].affected_scope!.assessed_count).to.equal(0);
         }
@@ -136,7 +136,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       );
       const result = await analyze(await loadInputs([inventory]), NO_SCOPE);
       const checks = byId(result);
-      for (const id of ['inventory_duplicate_records', 'inventory_missing_id', 'invalid_quantity_type']) {
+      for (const id of ['inventory_duplicate_records']) {
         expect(checks[id].status).to.equal('not_assessed');
         const explanation = checks[id].missing_inputs.join(' ');
         expect(explanation).to.include('records section');
@@ -162,7 +162,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       );
       const result = await analyze(await loadInputs([inventory]), NO_SCOPE);
       const checks = byId(result);
-      for (const id of ['inventory_duplicate_records', 'inventory_missing_id', 'invalid_quantity_type']) {
+      for (const id of ['inventory_duplicate_records']) {
         expect(checks[id].status).to.equal('failed');
         expect(checks[id].findings).to.not.be.empty;
         expect(checks[id].missing_inputs.join(' ')).to.include('missing');
@@ -187,7 +187,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         );
         const result = await analyze(await loadInputs([inventory]), NO_SCOPE);
         const checks = byId(result);
-        for (const id of ['inventory_duplicate_records', 'inventory_missing_id', 'invalid_quantity_type']) {
+        for (const id of ['inventory_duplicate_records']) {
           expect(checks[id].status, section).to.equal(status);
         }
         const notes = result.input_warnings.filter((note) => note.code === 'inventory_records_empty');
@@ -210,12 +210,12 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       expect(new Set(Object.keys(checks))).to.deep.equal(new Set(CHECK_DEFINITIONS.keys()));
       expect(checks['product_name_missing'].status).to.equal('passed');
       expect(checks['content_short_description_coverage'].status).to.equal('passed');
-      expect(checks['invalid_quantity_type'].status).to.equal('passed');
+      expect(checks['inventory_duplicate_records'].status).to.equal('passed');
       expect(checks['price_base_qty_one_missing'].status).to.equal('passed');
       expect(checks['price_base_qty_one_missing'].findings).to.deep.equal([]);
       expect(checks['price_base_qty_one_missing'].affected_scope!.assessed_count).to.equal(2);
       expect(result.review_scope.required_check_ids).to.not.include('price_base_qty_one_missing');
-      expect(checks['price_record_invalid'].status).to.equal('passed');
+      expect(checks['price_tier_qty_invalid'].status).to.equal('passed');
       expect(result.tool_version).to.equal(RULES_VERSION);
       expect(result.input_format).to.equal('Business Manager exports (XML)');
     });
@@ -234,7 +234,6 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       const result = await analyze(await loadInputs(bundle()), NO_SCOPE);
       const checks = byId(result);
       expect(checks['id_duplicate'].status).to.equal('passed');
-      expect(checks['flag_online_invalid_bool'].status).to.equal('passed');
       for (const key of [
         'product_name_missing',
         'content_short_description_coverage',
@@ -300,11 +299,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       expect(result).to.not.have.property('input_errors');
       const checks = byId(result);
       for (const key of [
-        'missing_id',
-        'invalid_id_format',
         'id_duplicate',
-        'flag_online_invalid_bool',
-        'flag_searchable_invalid_bool',
         'link_self_reference',
         'link_duplicate_reference',
         'category_duplicate',
@@ -327,15 +322,17 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         'sites/One/site.xml': '<site site-id="One"><site-catalog>store</site-catalog></site>',
         'sites/Two/site.xml': '<site site-id="Two"><site-catalog>store</site-catalog></site>',
         'catalogs/store/catalog.xml': `<catalog catalog-id="store">
-              <product product-id=" padded "><online-flag site-id="One">invalid</online-flag></product>
+              <product product-id="p"><online-flag site-id="One">invalid</online-flag>
+                <images><image-group view-type="large"><image path="javascript:bad"/></image-group></images>
+              </product>
             </catalog>`,
       });
       const result = await analyze(await loadInputs([archive]), NO_SCOPE);
       const checks = byId(result);
       expect(result).to.not.have.property('input_errors');
       expect(result.site_id).to.equal(null);
-      expect(checks['invalid_id_format'].status).to.equal('failed');
-      expect(checks['flag_online_invalid_bool'].status).to.equal('failed');
+      expect(checks['image_path_invalid'].status).to.equal('failed');
+      expect(checks['image_path_invalid'].findings[0].count).to.equal(1);
       expect(checks['product_name_missing'].status).to.equal('not_assessed');
       expect(checks['missing_image_url'].status).to.equal('not_assessed');
       expect(checks['product_name_missing'].findings).to.be.empty;
@@ -454,7 +451,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
       const archive = writeZip('site.zip', {'catalogs/master/catalog.xml': CATALOG, 'unrelated.xml': '<foo/>'});
       const result = await analyze(await loadInputs([archive]), NO_SCOPE);
       expect(result).to.not.have.property('input_errors');
-      expect(byId(result)['missing_id'].status).to.equal('passed');
+      expect(byId(result)['id_duplicate'].status).to.equal('passed');
       expect(result.input_warnings[0].code).to.equal('unsupported_xml');
     });
 
@@ -541,19 +538,19 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         expect(checks[key].status, key).to.equal('not_assessed');
       }
       expect(checks['category_missing_unknown'].status).to.equal('failed');
-      expect(checks['missing_id'].status).to.equal('passed');
+      expect(checks['id_duplicate'].status).to.equal('passed');
       expect(result.input_warnings.some((warning) => warning.code === 'site_membership_unconfirmed')).to.equal(true);
     });
 
     it('shared master integrity checks still inspect unconfirmed products', async () => {
       const paths = bundle();
-      write('catalog.xml', CATALOG.replace('</catalog>', '<product product-id=" other-brand "/></catalog>'));
+      write('catalog.xml', CATALOG.replace('</catalog>', '<product product-id="other-brand\u{1F600}"/></catalog>'));
       const result = await analyze(await loadInputs(paths), {
         startedAt: STARTED_AT,
         catalogIds: ['master', 'store'],
         siteId: 'SiteUS',
       });
-      const check = byId(result)['invalid_id_format'];
+      const check = byId(result)['id_emoji'];
       expect(check.status).to.equal('failed');
       expect(
         check.findings.some((finding) => finding.examples.some((example) => example.includes('other-brand'))),
@@ -588,8 +585,8 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         siteId: 'SiteUS',
       });
       const checks = byId(result);
-      expect(checks['invalid_quantity_type'].status).to.equal('passed');
-      expect(checks['price_record_invalid'].status).to.equal('passed');
+      expect(checks['inventory_duplicate_records'].status).to.equal('passed');
+      expect(checks['price_tier_qty_invalid'].status).to.equal('passed');
       expect(checks['product_name_missing'].status).to.equal('not_assessed');
       expect(checks['missing_image_url'].status).to.equal('not_assessed');
       expect(result.assessment_complete).to.equal(false);

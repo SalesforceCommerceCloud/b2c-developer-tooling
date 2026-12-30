@@ -54,7 +54,7 @@ describe('operations/agentic-search-readiness/review-scope', () => {
     ] as const) {
       it(`counts ${status} results with gaps as incomplete ${required ? 'required' : 'optional'} coverage`, async () => {
         const file = write('catalog.xml', '<catalog catalog-id="store"><product product-id="sku"/></catalog>');
-        const target = required ? 'missing_id' : 'variation_definition_invalid';
+        const target = required ? 'id_duplicate' : 'variation_definition_invalid';
         const original = CheckResult.prototype.toJson;
         const serialize = sinon.stub(CheckResult.prototype, 'toJson').callsFake(function (this: CheckResult) {
           const result = original.call(this);
@@ -120,10 +120,10 @@ describe('operations/agentic-search-readiness/review-scope', () => {
     });
 
     it('a completed review can still contain a blocking finding', async () => {
-      const file = write('catalog.xml', '<catalog catalog-id="store"><product product-id=" padded "/></catalog>');
+      const file = write('catalog.xml', '<catalog catalog-id="store"><product product-id="p\u{1F600}"/></catalog>');
       const result = await review([file]);
       expect(result.assessment_complete).to.equal(true);
-      const check = checkById(result, 'invalid_id_format');
+      const check = checkById(result, 'id_emoji');
       expect([check.status, check.priority]).to.deep.equal(['failed', 'BLOCKING']);
     });
 
@@ -215,8 +215,8 @@ describe('operations/agentic-search-readiness/review-scope', () => {
       for (const key of ['id_whitespace', 'id_non_ascii', 'image_missing_extension', 'id_duplicate']) {
         expect(priority(key, 'failed'), key).to.equal('WARNING');
       }
-      expect(priority('missing_id', 'failed')).to.equal('BLOCKING');
-      expect(priority('missing_id', 'not_assessed')).to.equal('WARNING');
+      expect(priority('id_emoji', 'failed')).to.equal('BLOCKING');
+      expect(priority('id_emoji', 'not_assessed')).to.equal('WARNING');
     });
   });
 });

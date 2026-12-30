@@ -38,7 +38,7 @@ describe('search-readiness dataset boundary', () => {
 
   it('hands every runner only the explicitly selected entities', async () => {
     const parsed = await load({
-      'selected.xml': '<catalog catalog-id="selected"><product product-id=""/></catalog>',
+      'selected.xml': '<catalog catalog-id="selected"><product product-id="p\u{1F600}"/></catalog>',
       'other.xml': '<catalog catalog-id="other"><product product-id="other"/></catalog>',
       'site.xml': '<site site-id="US"><inventory-list>assigned</inventory-list><pricebook>assigned</pricebook></site>',
       'other-site.xml': '<site site-id="CA"/>',
@@ -66,8 +66,9 @@ describe('search-readiness dataset boundary', () => {
     const result = await analyze(parsed, {siteId: 'US', catalogIds: ['selected'], startedAt: STARTED_AT});
     expect(result.measurements.catalogs).to.equal(1);
     expect(result.measurements.inventory_lists).to.equal(1);
-    const emptyId = result.checks.find((c) => c.error_code === 'missing_id')!;
-    expect(emptyId.status).to.equal('failed');
+    const identifier = result.checks.find((c) => c.error_code === 'id_emoji')!;
+    expect(identifier.status).to.equal('failed');
+    expect(identifier.affected_scope!.catalog_ids).to.deep.equal(['selected']);
     expect(parsed.dataset.catalogs).to.have.length(2);
     expect(parsed.dataset.sites).to.have.length(2);
   });
@@ -129,7 +130,7 @@ describe('search-readiness dataset boundary', () => {
     });
     const dataset = prepareDataset(parsed, {siteId: '', catalogIds: []});
     const checks = Object.fromEntries(runCatalogChecks(dataset).map((check) => [check.errorCode, check]));
-    expect(checks['flag_online_invalid_bool'].status).to.equal('passed');
+    expect(checks['product_name_missing'].status).to.equal('not_applicable');
     expect(checks['product_name_missing'].affectedScope!.assessedCount).to.equal(0);
     expect(analyzeSourceScope(dataset).family_count).to.equal(0);
   });

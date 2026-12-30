@@ -83,7 +83,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         }),
       ];
       const results = checkMap(data);
-      expect(results.size).to.equal(3);
+      expect(results.size).to.equal(2);
       for (const result of results.values()) {
         expect(result.status, result.errorCode).to.equal('failed');
         expect(result.description).to.equal(result.definition.description);
@@ -114,9 +114,7 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
 
     it('has stable unassessed checks for an empty dataset', () => {
       const result = checkMap(createDataset());
-      expect(new Set(result.keys())).to.deep.equal(
-        new Set(['config_refinement_invalid', 'config_sort_reference', 'config_sort_invalid']),
-      );
+      expect(new Set(result.keys())).to.deep.equal(new Set(['config_refinement_invalid', 'config_sort_reference']));
       expect(new Set([...result.values()].map((check) => check.status))).to.deep.equal(new Set(['not_assessed']));
     });
 
@@ -234,72 +232,37 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
       expect(get(checkMap(data), 'config_refinement_invalid').status).to.equal('not_assessed');
     });
 
-    it('reports an explicit invalid sort direction and an empty path', () => {
-      const data = createDataset({
-        searchDefinitions: [
-          raw({
-            kind: 'sorting-rule',
-            rule_id: 'price-low',
-            site_id: 'SiteUS',
-            directions: ['up'],
-            attribute_paths: [''],
-          }),
-        ],
-      });
-      const result = get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_invalid');
-      expect(result.status).to.equal('failed');
-      expect(result.findings[0].count).to.equal(2);
-    });
-
-    it('needs no product attribute definitions for builtin sorting paths', () => {
-      const data = createDataset({
-        searchDefinitions: [
-          raw({
-            kind: 'sorting-rule',
-            rule_id: 'popular',
-            site_id: 'SiteUS',
-            directions: ['descending'],
-            attribute_paths: [
-              'product.activeData.revenueMonth',
-              'product.availabilityModel.inStock',
-              'sorting.text-relevance',
-              'product.price',
-              'sorting.predictive-sort',
-            ],
-          }),
-        ],
-      });
-      const result = get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_invalid');
-      expect(result.status).to.equal('passed');
-      expect(result.findings).to.deep.equal([]);
-    });
-
     it('excludes the sorting definitions of other sites', () => {
       const data = createDataset({
         searchDefinitions: [
-          raw({kind: 'sorting-rule', rule_id: 'other', site_id: 'SiteCA', directions: ['up'], attribute_paths: ['']}),
+          raw({kind: 'sorting-rule-assignment', rule_id: 'other', site_id: 'SiteCA'}),
           raw({
-            kind: 'sorting-rule',
-            rule_id: 'ours',
+            kind: 'sorting-rule-assignment',
+            rule_id: 'missing',
             site_id: 'SiteUS',
             directions: ['ascending'],
             attribute_paths: [],
           }),
         ],
       });
-      expect(get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_invalid').status).to.equal('passed');
+      const selected = get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_reference');
+      expect(selected.status).to.equal('failed');
+      expect(selected.findings[0].count).to.equal(1);
+      expect(selected.findings[0].examples[0]).to.contain('missing');
       data.searchDefinitions = data.searchDefinitions.slice(0, 1);
-      expect(get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_invalid').status).to.equal('not_applicable');
+      const excluded = get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_reference');
+      expect(excluded.status).to.equal('not_assessed');
+      expect(excluded.findings).to.deep.equal([]);
     });
 
     it('creates no sorting corrections for an unknown site', () => {
       const data = createDataset({
-        searchDefinitions: [raw({kind: 'sorting-rule', rule_id: 'r', directions: ['up']})],
+        searchDefinitions: [raw({kind: 'sorting-rule-assignment', rule_id: 'r'})],
       });
-      const result = get(checkMap(data), 'config_sort_invalid');
+      const result = get(checkMap(data), 'config_sort_reference');
       expect(result.status).to.equal('not_assessed');
       expect(result.findings).to.deep.equal([]);
-      expect(get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_invalid').status).to.equal('failed');
+      expect(get(checkMap(data, {siteId: 'SiteUS'}), 'config_sort_reference').status).to.equal('failed');
     });
 
     it('needs an explicit site for a standalone file even with unrelated site metadata', () => {
@@ -307,18 +270,18 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         sites: [createSite({siteId: 'SiteUS', source: 'site.xml'})],
         searchDefinitions: [raw({kind: 'sorting-rule', rule_id: 'r', directions: ['up']})],
       });
-      expect(get(checkMap(data), 'config_sort_invalid').status).to.equal('not_assessed');
+      expect(get(checkMap(data), 'config_sort_reference').status).to.equal('not_assessed');
     });
 
     it('keeps a site sorting defect visible next to global rules for an inferred site', () => {
       const data = createDataset({
         sites: [createSite({siteId: 'SiteUS', source: 'site.zip/sites/SiteUS/site.xml'})],
         searchDefinitions: [
-          raw({kind: 'sorting-rule', scope: 'site', site_id: 'SiteUS', rule_id: 'site-rule', directions: ['up']}),
+          raw({kind: 'sorting-rule-assignment', scope: 'site', site_id: 'SiteUS', rule_id: 'site-rule'}),
           raw({kind: 'sorting-rule', scope: 'global', rule_id: 'global-rule', directions: ['ascending']}),
         ],
       });
-      const result = get(checkMap(data), 'config_sort_invalid');
+      const result = get(checkMap(data), 'config_sort_reference');
       expect(result.status).to.equal('failed');
       expect(result.findings[0].count).to.equal(1);
       expect(result.findings[0].examples[0]).to.contain('site-rule');
@@ -337,9 +300,24 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
             directions: ['ascending'],
           }),
           raw({kind: 'sorting-rule', scope: 'global', rule_id: 'global-rule', directions: ['descending']}),
+          raw({
+            kind: 'sorting-rule-assignment',
+            scope: 'site',
+            site_id: 'SiteUS',
+            category_id: 'hats',
+            rule_id: 'site-rule',
+          }),
+          raw({
+            kind: 'sorting-option',
+            scope: 'site',
+            site_id: 'SiteUS',
+            option_id: 'global',
+            rule_id: 'global-rule',
+            rule_context: 'global',
+          }),
         ],
       });
-      const result = get(checkMap(data), 'config_sort_invalid');
+      const result = get(checkMap(data), 'config_sort_reference');
       expect(result.status).to.equal('passed');
       expect(result.findings).to.deep.equal([]);
       expect(result.missingInputs).to.deep.equal([]);
@@ -353,17 +331,21 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
           raw({kind: 'sorting-rule', scope: 'global', rule_id: 'global-rule', directions: ['ascending']}),
         ],
       });
-      const result = get(checkMap(data), 'config_sort_invalid');
+      const result = get(checkMap(data), 'config_sort_reference');
       expect(result.status).to.equal('not_assessed');
       expect(result.findings).to.deep.equal([]);
-      expect(result.missingInputs.some((gap) => gap.includes('standalone'))).to.equal(true);
+      expect(result.missingInputs).to.include(
+        "Supply the selected site's sorting export, including any referenced global rules.",
+      );
     });
 
     it('preserves a site defect in a native single-site archive with a global sort file', async () => {
       const sorting = (ruleId: string, direction: string): string =>
         `<sort xmlns="${SORT_NAMESPACE}"><sorting-rule rule-id="${ruleId}">` +
         `<sorting-attributes><price><direction>${direction}</direction></price>` +
-        '</sorting-attributes></sorting-rule></sort>';
+        '</sorting-attributes></sorting-rule>' +
+        (ruleId === 'site-rule' ? '<sorting-rule-assignment category-id="hats" rule-id="missing"/>' : '') +
+        '</sort>';
       await withTempDirectory(async (directory) => {
         const file = path.join(directory, 'site.zip');
         fs.writeFileSync(
@@ -378,10 +360,10 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         expect(data.inputErrors).to.deep.equal([]);
         expect(data.dataset.sites.map((site) => site.siteId)).to.deep.equal(['SiteUS']);
         expect(data.dataset.searchDefinitions.some((rule) => rule.scope === 'global')).to.equal(true);
-        const result = get(checkMap(data.dataset), 'config_sort_invalid');
+        const result = get(checkMap(data.dataset), 'config_sort_reference');
         expect(result.status).to.equal('failed');
         expect(result.findings[0].count).to.equal(1);
-        expect(result.findings[0].examples[0]).to.contain('site-rule');
+        expect(result.findings[0].examples[0]).to.contain('missing');
         expect(result.missingInputs).to.deep.equal([]);
       });
     });
@@ -417,9 +399,10 @@ describe('operations/agentic-search-readiness/search-config-checks', () => {
         expect(data.inputErrors).to.deep.equal([]);
         expect(data.dataset.searchDefinitions[0].site_id).to.equal('SiteUS');
         expect(data.dataset.searchDefinitions[0].attribute_paths).to.deep.equal(['']);
-        const result = get(checkMap(data.dataset, {siteId: 'SiteUS'}), 'config_sort_invalid');
-        expect(result.status).to.equal('failed');
-        expect(result.findings[0].count).to.equal(2);
+        expect(data.dataset.searchDefinitions[0].directions).to.include('sideways');
+        const result = get(checkMap(data.dataset, {siteId: 'SiteUS'}), 'config_sort_reference');
+        expect(result.status).to.equal('not_applicable');
+        expect(result.findings).to.deep.equal([]);
       });
     });
   });

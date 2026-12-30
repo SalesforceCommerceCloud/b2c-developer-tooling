@@ -47,7 +47,7 @@ describe('operations/agentic-search-readiness/priorities', () => {
       for (const blocking of [false, true]) {
         for (const status of STATUSES) {
           const result = new CheckResult({
-            definition: {...definitionOf('missing_id'), blocking},
+            definition: {...definitionOf('id_emoji'), blocking},
             status,
             description: 'Observed',
           });
@@ -62,7 +62,7 @@ describe('operations/agentic-search-readiness/priorities', () => {
 
     it('exports only the active review metadata as advice', () => {
       for (const status of STATUSES) {
-        const advice = check('missing_id', status).toJson().customer_advice;
+        const advice = check('id_emoji', status).toJson().customer_advice;
         expect(new Set(Object.keys(advice)), status).to.deep.equal(
           new Set(['importance', 'potential_impact', 'action_kind']),
         );
@@ -72,13 +72,13 @@ describe('operations/agentic-search-readiness/priorities', () => {
     it('groups the report and orders findings by top-level group', () => {
       const checks: CheckResultJson[] = [
         check('id_duplicate', 'review').toJson(),
-        check('missing_id', 'review').toJson(),
+        check('id_emoji', 'review').toJson(),
       ];
       checks[0].group = 'search_and_selling';
       checks[1].group = 'product_information';
 
       const result = {checks};
-      expect(findingRows(result).map((row) => row.error_code)).to.deep.equal(['missing_id', 'id_duplicate']);
+      expect(findingRows(result).map((row) => row.error_code)).to.deep.equal(['id_emoji', 'id_duplicate']);
       const output = renderHtml(result);
       expect(output).to.contain('<h3>Improve product information</h3>');
       expect(output).to.contain('<h3>Review search and selling settings</h3>');
@@ -87,16 +87,16 @@ describe('operations/agentic-search-readiness/priorities', () => {
 
     it('resolves status overrides in check properties without changing the policy', () => {
       const cases: Array<[string, CheckStatus, null | string, string]> = [
-        ['flag_online_invalid_bool', 'failed', 'Medium', 'check_in_bm'],
-        ['flag_online_invalid_bool', 'passed', 'Medium', 'check_in_bm'],
-        ['flag_online_invalid_bool', 'review', 'Medium', 'review_in_bm'],
-        ['flag_online_invalid_bool', 'not_assessed', null, 'provide_information'],
-        ['flag_online_invalid_bool', 'partial', null, 'provide_information'],
-        ['flag_online_invalid_bool', 'not_applicable', null, 'none'],
+        ['price_tier_qty_invalid', 'failed', 'Medium', 'check_in_bm'],
+        ['price_tier_qty_invalid', 'passed', 'Medium', 'check_in_bm'],
+        ['price_tier_qty_invalid', 'review', 'Medium', 'review_in_bm'],
+        ['price_tier_qty_invalid', 'not_assessed', null, 'provide_information'],
+        ['price_tier_qty_invalid', 'partial', null, 'provide_information'],
+        ['price_tier_qty_invalid', 'not_applicable', null, 'none'],
         ['id_duplicate', 'review', 'High', 'verify_exports'],
         ['id_duplicate', 'not_assessed', null, 'provide_information'],
         ['id_duplicate', 'not_applicable', null, 'none'],
-        ['missing_id', 'failed', 'High', 'review_in_bm'],
+        ['id_emoji', 'failed', 'High', 'review_in_bm'],
       ];
       for (const [key, status, importance, actionKind] of cases) {
         const result = check(key, status);
@@ -109,8 +109,8 @@ describe('operations/agentic-search-readiness/priorities', () => {
         expect(advice.action_kind, label).to.equal(actionKind);
         expect(result.reviewPolicy, label).to.equal(policy);
       }
-      expect(definitionOf('flag_online_invalid_bool').reviewPolicy.actionKind).to.equal('check_in_bm');
-      expect(definitionOf('flag_online_invalid_bool').reviewPolicy.importance).to.equal('Medium');
+      expect(definitionOf('price_tier_qty_invalid').reviewPolicy.actionKind).to.equal('check_in_bm');
+      expect(definitionOf('price_tier_qty_invalid').reviewPolicy.importance).to.equal('Medium');
     });
 
     it('keeps inventory urgency separate from training quality', () => {
@@ -138,7 +138,7 @@ describe('operations/agentic-search-readiness/priorities', () => {
     });
 
     it('carries canonical titles to the report for existing and new checks', () => {
-      for (const key of ['missing_id', 'description_equals_name', 'content_media_only', 'content_placeholder']) {
+      for (const key of ['id_emoji', 'description_equals_name', 'content_media_only', 'content_placeholder']) {
         const definition = {...definitionOf(key), title: `Canonical title for ${key}`};
         const json = new CheckResult({
           definition,
@@ -173,7 +173,7 @@ describe('operations/agentic-search-readiness/priorities', () => {
     });
 
     it('gives blocking identifier findings their Business Manager review steps', () => {
-      for (const key of ['missing_id', 'invalid_id_format', 'id_emoji', 'id_control_char']) {
+      for (const key of ['id_emoji', 'id_control_char']) {
         const json = check(key).toJson();
         expect(json.customer_advice.action_kind, key).to.equal('review_in_bm');
         const row = findingRows({checks: [json]})[0];

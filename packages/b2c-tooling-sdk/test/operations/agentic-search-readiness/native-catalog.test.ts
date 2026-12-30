@@ -68,13 +68,9 @@ describe('search-readiness native catalog checks', () => {
     }
     expect([...failedIds].sort()).to.deep.equal(
       [
-        'missing_id',
         'id_duplicate',
-        'invalid_id_format',
         'id_emoji',
         'id_control_char',
-        'flag_online_invalid_bool',
-        'flag_searchable_invalid_bool',
         'link_self_reference',
         'link_duplicate_reference',
         'variation_graph_cycle',
@@ -240,13 +236,12 @@ describe('search-readiness native catalog checks', () => {
     const result = checksById(data);
     expect(result['product_name_missing'].status).to.equal('failed');
     expect(result['product_name_missing'].findings[0].examples).to.deep.equal(['unclassified']);
-    expect(result['missing_id'].status).to.equal('passed');
   });
 
   it('has a stable unique registry and does not treat a missing catalog as green', () => {
     const result = runCatalogChecks(createDataset());
-    expect(result).to.have.length(28);
-    expect(new Set(result.map((r) => r.errorCode)).size).to.equal(28);
+    expect(result).to.have.length(24);
+    expect(new Set(result.map((r) => r.errorCode)).size).to.equal(24);
     expect(new Set(result.map((r) => r.status))).to.deep.equal(new Set(['not_assessed']));
     for (const r of result) expect(r.toJson().error_code).to.equal(r.errorCode);
     expect(new Set(runCatalogChecks(dataset([])).map((r) => r.status))).to.deep.equal(new Set(['not_assessed']));
@@ -310,15 +305,7 @@ describe('search-readiness native catalog checks', () => {
     data.catalogs.push(createCatalog({catalogId: 'other', source: 'other.xml'}));
     data.catalogs[0].categoryIds = ['root', 'root'];
     const result = checksById(data);
-    for (const key of [
-      'invalid_id_format',
-      'flag_online_invalid_bool',
-      'flag_searchable_invalid_bool',
-      'link_self_reference',
-      'link_duplicate_reference',
-      'category_duplicate',
-      'image_path_invalid',
-    ]) {
+    for (const key of ['link_self_reference', 'link_duplicate_reference', 'category_duplicate', 'image_path_invalid']) {
       expect(result[key].status, key).to.equal('failed');
       expect(result[key].findings.length, key).to.be.greaterThan(0);
     }
@@ -361,25 +348,26 @@ describe('search-readiness native catalog checks', () => {
 
   it('accepts Unicode identifiers', () => {
     const result = checksById(dataset([product('色-é')]));
-    expect(result['missing_id'].status).to.equal('passed');
-    expect(result['invalid_id_format'].status).to.equal('passed');
+    expect(result['id_non_ascii'].status).to.equal('review');
+    expect(result['id_emoji'].status).to.equal('passed');
+    expect(result['id_control_char'].status).to.equal('passed');
   });
 
   it('does not assert the failure condition in passed summaries', () => {
     const data = dataset([product('p', {customAttributes: {color: {default: ['blue']}}})]);
     const result = checksById(data);
-    expect(result['invalid_id_format'].status).to.equal('passed');
-    expect(result['invalid_id_format'].description.startsWith('No issue found by this check')).to.equal(true);
-    expect(result['invalid_id_format'].findings).to.deep.equal([]);
-    const failed = checksById(dataset([product(' p ')]))['invalid_id_format'];
+    expect(result['id_emoji'].status).to.equal('passed');
+    expect(result['id_emoji'].description).to.equal(
+      'No matching identifier pattern found in the inspected source IDs.',
+    );
+    expect(result['id_emoji'].findings).to.deep.equal([]);
+    const failed = checksById(dataset([product('p\u{1F600}')]))['id_emoji'];
     expect(failed.status).to.equal('failed');
-    expect(failed.description).to.include('contain leading or trailing whitespace');
+    expect(failed.description).to.equal(failed.definition.description);
   });
 
-  it('counts empty, whitespace and duplicate identifiers', () => {
+  it('counts duplicate identifiers alongside empty and whitespace identifiers', () => {
     const result = checksById(dataset([product(''), product(' p '), product('p'), product('p')]));
-    expect(result['missing_id'].findings[0].count).to.equal(1);
-    expect(result['invalid_id_format'].findings[0].count).to.equal(1);
     expect(result['id_duplicate'].findings[0].count).to.equal(1);
   });
 
@@ -401,18 +389,6 @@ describe('search-readiness native catalog checks', () => {
     const result = checksById(data, {catalogIds: ['master', 'storefront']});
     expect(result['id_duplicate'].status).to.equal('passed');
     expect(result['product_name_missing'].status).to.equal('passed');
-  });
-
-  it('does not treat omitted flags as false or invalid', () => {
-    const result = checksById(dataset([product('p')]));
-    expect(result['flag_online_invalid_bool'].status).to.equal('passed');
-    expect(result['flag_searchable_invalid_bool'].status).to.equal('passed');
-  });
-
-  it('validates explicit flags without assuming online and searchable', () => {
-    const result = checksById(dataset([product('p', {online: {default: 'maybe'}, searchable: {default: 'false'}})]));
-    expect(result['flag_online_invalid_bool'].status).to.equal('failed');
-    expect(result['flag_searchable_invalid_bool'].status).to.equal('passed');
   });
 
   it('reports self reference, cycle and missing references separately', () => {
@@ -785,7 +761,6 @@ describe('search-readiness native catalog checks', () => {
       expect(result[key].status, key).to.equal('failed');
       expect(result[key].findings[0].examples, key).to.deep.equal(['variant-only']);
     }
-    expect(result['missing_id'].status).to.equal('passed');
   });
 
   it('reports a master without a name even with an omitted child', () => {
@@ -1133,8 +1108,8 @@ describe('search-readiness native catalog checks', () => {
   });
 
   it('bounds examples but keeps counts complete', () => {
-    const data = dataset(Array.from({length: 73}, (_, i) => product(` p${i} `)));
-    const result = checksById(data)['invalid_id_format'];
+    const data = dataset(Array.from({length: 73}, (_, i) => product(`p${i}\u{1F600}`)));
+    const result = checksById(data)['id_emoji'];
     expect(result.findings[0].count).to.equal(73);
     expect(result.findings[0].examples).to.have.length(10);
   });
