@@ -15,7 +15,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import {CHECK_DEFINITIONS} from './check-definitions.js';
-import {codePointLength, lstrip, roundHalfEven, sorted, strip, tupleKey, unique, type Comparable} from './compat.js';
+import {codePointLength, roundHalfEven, sorted, strip, tupleKey, unique, type Comparable} from './compat.js';
 import type {ReviewScope} from './engine.js';
 import {GROUPS, prioritySortKey} from './priorities.js';
 
@@ -648,13 +648,7 @@ export function renderSummaryHtml(result: ReportInput): string {
   return renderHtml(result);
 }
 
-/** Guards a spreadsheet cell against being read as a formula. */
-function csvCell(value: unknown): string {
-  const cell = text(value, 20_000);
-  return /^[=+\-@\t\r]/.test(lstrip(cell)) ? "'" + cell : cell;
-}
-
-/** One CSV line in the minimal-quoting style of Python's csv module, ended by CRLF. */
+/** One CSV line, with quoting, ended by CRLF. */
 function csvLine(fields: string[]): string {
   return (
     fields.map((field) => (/[",\r\n]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field)).join(',') + '\r\n'
@@ -679,12 +673,20 @@ const CHECKS_CSV_HEADER = [
   'scope_basis',
 ];
 
-/** The findings as CSV text. */
-export function renderCsv(result: ReportInput): string {
-  let output = csvLine(CHECKS_CSV_HEADER);
+/** Writes findings to a caller-owned handle and returns the bytes written. */
+export async function writeChecksCsv(
+  handle: fs.FileHandle,
+  result: ReportInput,
+  maxBytes = MAX_REPORT_BYTES,
+): Promise<number> {
+  let total = 0;
+  let line = csvLine(CHECKS_CSV_HEADER);
+  total += Buffer.byteLength(line, 'utf8');
+  if (total > maxBytes) throw new Error('The report is too large. Review a smaller export scope and try again.');
+  await handle.writeFile(line, 'utf8');
   for (const row of findingRows(result)) {
     const scope = row.affected_scope;
-    output += csvLine(
+    line = csvLine(
       [
         row.priority,
         row.error_code,
@@ -701,10 +703,13 @@ export function renderCsv(result: ReportInput): string {
         scope.unit,
         percentageLabel(scope),
         scope.basis,
-      ].map((value) => csvCell(value)),
+      ].map((value) => text(value, 20_000)),
     );
+    total += Buffer.byteLength(line, 'utf8');
+    if (total > maxBytes) throw new Error('The report is too large. Review a smaller export scope and try again.');
+    await handle.writeFile(line, 'utf8');
   }
-  return output;
+  return total;
 }
 
 const AFFECTED_FIELDS = [
@@ -721,18 +726,8 @@ const AFFECTED_FIELDS = [
   'source',
 ] as const;
 
-/** File operations that tests replace to simulate failures. */
-export interface ReportWriteOptions {
-  /** The size limit for all files together. */
-  maxReportBytes?: number;
-  /** Writes one new file, recording it in `owned`. */
-  writeFile?: (file: string, content: Buffer, owned: OwnedFile[]) => Promise<void>;
-  /** Writes the affected-identifier CSV, recording it in `owned`. */
-  writeAffectedEntities?: (file: string, rows: AffectedRowInput[], owned: OwnedFile[]) => Promise<void>;
-}
-
 /** A file this run created, identified so cleanup never removes someone else's file. */
-export interface OwnedFile {
+interface OwnedFile {
   path: string;
   device: bigint;
   inode: bigint;
@@ -745,42 +740,33 @@ async function createFile(file: string): Promise<{handle: fs.FileHandle; owned: 
   return {handle, owned: {path: file, device: identity.dev, inode: identity.ino}};
 }
 
-/** Writes one new file without replacing anything, recording it in `owned`. */
-export async function writeNewFile(file: string, content: Buffer, owned: OwnedFile[]): Promise<void> {
-  const created = await createFile(file);
-  owned.push(created.owned);
-  try {
-    await created.handle.writeFile(content);
-  } finally {
-    await created.handle.close();
-  }
-}
-
 const PRIORITY_RANK: Record<string, number> = {BLOCKING: 0, WARNING: 1};
 
-/** Streams the full repair list; the bounded HTML examples stay separate. */
-async function writeAffectedEntities(file: string, rows: AffectedRowInput[], owned: OwnedFile[]): Promise<void> {
-  const created = await createFile(file);
-  owned.push(created.owned);
-  try {
-    await created.handle.write(csvLine([...AFFECTED_FIELDS]), null, 'utf8');
-    const ordered = sorted(rows, (item) => [
-      PRIORITY_RANK[item.priority ?? ''] ?? 2,
-      String(item.title ?? ''),
-      String(item.product_id ?? ''),
-      String(item.attribute_id ?? ''),
-      String(item.locale ?? ''),
-    ]);
-    for (let start = 0; start < ordered.length; start += 1000) {
-      const chunk = ordered
-        .slice(start, start + 1000)
-        .map((row) => csvLine(AFFECTED_FIELDS.map((field) => csvCell(row[field] ?? ''))))
-        .join('');
-      await created.handle.write(chunk, null, 'utf8');
-    }
-  } finally {
-    await created.handle.close();
+/** Writes affected identifiers to a caller-owned handle and returns the bytes written. */
+async function writeAffectedEntitiesCsv(
+  handle: fs.FileHandle,
+  result: ReportInput,
+  maxBytes = MAX_REPORT_BYTES,
+): Promise<number> {
+  let total = 0;
+  let line = csvLine([...AFFECTED_FIELDS]);
+  total += Buffer.byteLength(line, 'utf8');
+  if (total > maxBytes) throw new Error('The report is too large. Review a smaller export scope and try again.');
+  await handle.writeFile(line, 'utf8');
+  const ordered = sorted(result._affected_entities ?? [], (item) => [
+    PRIORITY_RANK[item.priority ?? ''] ?? 2,
+    String(item.title ?? ''),
+    String(item.product_id ?? ''),
+    String(item.attribute_id ?? ''),
+    String(item.locale ?? ''),
+  ]);
+  for (const row of ordered) {
+    line = csvLine(AFFECTED_FIELDS.map((field) => text(row[field] ?? '', 20_000)));
+    total += Buffer.byteLength(line, 'utf8');
+    if (total > maxBytes) throw new Error('The report is too large. Review a smaller export scope and try again.');
+    await handle.writeFile(line, 'utf8');
   }
+  return total;
 }
 
 /** Removes only the files this run created and still owns. */
@@ -800,35 +786,52 @@ async function removeOwned(output: string, owned: OwnedFile[]): Promise<void> {
   }
 }
 
+/** Writes rendered text to a caller-owned handle and returns the bytes written. */
+async function writeText(handle: fs.FileHandle, content: string, maxBytes: number): Promise<number> {
+  const bytes = Buffer.byteLength(content, 'utf8');
+  if (bytes > maxBytes) throw new Error('The report is too large. Review a smaller export scope and try again.');
+  await handle.writeFile(content, 'utf8');
+  return bytes;
+}
+
+/** Renders and writes the HTML report. */
+async function writeHtml(handle: fs.FileHandle, result: ReportInput, maxBytes: number): Promise<number> {
+  return writeText(handle, renderHtml(result), maxBytes);
+}
+
+/** Writes public report data, excluding internal fields. */
+async function writeJson(handle: fs.FileHandle, result: ReportInput, maxBytes: number): Promise<number> {
+  const publicResult = Object.fromEntries(Object.entries(result).filter(([key]) => !key.startsWith('_')));
+  return writeText(handle, JSON.stringify(publicResult, null, 2) + '\n', maxBytes);
+}
+
 /**
  * Creates a new report directory and returns its path. Never replaces inputs or
  * an earlier report.
  */
-export async function writeReports(
-  result: ReportInput,
-  output: string,
-  options: ReportWriteOptions = {},
-): Promise<string> {
-  const publicResult = Object.fromEntries(Object.entries(result).filter(([key]) => !key.startsWith('_')));
-  const files: Array<[string, string]> = [
-    ['results.html', renderHtml(result)],
-    ['results.json', JSON.stringify(publicResult, null, 2) + '\n'],
-    ['checks.csv', renderCsv(result)],
+export async function writeReports(result: ReportInput, output: string): Promise<string> {
+  const files: Array<[string, (handle: fs.FileHandle, result: ReportInput, maxBytes: number) => Promise<number>]> = [
+    ['results.html', writeHtml],
+    ['results.json', writeJson],
+    ['checks.csv', writeChecksCsv],
   ];
-  const encoded = files.map(([name, content]) => [name, Buffer.from(content, 'utf8')] as const);
-  const total = encoded.reduce((sum, [, content]) => sum + content.length, 0);
-  if (total > (options.maxReportBytes ?? MAX_REPORT_BYTES)) {
-    throw new Error('The report is too large. Review a smaller export scope and try again.');
+  if (result._affected_entities !== undefined) {
+    files.push(['affected-products.csv', writeAffectedEntitiesCsv]);
   }
-  const writeFile = options.writeFile ?? writeNewFile;
-  const writeAffected = options.writeAffectedEntities ?? writeAffectedEntities;
+
   await fs.mkdir(path.dirname(output), {recursive: true});
   await fs.mkdir(output);
   const owned: OwnedFile[] = [];
+  let usedBytes = 0;
   try {
-    for (const [name, content] of encoded) await writeFile(path.join(output, name), content, owned);
-    if (result._affected_entities !== undefined) {
-      await writeAffected(path.join(output, 'affected-products.csv'), result._affected_entities, owned);
+    for (const [name, write] of files) {
+      const created = await createFile(path.join(output, name));
+      owned.push(created.owned);
+      try {
+        usedBytes += await write(created.handle, result, MAX_REPORT_BYTES - usedBytes);
+      } finally {
+        await created.handle.close();
+      }
     }
   } catch (error) {
     await removeOwned(output, owned);
