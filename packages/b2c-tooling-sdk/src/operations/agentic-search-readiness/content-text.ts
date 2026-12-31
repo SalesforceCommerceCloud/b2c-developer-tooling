@@ -9,7 +9,6 @@
  * @internal
  */
 import {decodeHTML} from 'entities';
-import {WS_CLASS, casefold, isSpace, splitWhitespace, strip} from './compat.js';
 
 export const DESCRIPTION_FIELDS: ReadonlySet<string> = new Set(['long-description', 'short-description']);
 
@@ -68,7 +67,7 @@ const PLACEHOLDERS = new Set([
   'todo',
 ]);
 const CONTROL_OR_FORMAT = /^[\p{Cc}\p{Cf}\p{Cs}]$/u;
-const STYLE_WS = new RegExp(`[${WS_CLASS}]+`, 'gu');
+const STYLE_WS = /\s+/gu;
 const HIDDEN_STYLE = /(?:^|;)(?:display:none|visibility:hidden)(?:!important)?(?:;|$)/;
 /** Elements whose content is raw text (not parsed for tags). */
 const RAW_TEXT = new Set(['script', 'style']);
@@ -117,8 +116,8 @@ class DescriptionParser {
       return;
     }
     if (BLOCK.has(tag)) this.parts.push(' ');
-    if (MEDIA.has(tag) && ['src', 'srcset'].some((key) => strip(values.get(key) ?? ''))) this.hasMedia = true;
-    if (tag === 'object' && strip(values.get('data') ?? '')) this.hasMedia = true;
+    if (MEDIA.has(tag) && ['src', 'srcset'].some((key) => (values.get(key) ?? '').trim())) this.hasMedia = true;
+    if (tag === 'object' && (values.get('data') ?? '').trim()) this.hasMedia = true;
     if (tag === 'svg' || tag === 'canvas' || (style.includes('background') && style.includes('url('))) {
       this.hasMedia = true;
     }
@@ -254,15 +253,15 @@ function feed(parser: DescriptionParser, html: string): void {
 export function descriptionContent(value: string): DescriptionContent {
   const parser = new DescriptionParser();
   feed(parser, value);
-  let text = splitWhitespace(parser.parts.join('').replace(INVISIBLE, '')).join(' ');
-  const visible = [...text].some((ch) => !isSpace(ch) && !CONTROL_OR_FORMAT.test(ch));
+  let text = parser.parts.join('').replace(INVISIBLE, '').trim().split(/\s+/u).join(' ');
+  const visible = [...text].some((ch) => !/^\s+$/u.test(ch) && !CONTROL_OR_FORMAT.test(ch));
   if (!visible) text = '';
   return {text, hasMedia: parser.hasMedia};
 }
 
 /** Only description fields use HTML rules; other values stay literal. */
 export function contentHasValue(field: string, value: string): boolean {
-  if (!DESCRIPTION_FIELDS.has(field)) return Boolean(strip(value));
+  if (!DESCRIPTION_FIELDS.has(field)) return Boolean(value.trim());
   const content = descriptionContent(value);
   return Boolean(content.text || content.hasMedia);
 }
@@ -270,7 +269,10 @@ export function contentHasValue(field: string, value: string): boolean {
 /** Exact, narrow review candidates, never a semantic quality verdict. */
 export function isPlaceholder(text: string): boolean {
   return PLACEHOLDERS.has(
-    splitWhitespace(casefold(text))
+    text
+      .toLowerCase()
+      .trim()
+      .split(/\s+/u)
       .join(' ')
       .replace(/[.!?]+$/, ''),
   );

@@ -12,7 +12,7 @@
  *
  * @internal
  */
-import {getOrCreate, repr, sortedStrings, strip, tupleKey, unique} from './compat.js';
+import {compareStrings, repr} from './utils.js';
 import {
   CHECK_DEFINITIONS,
   VARIATION_ATTRIBUTE_MISSING,
@@ -55,15 +55,20 @@ interface Dimension {
 }
 
 function dimensionKey(dimension: Dimension): string {
-  return tupleKey([
+  return JSON.stringify([
     dimension.attributeId,
     dimension.variationId,
-    dimension.allowed ? sortedStrings(dimension.allowed) : null,
+    dimension.allowed ? [...dimension.allowed].sort(compareStrings) : null,
   ]);
 }
 
 function signature(raw: VariationAttributeDefinition): string {
-  return tupleKey([raw.attribute_id, raw.variation_attribute_id, sortedStrings(raw.values), Boolean(raw.shared)]);
+  return JSON.stringify([
+    raw.attribute_id,
+    raw.variation_attribute_id,
+    [...raw.values].sort(compareStrings),
+    Boolean(raw.shared),
+  ]);
 }
 
 const INTEGER = /^[+-]?[0-9]+$/;
@@ -105,10 +110,10 @@ function resolveDimensions(
   for (const raw of declarations) {
     const attribute = raw.attribute_id;
     const variation = raw.variation_attribute_id;
-    if (!strip(attribute) || !strip(variation)) {
+    if (!attribute.trim() || !variation.trim()) {
       let example = `${product.productId}: missing attribute-id and variation-attribute-id`;
-      if (strip(attribute)) example = `${product.productId}: missing variation-attribute-id; attribute-id=${attribute}`;
-      if (strip(variation)) example = `${product.productId}: missing attribute-id; variation-attribute-id=${variation}`;
+      if (attribute.trim()) example = `${product.productId}: missing variation-attribute-id; attribute-id=${attribute}`;
+      if (variation.trim()) example = `${product.productId}: missing attribute-id; variation-attribute-id=${variation}`;
       findings.push(example);
       continue;
     }
@@ -132,13 +137,14 @@ function resolveDimensions(
       }
       values = [...shared.values];
     }
-    if (values.some((value) => !strip(value))) {
+    if (values.some((value) => !value.trim())) {
       findings.push(`${product.productId}: ${variation} has an empty allowed-value ID`);
     }
     const duplicates = [...counter(values)].filter(([, count]) => count > 1).map(([value]) => value);
     if (duplicates.length > 0) {
       findings.push(
-        `${product.productId}: ${variation} repeats allowed values ${sortedStrings(duplicates)
+        `${product.productId}: ${variation} repeats allowed values ${[...duplicates]
+          .sort(compareStrings)
           .map((value) => repr(value))
           .join(', ')}`,
       );
@@ -149,7 +155,7 @@ function resolveDimensions(
       allowed: values.length > 0 ? new Set(values) : null,
     });
   }
-  return {dimensions, findings, gaps: unique(gaps)};
+  return {dimensions, findings, gaps: [...new Set(gaps)]};
 }
 
 type VariationValue =
@@ -160,7 +166,7 @@ type VariationValue =
 const UNKNOWN: VariationValue = {state: 'unknown', value: null};
 
 function nonBlank(values: readonly string[]): string[] {
-  return values.filter((value) => strip(value) !== '');
+  return values.filter((value) => value.trim() !== '');
 }
 
 /** Resolves exported context values; metadata enum defaults are not product values. */
@@ -174,7 +180,8 @@ function resolveVariationValues(
     const attrsById = new Map<string, Product['customAttributeRecords']>();
     for (const record of product.customAttributeRecords) {
       if (requested.has(record.attributeId)) {
-        getOrCreate(attrsById, record.attributeId, () => []).push(record);
+        if (!attrsById.has(record.attributeId)) attrsById.set(record.attributeId, []);
+        attrsById.get(record.attributeId)!.push(record);
       }
     }
     return {product, attrsById};
@@ -201,14 +208,14 @@ function resolveVariationValues(
         if (matching.length === 0) matching = attrs.filter((record) => record.siteId === 'default');
         if (matching.length === 0) return UNKNOWN;
         distinctValueLists = new Map(
-          matching.map((record) => [tupleKey(nonBlank(record.values)), nonBlank(record.values)]),
+          matching.map((record) => [JSON.stringify(nonBlank(record.values)), nonBlank(record.values)]),
         );
       } else {
         // The attribute ID could not be found
         const localized = product.customAttributes.get(attributeId) ?? new Map<string, string[]>();
         observed = product.customAttributes.has(attributeId);
         distinctValueLists = new Map(
-          [...localized.values()].map((values) => [tupleKey(nonBlank(values)), nonBlank(values)]),
+          [...localized.values()].map((values) => [JSON.stringify(nonBlank(values)), nonBlank(values)]),
         );
         if (distinctValueLists.size > 1) return UNKNOWN;
       }
@@ -235,13 +242,13 @@ export function createResult(
   metrics: ScopeMetrics,
   options: {findingStatus?: 'failed' | 'review'; scopeNotes?: string[]; excludedFamilies?: string[]} = {},
 ): CheckResult {
-  const examples = sortedStrings(new Set(findings));
-  const missing = unique(gaps);
+  const examples = [...new Set(findings)].sort(compareStrings);
+  const missing = [...new Set(gaps)];
   const exclusions = options.excludedFamilies ?? [];
   const exclusionNotes =
     exclusions.length > 0
       ? [
-          `Excluded ${exclusions.length} base-product ${exclusions.length === 1 ? 'family' : 'families'} (examples: ${sortedStrings(exclusions).slice(0, 10).map(repr).join(', ')}): missing variation definitions are reported by ${VARIATION_ATTRIBUTE_MISSING.errorCode}; they are not compared here.`,
+          `Excluded ${exclusions.length} base-product ${exclusions.length === 1 ? 'family' : 'families'} (examples: ${[...exclusions].sort(compareStrings).slice(0, 10).map(repr).join(', ')}): missing variation definitions are reported by ${VARIATION_ATTRIBUTE_MISSING.errorCode}; they are not compared here.`,
         ]
       : [];
   if (exclusions.length > 0 && metrics.assessed.size === 0) missing.push(...exclusionNotes);
@@ -334,14 +341,17 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
   const siteId = dataset.selectedSiteId || (site ? site.siteId : '');
   const definitions = new Map<string, Product[]>();
   for (const catalog of catalogs) {
-    for (const product of catalog.products) getOrCreate(definitions, product.productId, () => []).push(product);
+    for (const product of catalog.products) {
+      if (!definitions.has(product.productId)) definitions.set(product.productId, []);
+      definitions.get(product.productId)!.push(product);
+    }
   }
   const definitionsOf = (productId: string): Product[] => definitions.get(productId) ?? [];
   const counts = counter(
-    catalogs.flatMap((catalog) => catalog.products.map((p) => tupleKey([p.catalogId, p.productId]))),
+    catalogs.flatMap((catalog) => catalog.products.map((p) => JSON.stringify([p.catalogId, p.productId]))),
   );
   const repeated = (product: Product): boolean =>
-    (counts.get(tupleKey([product.catalogId, product.productId])) ?? 0) > 1;
+    (counts.get(JSON.stringify([product.catalogId, product.productId])) ?? 0) > 1;
   const referencedGroupIds = new Set(
     [...definitions.values()].flatMap((products) => products.flatMap((p) => p.variationGroups)),
   );
@@ -387,8 +397,8 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
       );
   }
 
-  const baseProductIds = sortedStrings(
-    new Set(
+  const baseProductIds = [
+    ...new Set(
       catalogs.flatMap((catalog) =>
         catalog.products
           .filter(
@@ -400,7 +410,7 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
           .map((p) => p.productId),
       ),
     ),
-  );
+  ].sort(compareStrings);
   if (catalogs.length === 0 || !catalogs.some((catalog) => catalog.products.length > 0)) {
     for (const gaps of allGaps) gaps.push('Product definitions in the selected native catalogs');
   }
@@ -432,16 +442,20 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
 
     const ambiguityGaps: string[] = [];
 
-    const repeatedBaseCatalogIds = sortedStrings(new Set(baseProducts.filter(repeated).map((p) => p.catalogId)));
+    const repeatedBaseCatalogIds = [...new Set(baseProducts.filter(repeated).map((p) => p.catalogId))].sort(
+      compareStrings,
+    );
     for (const catalogId of repeatedBaseCatalogIds) {
       ambiguityGaps.push(
         `Base product ${repr(baseProductId)} appears more than once in supplied catalog ${repr(catalogId)}. Supply one matching export snapshot with one record per product ID in each catalog.`,
       );
     }
 
-    for (const groupId of sortedStrings(groups)) {
+    for (const groupId of [...groups].sort(compareStrings)) {
       const groupProducts = definitionsOf(groupId);
-      const repeatedGroupCatalogIds = sortedStrings(new Set(groupProducts.filter(repeated).map((p) => p.catalogId)));
+      const repeatedGroupCatalogIds = [...new Set(groupProducts.filter(repeated).map((p) => p.catalogId))].sort(
+        compareStrings,
+      );
 
       for (const catalogId of repeatedGroupCatalogIds) {
         ambiguityGaps.push(
@@ -457,7 +471,7 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
     }
 
     const metadataSignatures = new Set(
-      declarations.map((p) => sortedStrings(p.variationAttributes.map(signature)).join('\u0000')),
+      declarations.map((p) => [...p.variationAttributes.map(signature)].sort(compareStrings).join('\u0000')),
     );
     if (metadataSignatures.size > 1) {
       ambiguityGaps.push(
@@ -494,7 +508,7 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
     const resolvedFindings = resolved.flatMap((r) => r.findings);
     const resolvedGaps = resolved.flatMap((r) => r.gaps);
     const dimensionSets = new Set(
-      resolved.map((r) => sortedStrings(new Set(r.dimensions.map(dimensionKey))).join('\u0000')),
+      resolved.map((r) => [...new Set(r.dimensions.map(dimensionKey))].sort(compareStrings).join('\u0000')),
     );
     if (dimensionSets.size > 1) {
       for (const gaps of familyGaps) {
@@ -545,12 +559,12 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
     const selected = new Map<string, Map<string, string>>();
     const attributeIds = dimensions.map((dimension) => dimension.attributeId);
     let baseVariationValues: Map<string, VariationValue> | undefined;
-    for (const childId of sortedStrings(new Set([...variants, ...groups]))) {
+    for (const childId of [...new Set([...variants, ...groups])].sort(compareStrings)) {
       if (scope.offline.has(childId)) continue;
 
       const isGroup = groups.has(childId);
       const children = definitionsOf(childId);
-      const repeatedCatalogIds = sortedStrings(new Set(children.filter(repeated).map((p) => p.catalogId)));
+      const repeatedCatalogIds = [...new Set(children.filter(repeated).map((p) => p.catalogId))].sort(compareStrings);
 
       if (children.length === 0) {
         for (const gaps of familyValueGaps) {
@@ -658,11 +672,13 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
       }
     }
     const combinations = new Map<string, {combination: string[]; ids: string[]}>();
-    for (const variantId of sortedStrings([...variants].filter((v) => !scope.offline.has(v)))) {
+    for (const variantId of [...[...variants].filter((v) => !scope.offline.has(v))].sort(compareStrings)) {
       const values = selected.get(variantId) ?? new Map<string, string>();
       if (dimensions.every((dimension) => values.has(dimension.attributeId))) {
         const combination = dimensions.map((dimension) => values.get(dimension.attributeId)!);
-        getOrCreate(combinations, tupleKey(combination), () => ({combination, ids: []})).ids.push(variantId);
+        const key = JSON.stringify(combination);
+        if (!combinations.has(key)) combinations.set(key, {combination, ids: []});
+        combinations.get(key)!.ids.push(variantId);
       }
     }
     if ([...combinations.values()].reduce((total, entry) => total + entry.ids.length, 0) > 1) {
@@ -684,10 +700,10 @@ export function runVariationChecks(dataset: Dataset): CheckResult[] {
           dimensions.map((dimension, index) => `${dimension.variationId}=${repr(combination[index])}`).join(', '),
       );
     }
-    for (const groupId of sortedStrings([...groups].filter((g) => !scope.offline.has(g)))) {
+    for (const groupId of [...[...groups].filter((g) => !scope.offline.has(g))].sort(compareStrings)) {
       const groupValues = selected.get(groupId) ?? new Map<string, string>();
       const members = new Set(definitionsOf(groupId).flatMap((p) => p.variants));
-      for (const variantId of sortedStrings([...members].filter((m) => !scope.offline.has(m)))) {
+      for (const variantId of [...[...members].filter((m) => !scope.offline.has(m))].sort(compareStrings)) {
         const memberValues = selected.get(variantId) ?? new Map<string, string>();
         for (const [attribute, restricted] of groupValues) {
           const memberValue = memberValues.get(attribute);

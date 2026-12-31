@@ -19,8 +19,8 @@ import {
   PRICE_PARENT_MISSING,
   PRICE_BASE_QTY_ONE_MISSING,
 } from './check-definitions.js';
-import {repr, sortedStrings, strip, tupleKey, unique} from './compat.js';
-import {compareDecimal, decimalKey, parseDecimal, type Decimal} from './decimal.js';
+import {compareStrings, repr} from './utils.js';
+import {parseDecimal} from './decimal.js';
 import {
   CheckResult,
   scopeSite,
@@ -33,88 +33,24 @@ import {
 } from './model.js';
 import {ScopeMetrics} from './scope-metrics.js';
 
-/** A decimal as written, with the sign of zero kept so that it prints as it was exported. */
-interface WrittenDecimal {
-  negative: boolean;
-  value: Decimal;
-}
-
-/** Value of a Unicode decimal digit: digit blocks are runs of ten that start at zero. */
-function digitValue(char: string): number {
-  let index = 0;
-  let code = char.codePointAt(0)!;
-  while (code > 0 && /^\p{Nd}$/u.test(String.fromCodePoint(code - 1)) && index < 9) {
-    code -= 1;
-    index += 1;
-  }
-  return index;
-}
-
-/**
- * Parses a finite decimal the way an exact decimal type accepts text: surrounding whitespace, underscores
- * and non-ASCII decimal digits are tolerated. Infinities and NaN are not numbers here.
- */
-function parseWrittenDecimal(text: string): null | WrittenDecimal {
-  const ascii = strip(text)
-    .replace(/\p{Nd}/gu, (char) => String(digitValue(char)))
-    .replaceAll('_', '');
-  const value = parseDecimal(ascii);
-  return value ? {negative: ascii.startsWith('-'), value} : null;
-}
-
-/** Scientific string form of a decimal, with its original digits and exponent (`1.0`, `1E+2`, `-0`). */
-function decimalToString({negative, value}: WrittenDecimal): string {
-  const digits = (value.coefficient < 0n ? -value.coefficient : value.coefficient).toString();
-  const leftDigits = value.exponent + digits.length;
-  const dotPlace = value.exponent <= 0 && leftDigits > -6 ? leftDigits : 1;
-  let whole: string;
-  let fraction: string;
-  if (dotPlace <= 0) {
-    whole = '0';
-    fraction = `.${'0'.repeat(-dotPlace)}${digits}`;
-  } else if (dotPlace >= digits.length) {
-    whole = digits + '0'.repeat(dotPlace - digits.length);
-    fraction = '';
-  } else {
-    whole = digits.slice(0, dotPlace);
-    fraction = `.${digits.slice(dotPlace)}`;
-  }
-  const exponent =
-    leftDigits === dotPlace ? '' : `E${leftDigits - dotPlace >= 0 ? '+' : '-'}${Math.abs(leftDigits - dotPlace)}`;
-  return `${negative ? '-' : ''}${whole}${fraction}${exponent}`;
-}
-
-const ONE: Decimal = {coefficient: 1n, exponent: 0};
-const ZERO: Decimal = {coefficient: 0n, exponent: 0};
-
-/**
- * Parses an exported quantity or amount; null unless it is a finite number.
- *
- * Deviation: exponents beyond the safe integer range are rejected by the shared decimal parser, while the
- * reference accepts them up to about 1e18.
- */
-function number(value: string): Decimal | null {
-  return parseWrittenDecimal(value)?.value ?? null;
-}
-
 const BOOLEAN_FLAGS = new Set(['true', 'false', '0', '1']);
 
 /**
  * The identity of a price entry (product, numeric quantity, validity dates) and how its quantity is written.
- * Numerically equal quantities such as "1", "1.0" and "1E0" share one identity.
+ * Quantities such as "1" and "1.0" share one identity using JavaScript number precision.
  */
 export function priceEntryKey(entry: Partial<PricebookEntry>): {display: string; key: string; productId: string} {
   const quantity = entry.quantity ?? '';
-  const numeric = parseWrittenDecimal(quantity);
+  const numeric = parseDecimal(quantity);
   const productId = entry.product_id ?? '';
   return {
-    key: tupleKey([
+    key: JSON.stringify([
       productId,
-      numeric ? ['number', decimalKey(numeric.value)] : ['text', quantity],
+      numeric !== null ? ['number', String(numeric)] : ['text', quantity],
       entry.online_from ?? '',
       entry.online_to ?? '',
     ]),
-    display: numeric ? decimalToString(numeric) : quantity,
+    display: numeric !== null ? quantity.trim() : quantity,
     productId,
   };
 }
@@ -144,8 +80,8 @@ export function createResult(
     metrics?: ScopeMetrics;
   } = {},
 ): CheckResult {
-  const distinctExamples = unique(examples);
-  const missingInputs = unique(options.missingInputs ?? []);
+  const distinctExamples = [...new Set(examples)];
+  const missingInputs = [...new Set(options.missingInputs ?? [])];
   const available = options.available ?? true;
   const status: CheckStatus = !available ? 'not_assessed' : distinctExamples.length > 0 ? 'failed' : 'passed';
   const descriptions: Record<string, string> = {
@@ -203,7 +139,7 @@ export function runInventoryChecks(dataset: Dataset): CheckResult[] {
       counts.set(productId, (counts.get(productId) ?? 0) + 1);
     }
     for (const [productId, count] of counts) {
-      if (strip(productId)) duplicateMetrics.inspect([inventory.source, inventory.listId, productId]);
+      if (productId.trim()) duplicateMetrics.inspect([inventory.source, inventory.listId, productId]);
       if (productId && count > 1) {
         duplicates.push(`${inventory.listId}: ${productId} (${count} records in ${inventory.source})`);
         duplicateMetrics.flag([inventory.source, inventory.listId, productId], {
@@ -281,9 +217,9 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
       const entryKey = [book.source, book.pricebookId, index];
       const rawQuantity = entry.quantity ?? '';
       if (!rawQuantity) quantityOmitted = true;
-      const quantity = rawQuantity ? number(rawQuantity) : null;
+      const quantity = rawQuantity ? parseDecimal(rawQuantity) : null;
       if (rawQuantity) quantitiesMetrics.inspect(entryKey, {attributeId: 'quantity'});
-      if (rawQuantity && (quantity === null || compareDecimal(quantity, ZERO) <= 0)) {
+      if (rawQuantity && (quantity === null || quantity <= 0)) {
         quantities.push(`${book.pricebookId}/${productId}: quantity=${repr(rawQuantity)}`);
         quantitiesMetrics.flag(entryKey, {attributeId: 'quantity', productId, source: book.source});
       }
@@ -340,7 +276,7 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
   for (const book of priceBooks) idCounts.set(book.pricebookId, (idCounts.get(book.pricebookId) ?? 0) + 1);
   const byId = new Map<string, Pricebook>();
   for (const book of priceBooks) if (idCounts.get(book.pricebookId) === 1) byId.set(book.pricebookId, book);
-  const ambiguous = sortedStrings([...idCounts].filter(([, count]) => count > 1).map(([id]) => id));
+  const ambiguous = [...[...idCounts].filter(([, count]) => count > 1).map(([id]) => id)].sort(compareStrings);
   const cycleMissing =
     missing.length > 0
       ? missing
@@ -361,18 +297,18 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
     }
   }
   checks.push(
-    createResult(PRICE_PARENT_CYCLE, sortedStrings(cycles), {
+    createResult(PRICE_PARENT_CYCLE, [...cycles].sort(compareStrings), {
       missingInputs: cycleMissing,
       available: present && (ambiguous.length === 0 || cycles.size > 0),
     }),
   );
 
   // price_parent_missing
-  const unresolved = sortedStrings(
-    priceBooks
+  const unresolved = [
+    ...priceBooks
       .filter((book) => book.parentId && !idCounts.has(book.parentId))
       .map((book) => `${book.pricebookId}: parent ${book.parentId}`),
-  );
+  ].sort(compareStrings);
   checks.push(createResult(PRICE_PARENT_MISSING, unresolved, {missingInputs: missing, available: present}));
 
   // price_base_qty_one_missing
@@ -398,7 +334,7 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
     const keys = counter(entries.map(priceEntryKey), (entry) => entry.key);
     for (const entry of entries) {
       const productId = entry.product_id ?? '';
-      if (!strip(productId)) {
+      if (!productId.trim()) {
         coverageMissing.push(`${bookId}: price entries without a product ID cannot establish a product population`);
         continue;
       }
@@ -417,10 +353,10 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
       } else if (kind !== 'amount') {
         entryGaps.push('Unsupported native price representation needs an adapter');
       }
-      const quantity = number(entry.quantity ?? '');
+      const quantity = parseDecimal(entry.quantity ?? '');
       if (!entry.quantity) {
         entryGaps.push('Confirm omitted native quantity semantics before unit-tier coverage');
-      } else if (quantity === null || compareDecimal(quantity, ZERO) <= 0) {
+      } else if (quantity === null || quantity <= 0) {
         entryGaps.push('Valid positive numeric price quantities are required for unit-tier coverage');
       }
       const start = activationDate(entry.online_from ?? '');
@@ -444,8 +380,8 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
         entryGaps.length === 0 &&
         kind === 'amount' &&
         quantity !== null &&
-        compareDecimal(quantity, ONE) === 0 &&
-        number(entry.amount ?? '') !== null &&
+        quantity === 1 &&
+        parseDecimal(entry.amount ?? '') !== null &&
         (startDate === null || compareInstants(startDate, timestamp) <= 0) &&
         (endDate === null || compareInstants(timestamp, endDate) <= 0)
       ) {
@@ -470,8 +406,8 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
     }
     const population = new Set(chain.flatMap((parent) => [...productGaps.get(parent)!.keys()]));
     const currentProducts = new Set(chain.flatMap((parent) => [...validProducts.get(parent)!]));
-    for (const productId of sortedStrings(population)) {
-      const gaps = unique(chain.flatMap((parent) => productGaps.get(parent)!.get(productId) ?? []));
+    for (const productId of [...population].sort(compareStrings)) {
+      const gaps = [...new Set(chain.flatMap((parent) => productGaps.get(parent)!.get(productId) ?? []))];
       if (gaps.length > 0) {
         coverageMissing.push(...gaps.map((gap) => `${bookId}/${productId}: ${gap}`));
         continue;

@@ -949,9 +949,9 @@ describe('search-readiness native catalog checks', () => {
     expect(result.findings).to.deep.equal([
       {
         examples: [
-          "catalog/p: view=large, locale=en-us, path='javascript:bad'",
-          "catalog/p: view=large, locale=fr-fr, path='javascript:bad'",
-          "catalog/p: view=small, locale=(unspecified), path='javascript:other'",
+          'catalog/p: view=large, locale=en-us, path="javascript:bad"',
+          'catalog/p: view=large, locale=fr-fr, path="javascript:bad"',
+          'catalog/p: view=small, locale=(unspecified), path="javascript:other"',
         ],
         count: 3,
       },

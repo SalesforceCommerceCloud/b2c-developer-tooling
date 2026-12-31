@@ -12,19 +12,14 @@
  * on ASCII values. Other constructs and non-ASCII inputs stay unassessed rather
  * than guessing Business Manager's behavior.
  *
- * The reference implementation of this check translated the pattern to Python's
- * `re` syntax. To accept exactly the same subset and give the same answers, the
- * translation here produces that same intermediate text first, and a small
- * parser that follows Python's `re` rules then turns it into an equivalent
- * JavaScript regular expression. Evaluation runs in a worker thread that is
- * terminated when it exceeds its time budget, so a catastrophic pattern cannot
- * block the caller.
+ * Supported Java constructs are normalized, parsed and emitted as a JavaScript
+ * regular expression with whole-value semantics. Evaluation runs in a worker
+ * thread that is terminated when it exceeds its time budget, so a catastrophic
+ * pattern cannot block the caller.
  *
  * @internal
  */
 import {Worker} from 'node:worker_threads';
-
-import {codePointLength} from './compat.js';
 
 /** One result per pattern and value pair: whether the value matches in full, or `null` with the reason it is unknown. */
 export interface PatternAnswer {
@@ -45,7 +40,7 @@ export interface PatternLimits {
   totalTimeoutMs: number;
 }
 
-/** The default budgets, which match the reference implementation. */
+/** Default input and execution safety budgets. */
 export const DEFAULT_PATTERN_LIMITS: Readonly<PatternLimits> = {
   maxPairs: 20_000,
   maxPattern: 8192,
@@ -93,9 +88,6 @@ const BATCH_FAILED = 'The local pattern engine could not complete this batch. No
 const NOT_STARTED = 'The local pattern engine could not be started. Check the tool download and runtime installation.';
 const CANNOT_EVALUATE = 'The local pattern engine could not evaluate this pattern safely.';
 
-/** The deepest group nesting the reference regular expression compiler accepted before it ran out of recursion. */
-const MAX_GROUP_DEPTH = 495;
-
 const ASCII_ONLY = /^[\x00-\x7f]*$/;
 const FLAG_PREFIX = /^\(\?([is]+)\)/;
 const QUANTIFIER = /^\{([0-9]{1,6})(?:,([0-9]{0,6}))?\}/;
@@ -103,29 +95,19 @@ const HEX = /^[0-9a-fA-F]+$/;
 /** A UTF-16 surrogate without its pair, which has no UTF-8 encoding. */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const ALNUM = /^[A-Za-z0-9]$/;
-const DIGIT = /^[0-9]$/;
-/** Characters that Python's `re.escape` escapes. */
-const ESCAPED_BY_PYTHON = '()[]{}?*+-|^$\\.&~# \t\n\r\v\f';
-const NON_BOUNDARY = String.raw`(?:(?<=\w)(?=\w)|(?<!\w)(?!\w))`;
 const NO_LINE_TERMINATOR = String.raw`[^\n\r\x85\u2028\u2029]`;
 
-function escapeLiteral(text: string): string {
-  let result = '';
-  for (const ch of text) result += ESCAPED_BY_PYTHON.includes(ch) ? `\\${ch}` : ch;
-  return result;
-}
-
-/** A pattern translated to the reference's regular expression syntax. */
-interface Intermediate {
+/** Supported Java syntax with quoting and dot behavior made explicit. */
+interface NormalizedPattern {
   text: string;
   ignoreCase: boolean;
 }
 
 /**
- * Translates only a documented intersection of Java and the reference syntax.
+ * Normalizes only the supported Java subset.
  * Returns null for anything outside it.
  */
-function translateToIntermediate(patternText: string, value: string): Intermediate | null {
+function normalizeJavaPattern(patternText: string, value: string): NormalizedPattern | null {
   if (!ASCII_ONLY.test(patternText) || !ASCII_ONLY.test(value)) return null;
   let pattern = patternText;
   let ignoreCase = false;
@@ -148,20 +130,15 @@ function translateToIntermediate(patternText: string, value: string): Intermedia
       if (escaped === 'Q') {
         const found = pattern.indexOf('\\E', position + 2);
         const end = found < 0 ? pattern.length : found;
-        output.push(escapeLiteral(pattern.slice(position + 2, end)));
+        output.push(...Array.from(pattern.slice(position + 2, end), (literal) => emitCode(literal.charCodeAt(0))));
         if (inClass) classItems += end - position - 2;
         position = end + (end < pattern.length ? 2 : 0);
         continue;
       }
       if ('dDsSwWtnrfa'.includes(escaped) || '\\.^$|?*+()[]{}-/'.includes(escaped)) {
         output.push(`\\${escaped}`);
-      } else if (escaped === 'B' && !inClass) {
-        // Spell out the ASCII non-boundary so that it also holds on the empty string.
-        output.push(NON_BOUNDARY);
-      } else if ((escaped === 'b' || escaped === 'A') && !inClass) {
+      } else if ('bBAz'.includes(escaped) && !inClass) {
         output.push(`\\${escaped}`);
-      } else if (escaped === 'z' && !inClass) {
-        output.push(String.raw`\Z`);
       } else if (escaped === 'e') {
         output.push(String.raw`\x1b`);
       } else if (escaped === 'x' || escaped === 'u') {
@@ -220,8 +197,7 @@ function translateToIntermediate(patternText: string, value: string): Intermedia
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The intermediate text follows the reference regular expression syntax. Parsing it with that syntax's rules keeps
-// the accepted subset identical, including its errors for repeated quantifiers, repeated assertions and bad ranges.
+// Parse the supported Java grammar before emitting JavaScript so syntax differences cannot silently change matches.
 // ---------------------------------------------------------------------------------------------------------------
 
 type ClassItem =
@@ -231,10 +207,10 @@ type ClassItem =
 
 type RegexNode =
   | {kind: 'any'}
-  | {kind: 'assertion'; name: 'boundary' | 'end' | 'start'}
+  | {kind: 'assertion'; name: 'boundary' | 'end' | 'nonBoundary' | 'start'}
   | {kind: 'category'; name: string}
   | {kind: 'class'; items: ClassItem[]; negate: boolean}
-  | {kind: 'group'; look: '' | '!' | '<!' | '<=' | '='; alternatives: RegexNode[][]}
+  | {kind: 'group'; alternatives: RegexNode[][]}
   | {kind: 'literal'; code: number}
   | {kind: 'repeat'; item: RegexNode; lazy: boolean; max: null | number; min: number};
 
@@ -250,9 +226,8 @@ const SIMPLE_ESCAPES = new Map<string, number>([
 ]);
 const CATEGORY_ESCAPES = new Set(['d', 'D', 's', 'S', 'w', 'W']);
 
-class IntermediateParser {
+class JavaPatternParser {
   private position = 0;
-  private depth = 0;
 
   constructor(private readonly text: string) {}
 
@@ -301,8 +276,9 @@ class IntermediateParser {
     const escaped = this.text[this.position];
     this.position += 1;
     if (escaped === 'A') return {kind: 'assertion', name: 'start'};
-    if (escaped === 'Z') return {kind: 'assertion', name: 'end'};
+    if (escaped === 'z') return {kind: 'assertion', name: 'end'};
     if (escaped === 'b') return {kind: 'assertion', name: 'boundary'};
+    if (escaped === 'B') return {kind: 'assertion', name: 'nonBoundary'};
     if (CATEGORY_ESCAPES.has(escaped)) return {kind: 'category', name: escaped};
     return {kind: 'literal', code: this.parseLiteralEscape(escaped)};
   }
@@ -322,7 +298,6 @@ class IntermediateParser {
     const escaped = this.text[this.position];
     this.position += 1;
     if (CATEGORY_ESCAPES.has(escaped)) return {kind: 'category', name: escaped};
-    if (escaped === 'b') return {kind: 'literal', code: 8};
     return {kind: 'literal', code: this.parseLiteralEscape(escaped)};
   }
 
@@ -362,67 +337,38 @@ class IntermediateParser {
     if (ch === '?') max = 1;
     else if (ch === '+') min = 1;
     else if (ch === '{') {
-      if (this.text[this.position] === '}') {
-        nodes.push({kind: 'literal', code: 123});
-        return;
-      }
-      const start = this.position;
-      let low = '';
-      let high = '';
-      while (DIGIT.test(this.text[this.position] ?? '')) low += this.text[this.position++];
-      if (this.text[this.position] === ',') {
-        this.position += 1;
-        while (DIGIT.test(this.text[this.position] ?? '')) high += this.text[this.position++];
-      } else {
-        high = low;
-      }
-      if (this.text[this.position] !== '}') {
-        nodes.push({kind: 'literal', code: 123});
-        this.position = start;
-        return;
-      }
-      this.position += 1;
-      if (low) min = Number(low);
-      if (high) {
-        max = Number(high);
-        if (max < min) throw new RegexSyntaxError('min repeat greater than max repeat');
-      }
+      const quantifier = this.text.slice(this.position - 1).match(QUANTIFIER);
+      if (!quantifier) throw new RegexSyntaxError('invalid repetition');
+      this.position += quantifier[0].length - 1;
+      min = Number(quantifier[1]);
+      max = quantifier[2] === undefined ? min : quantifier[2] === '' ? null : Number(quantifier[2]);
+      if (max !== null && max < min) throw new RegexSyntaxError('min repeat greater than max repeat');
     }
     const item = nodes.at(-1);
-    if (!item || item.kind === 'assertion') throw new RegexSyntaxError('nothing to repeat');
-    if (item.kind === 'repeat') throw new RegexSyntaxError('multiple repeat');
+    if (!item) throw new RegexSyntaxError('nothing to repeat');
+    if (item.kind === 'repeat' && ch !== '{') throw new RegexSyntaxError('multiple repeat');
     let lazy = false;
     if (this.text[this.position] === '?') {
       lazy = true;
       this.position += 1;
     } else if (this.text[this.position] === '+') {
-      // Deviation: a possessive quantifier can only appear here through an empty quotation
+      // A possessive quantifier can only appear here through an empty quotation
       // between two quantifier characters. JavaScript has no equivalent, so it stays unsupported.
       throw new RegexSyntaxError('possessive repeat');
     }
-    nodes[nodes.length - 1] = {kind: 'repeat', item, min, max, lazy};
+    // Java consumes additional counted quantifiers without applying them to the existing repetition.
+    if (item.kind !== 'repeat') nodes[nodes.length - 1] = {kind: 'repeat', item, min, max, lazy};
   }
 
   private parseGroup(): RegexNode {
-    let look: '' | '!' | '<!' | '<=' | '=' = '';
     if (this.text[this.position] === '?') {
-      this.position += 1;
-      const kind = this.text[this.position];
-      this.position += 1;
-      if (kind === ':') look = '';
-      else if (kind === '=' || kind === '!') look = kind;
-      else if (kind === '<' && (this.text[this.position] === '=' || this.text[this.position] === '!')) {
-        look = this.text[this.position] === '=' ? '<=' : '<!';
-        this.position += 1;
-      } else throw new RegexSyntaxError('unsupported group extension');
+      if (this.text[this.position + 1] !== ':') throw new RegexSyntaxError('unsupported group extension');
+      this.position += 2;
     }
-    this.depth += 1;
-    if (this.depth > MAX_GROUP_DEPTH) throw new RegexSyntaxError('too deeply nested');
     const alternatives = this.parseAlternatives();
-    this.depth -= 1;
     if (this.text[this.position] !== ')') throw new RegexSyntaxError('missing ), unterminated subpattern');
     this.position += 1;
-    return {kind: 'group', look, alternatives};
+    return {kind: 'group', alternatives};
   }
 }
 
@@ -448,13 +394,19 @@ function emitNode(node: RegexNode): string {
     case 'any':
       return '[^]';
     case 'assertion':
-      return node.name === 'start' ? '^' : node.name === 'end' ? '$' : String.raw`\b`;
+      return node.name === 'start'
+        ? '^'
+        : node.name === 'end'
+          ? '(?![^])'
+          : node.name === 'nonBoundary'
+            ? String.raw`\B`
+            : String.raw`\b`;
     case 'category':
       return `\\${node.name}`;
     case 'class':
       return `[${node.negate ? '^' : ''}${node.items.map(emitClassItem).join('')}]`;
     case 'group':
-      return `(?${node.look || ':'}${emitAlternatives(node.alternatives)})`;
+      return `(?:${emitAlternatives(node.alternatives)})`;
     case 'literal':
       return emitCode(node.code);
     case 'repeat': {
@@ -463,7 +415,8 @@ function emitNode(node: RegexNode): string {
       else if (node.min === 1 && node.max === null) quantifier = '+';
       else if (node.min === 0 && node.max === 1) quantifier = '?';
       else quantifier = `{${node.min}${node.max === node.min ? '' : `,${node.max ?? ''}`}}`;
-      return `${emitNode(node.item)}${quantifier}${node.lazy ? '?' : ''}`;
+      const item = emitNode(node.item);
+      return `${node.item.kind === 'assertion' ? `(?:${item})` : item}${quantifier}${node.lazy ? '?' : ''}`;
     }
   }
 }
@@ -480,14 +433,14 @@ export interface PortablePattern {
  * source when the pattern is portable text that the regular expression syntax rejects.
  */
 export function translatePortable(pattern: string, value: string): PortablePattern | null {
-  const intermediate = translateToIntermediate(pattern, value);
-  if (!intermediate) return null;
-  const flags = intermediate.ignoreCase ? 'i' : '';
+  const normalized = normalizeJavaPattern(pattern, value);
+  if (!normalized) return null;
+  const flags = normalized.ignoreCase ? 'i' : '';
   try {
-    const alternatives = new IntermediateParser(intermediate.text).parse();
-    return {source: `^(?:${emitAlternatives(alternatives)})$`, flags};
+    const alternatives = new JavaPatternParser(normalized.text).parse();
+    return {source: `^(?:${emitAlternatives(alternatives)})(?![^])`, flags};
   } catch (error) {
-    if (error instanceof RegexSyntaxError) return {source: null, flags};
+    if (error instanceof RegexSyntaxError || error instanceof RangeError) return {source: null, flags};
     throw error;
   }
 }
@@ -601,7 +554,7 @@ export async function validatePatterns(
       continue;
     }
     const [pattern, value] = pair;
-    if (codePointLength(pattern) > limits.maxPattern || codePointLength(value) > limits.maxValue) {
+    if ([...pattern].length > limits.maxPattern || [...value].length > limits.maxValue) {
       answers[index] = {matched: null, reason: 'The exported pattern or value exceeds the local validation limit.'};
       continue;
     }

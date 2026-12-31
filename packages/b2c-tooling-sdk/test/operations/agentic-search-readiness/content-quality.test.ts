@@ -92,6 +92,10 @@ describe('search-readiness content text', () => {
     expect(isPlaceholder('TODO notebook with checklist pages')).to.equal(false);
     expect(isPlaceholder('N/A')).to.equal(false);
   });
+
+  it('does not fold Unicode variants into placeholder text', () => {
+    expect(isPlaceholder('de\u017fcription goes here')).to.equal(false);
+  });
 });
 
 describe('search-readiness content quality', () => {

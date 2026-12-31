@@ -12,7 +12,7 @@
  * @internal
  */
 
-import {getOrCreate, repr, sorted, stableStringify} from './compat.js';
+import {repr, sorted, stableStringify} from './utils.js';
 import {scopeSite, type Dataset, type SearchDefinition, type SortInstruction} from './model.js';
 
 const SORT_KINDS = new Set([
@@ -77,16 +77,19 @@ export class SortingConfiguration {
     }
     const sources = new Map<string, Set<string>>();
     for (const definition of this.definitions) {
-      getOrCreate(sources, definition.scope, () => new Set()).add(definition.source ?? '');
+      if (!sources.has(definition.scope)) sources.set(definition.scope, new Set());
+      sources.get(definition.scope)!.add(definition.source ?? '');
     }
     for (const source of dataset.searchConfigSources) {
       const scope = source.scope ?? 'unknown';
       if (scope === 'global' || (scope === 'site' && source.site_id === this.siteId)) {
         this.sourceScopes.add(scope);
-        getOrCreate(sources, scope, () => new Set()).add(source.source ?? '');
+        if (!sources.has(scope)) sources.set(scope, new Set());
+        sources.get(scope)!.add(source.source ?? '');
       } else if (scope === 'unknown' && selectedSiteId) {
         this.sourceScopes.add('site');
-        getOrCreate(sources, 'site', () => new Set()).add(source.source ?? '');
+        if (!sources.has('site')) sources.set('site', new Set());
+        sources.get('site')!.add(source.source ?? '');
       }
     }
     for (const [scope, files] of sources) {

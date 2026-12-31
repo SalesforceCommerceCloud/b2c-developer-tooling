@@ -12,7 +12,7 @@
  * @internal
  */
 
-import {repr, sortedStrings, stableStringify, strip} from './compat.js';
+import {compareStrings, repr, stableStringify} from './utils.js';
 import {CONFIG_REFINEMENT_INVALID, CONFIG_SORT_REFERENCE} from './check-definitions.js';
 import {
   CheckResult,
@@ -60,7 +60,7 @@ export function createResult(
       'No structural issue found in the explicitly exported settings inspected by this check. Required configuration, inheritance and runtime behavior are not established.',
     not_applicable: 'No applicable definitions were present in the confirmed exported configuration scope.',
   }[status];
-  const sortedExamples = status === 'not_assessed' ? [] : sortedStrings(new Set(examples));
+  const sortedExamples = status === 'not_assessed' ? [] : [...new Set(examples)].sort(compareStrings);
   return new CheckResult({
     definition,
     status,
@@ -107,7 +107,7 @@ export function runSearchConfigChecks(dataset: Dataset): CheckResult[] {
       if (!REFINEMENT_TYPES.has(refinementType)) {
         refinementExamples.push(`${label}: unsupported type ${repr(refinementType)}`);
       }
-      if (refinementType === 'attribute' && !strip(attributeId)) {
+      if (refinementType === 'attribute' && !attributeId.trim()) {
         refinementExamples.push(`${label}: attribute refinement has no attribute ID`);
       }
       if (kind === 'refinement-definition') {
@@ -195,7 +195,7 @@ function sortingReferenceCheck(dataset: Dataset): CheckResult {
         const {source: _source, ...rest} = candidate;
         members.add(stableStringify(rest));
       }
-      versions.add(JSON.stringify(sortedStrings(members)));
+      versions.add(JSON.stringify([...members].sort(compareStrings)));
     }
     if (versions.size > 1 || [...versions].some((version) => (JSON.parse(version) as string[]).length > 1)) {
       referenceGaps.push(`${label}: exported files have conflicting reference snapshots.`);
@@ -209,7 +209,7 @@ function sortingReferenceCheck(dataset: Dataset): CheckResult {
     if (resolved.state === 'missing') referenceExamples.push(`${label}: not found in supplied exports`);
     else referenceGaps.push(...resolved.gaps);
   }
-  const examples = sortedStrings(new Set(referenceExamples));
+  const examples = [...new Set(referenceExamples)].sort(compareStrings);
   const gaps = [...new Set(referenceGaps)];
   let status: 'failed' | 'not_applicable' | 'not_assessed' | 'passed';
   if (examples.length > 0) status = 'failed';

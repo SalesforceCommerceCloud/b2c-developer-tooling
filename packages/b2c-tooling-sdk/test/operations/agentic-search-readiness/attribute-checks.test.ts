@@ -833,11 +833,20 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
       expect(checks['attribute_value_not_allowed'].status).to.equal('passed');
     });
 
+    it('compares zero numerically for enum-of-int', async () => {
+      const checks = await assess(
+        '<attribute-definition attribute-id="f"><type>enum-of-int</type><value-definitions>' +
+          '<value-definition><value>0</value></value-definition></value-definitions></attribute-definition>',
+        single('00'),
+      );
+      expect(checks['attribute_value_not_allowed'].status).to.equal('passed');
+    });
+
     it('previews at most five allowed values in an invalid enum message', async () => {
       const cases: Array<[string[], string]> = [
-        [['red'], "'red'"],
-        [['e', 'c', 'a', 'd', 'b'], "'a', 'b', 'c', 'd', 'e'"],
-        [['f', 'e', 'd', 'c', 'b', 'a'], "'a', 'b', 'c', 'd', 'e', ..."],
+        [['red'], '"red"'],
+        [['e', 'c', 'a', 'd', 'b'], '"a", "b", "c", "d", "e"'],
+        [['f', 'e', 'd', 'c', 'b', 'a'], '"a", "b", "c", "d", "e", ...'],
       ];
       for (const [values, expected] of cases) {
         const definitions = values
@@ -849,7 +858,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         );
         const check = checks['attribute_value_not_allowed'];
         expect(check.status).to.equal('failed');
-        expect(check.findings[0].examples[0].endsWith(`= 'invalid'; expected one of ${expected}`)).to.equal(true);
+        expect(check.findings[0].examples[0].endsWith(`= "invalid"; expected one of ${expected}`)).to.equal(true);
       }
     });
 
@@ -898,6 +907,17 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         single('0'),
       );
       expect(checks['attribute_value_out_of_bounds'].status).to.equal('passed');
+    });
+
+    it('leaves exponent notation and overflow unassessed for numeric bounds', async () => {
+      for (const value of ['1e3', '9'.repeat(400)]) {
+        const checks = await assess(
+          typeDefinition('double', '<min-value>0</min-value><max-value>10</max-value>'),
+          single(value),
+        );
+        expect(checks['attribute_value_out_of_bounds'].status).to.equal('not_assessed');
+        expect(checks['attribute_value_out_of_bounds'].description).to.include('finite plain-decimal format');
+      }
     });
 
     it('does not treat a bad metadata range as a customer value failure', async () => {

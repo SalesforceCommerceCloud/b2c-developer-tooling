@@ -16,13 +16,14 @@
 
 import {createHash, type Hash} from 'node:crypto';
 import type {Stats} from 'node:fs';
-import {lstat, open, readdir, stat} from 'node:fs/promises';
+import {lstat, open, readdir, readFile as readFileContent, stat} from 'node:fs/promises';
 import nodePath from 'node:path';
-import {TextDecoder} from 'node:util';
+import {isDeepStrictEqual, TextDecoder} from 'node:util';
 import {Readable, pipeline} from 'node:stream';
 import {createGunzip} from 'node:zlib';
+import JSZip from 'jszip';
 import sax from 'sax';
-import {WS_CLASS, deepEqual, repr, sameMembers, sorted, sortedStrings, strip, unique} from './compat.js';
+import {compareStrings, repr, sorted, unique} from './utils.js';
 import {
   createCatalog,
   createInventory,
@@ -42,16 +43,6 @@ import {
   type Site,
   type VariationAttributeDefinition,
 } from './model.js';
-import {
-  BadZipFileError,
-  ZipArchive,
-  ZipEofError,
-  ZipNotSupportedError,
-  isDirectory,
-  isSymbolicLink,
-  reprBytes,
-  type ZipEntry,
-} from './zip-reader.js';
 
 const LANG = '{http://www.w3.org/XML/1998/namespace}lang';
 const NIL = '{http://www.w3.org/2001/XMLSchema-instance}nil';
@@ -116,7 +107,7 @@ function collectText(element: XmlElement, parts: string[]): void {
 function text(element: XmlElement): string {
   const parts: string[] = [];
   collectText(element, parts);
-  return strip(parts.join(''));
+  return parts.join('').trim();
 }
 
 function clear(element: XmlElement): void {
@@ -132,7 +123,7 @@ function setOwn(target: object, key: string, value: unknown): void {
 }
 
 function normalizeLocale(value: string): string {
-  const result = strip(value).replaceAll('_', '-').toLowerCase();
+  const result = value.trim().replaceAll('_', '-').toLowerCase();
   return result === '' || result === 'default' || result === 'x-default' ? 'default' : result;
 }
 
@@ -676,8 +667,12 @@ function readProduct(element: XmlElement, catalog: Catalog, source: string): Pro
           target = new Map();
           product.customAttributes.set(field, target);
         }
-        if (target.has(locale) && !sameMembers(target.get(locale)!, values)) {
-          product.contentConflicts.push(`${field}:${locale}`);
+        if (target.has(locale)) {
+          const priorValues = new Set(target.get(locale)!);
+          const currentValues = new Set(values);
+          if (priorValues.size !== currentValues.size || ![...priorValues].every((value) => currentValues.has(value))) {
+            product.contentConflicts.push(`${field}:${locale}`);
+          }
         }
         target.set(locale, values);
       }
@@ -821,10 +816,10 @@ function definition(
   return result as SearchDefinition;
 }
 
-const LIST_SEPARATOR = new RegExp(`[:,${WS_CLASS}]+`, 'u');
+const LIST_SEPARATOR = /[:,\s]+/u;
 
 function setKey(values: string[]): string {
-  return JSON.stringify(sortedStrings(new Set(values)));
+  return JSON.stringify([...new Set(values)].sort(compareStrings));
 }
 
 function readSite(element: XmlElement, source: string): Site {
@@ -872,16 +867,16 @@ function readSite(element: XmlElement, source: string): Site {
       } else if (key === 'SiteInventoryList') {
         inventories.push(value);
       } else if (key === 'SitePriceBooks') {
-        pricebookSets.push(unique((values.length > 0 ? values : value.split(LIST_SEPARATOR)).filter(Boolean)));
+        pricebookSets.push([...new Set((values.length > 0 ? values : value.split(LIST_SEPARATOR)).filter(Boolean))]);
       } else if (key === 'SiteLocales') {
-        localeSets.push(
-          unique(
+        localeSets.push([
+          ...new Set(
             value
               .split(LIST_SEPARATOR)
               .filter(Boolean)
               .map((item) => normalizeLocale(item)),
           ),
-        );
+        ]);
       } else if (key === 'DefaultLocale' || key === 'SiteDefaultLocale') {
         defaultLocales.push(value ? normalizeLocale(value) : '');
       }
@@ -889,8 +884,8 @@ function readSite(element: XmlElement, source: string): Site {
       defaultLocales.push(normalizeLocale(text(node)));
     }
   }
-  const uniqueCatalogs = unique(catalogs);
-  const uniqueInventories = unique(inventories);
+  const uniqueCatalogs = [...new Set(catalogs)];
+  const uniqueInventories = [...new Set(inventories)];
   // An ambiguous assignment is deliberately not resolved by choosing a value.
   site.catalogId = uniqueCatalogs.length === 1 ? uniqueCatalogs[0] : '';
   site.inventoryListId = uniqueInventories.length === 1 ? uniqueInventories[0] : '';
@@ -1008,7 +1003,7 @@ async function parse(
                 'do not change product data based on this file.',
             );
           }
-          if (!strip(get(element, 'catalog-id'))) {
+          if (!get(element, 'catalog-id').trim()) {
             throw new InputValueError(
               'This catalog is not a supported native Business Manager catalog export ' +
                 'with a catalog-id. ' +
@@ -1025,7 +1020,7 @@ async function parse(
         if (!recognized) {
           // Site archives include libraries, promotions and other files that
           // no check uses. Inspect the root, then read the rest for the shared
-          // size budget, the hash and ZIP integrity, without interpreting it.
+          // size budget and the hash, without interpreting it.
           while ((await reader.read(65_536)).length > 0) {
             // Drain.
           }
@@ -1087,7 +1082,11 @@ async function parse(
           const prior = catalog.attributeDefinitions.get(attributeId);
           const withoutSource = (item: SearchDefinition): Record<string, unknown> =>
             Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'source'));
-          if (prior && Object.keys(prior).length > 0 && !deepEqual(withoutSource(prior), withoutSource(value))) {
+          if (
+            prior &&
+            Object.keys(prior).length > 0 &&
+            !isDeepStrictEqual(withoutSource(prior), withoutSource(value))
+          ) {
             throw new InputValueError(`Conflicting attribute definitions for ${attributeId}`);
           }
           catalog.attributeDefinitions.set(attributeId, value);
@@ -1294,7 +1293,12 @@ function merge(result: DatasetParsingResult, parsed: DatasetParsingResult): void
     if (unresolved.has('locales')) {
       existing.locales = [];
     } else if (site.locales.length > 0) {
-      if (existing.locales.length > 0 && !sameMembers(existing.locales, site.locales)) {
+      const existingLocales = new Set(existing.locales);
+      const siteLocales = new Set(site.locales);
+      if (
+        existingLocales.size > 0 &&
+        (existingLocales.size !== siteLocales.size || ![...existingLocales].every((locale) => siteLocales.has(locale)))
+      ) {
         result.inputErrors.push({
           source: site.source,
           code: 'conflicting_site_settings',
@@ -1309,7 +1313,13 @@ function merge(result: DatasetParsingResult, parsed: DatasetParsingResult): void
     if (unresolved.has('pricebook_ids')) {
       existing.pricebookIds = [];
     } else if (site.pricebookIds.length > 0) {
-      if (existing.pricebookIds.length > 0 && !sameMembers(existing.pricebookIds, site.pricebookIds)) {
+      const existingPricebooks = new Set(existing.pricebookIds);
+      const sitePricebooks = new Set(site.pricebookIds);
+      if (
+        existingPricebooks.size > 0 &&
+        (existingPricebooks.size !== sitePricebooks.size ||
+          ![...existingPricebooks].every((pricebook) => sitePricebooks.has(pricebook)))
+      ) {
         result.inputErrors.push({
           source: site.source,
           code: 'conflicting_site_settings',
@@ -1321,33 +1331,45 @@ function merge(result: DatasetParsingResult, parsed: DatasetParsingResult): void
         existing.pricebookIds = site.pricebookIds;
       }
     }
-    existing.unresolvedSettings = sortedStrings(unresolved);
+    existing.unresolvedSettings = [...unresolved].sort(compareStrings);
     for (const [key, value] of site.preferences) existing.preferences.set(key, value);
   }
 }
 
 /** The archive's XML members, in name order, after rejecting unsafe archives. */
-function archiveMembers(entries: ZipEntry[]): ZipEntry[] {
-  const result: ZipEntry[] = [];
-  const seen = new Set<string>();
+function archiveMembers(entries: JSZip.JSZipObject[]): JSZip.JSZipObject[] {
+  const result: JSZip.JSZipObject[] = [];
   for (const entry of entries) {
-    const name = entry.filename;
+    const name = entry.unsafeOriginalName ?? entry.name;
     const parts = name.split('/');
     if (name.includes('\\') || name.startsWith('/') || parts.includes('..') || parts[0].includes(':')) {
       throw new InputValueError('Archive contains an unsafe member path');
     }
-    if (isSymbolicLink(entry)) throw new InputValueError('Archive contains a symbolic-link member');
-    const normalized = posixParts(name).join('/') || '.';
-    if (isDirectory(entry)) continue;
-    if (seen.has(normalized)) throw new InputValueError('Archive contains duplicate member paths');
-    seen.add(normalized);
+    const mode =
+      typeof entry.unixPermissions === 'string' ? Number.parseInt(entry.unixPermissions, 8) : entry.unixPermissions;
+    if (mode !== null && (mode & 0o170_000) === 0o120_000) {
+      throw new InputValueError('Archive contains a symbolic-link member');
+    }
+    if (entry.dir) continue;
     // Finder adds AppleDouble files to otherwise valid exports. Their paths are
     // checked above, but resource forks are never read as XML.
     if (parts.includes('__MACOSX') || (posixParts(name).at(-1) ?? '').startsWith('._')) continue;
     const lower = name.toLowerCase();
     if (lower.endsWith('.xml') || lower.endsWith('.xml.gz')) result.push(entry);
   }
-  return sorted(result, (entry) => entry.filename);
+  return sorted(result, (entry) => entry.name);
+}
+
+/** Adapts JSZip's legacy Node stream to an async iterable with input diagnostics. */
+async function* archiveData(member: JSZip.JSZipObject): AsyncGenerator<Buffer> {
+  const stream = new Readable().wrap(member.nodeStream('nodebuffer'));
+  try {
+    yield* stream;
+  } catch (error) {
+    throw new InputValueError((error as Error).message);
+  } finally {
+    stream.destroy();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1403,9 +1425,6 @@ function isInputError(error: unknown): error is Error {
     error instanceof XmlParseError ||
     error instanceof InputValueError ||
     error instanceof BadGzipFileError ||
-    error instanceof BadZipFileError ||
-    error instanceof ZipEofError ||
-    error instanceof ZipNotSupportedError ||
     isSystemError(error)
   );
 }
@@ -1420,7 +1439,7 @@ async function* gunzip(chunks: AsyncIterable<Buffer>): AsyncGenerator<Buffer> {
   try {
     const magic = await reader.read(2);
     if (magic.length === 0) return;
-    if (magic[0] !== 0x1f || magic[1] !== 0x8b) throw new BadGzipFileError(`Not a gzipped file (${reprBytes(magic)})`);
+    if (magic[0] !== 0x1f || magic[1] !== 0x8b) throw new BadGzipFileError('Not a gzipped file');
     const compressed = async function* (): AsyncGenerator<Buffer> {
       yield magic;
       for (;;) {
@@ -1592,33 +1611,34 @@ export async function loadInputs(inputs: string[], options: LoadInputsOptions = 
   };
 
   const readArchive = async (filePath: string, label: string): Promise<void> => {
-    const archive = await ZipArchive.open(filePath);
+    const content = await readFileContent(filePath);
+    let archive: JSZip;
     try {
-      const members = archiveMembers(archive.entries);
-      if (count + members.length > maxFiles) throw new InputValueError('The XML file-count limit was exceeded');
-      if (members.length === 0) error(label, 'The archive contains no supported XML files');
-      const siteRoots = new Set<string>();
-      for (const member of members) {
-        const parts = posixParts(member.filename);
-        for (let i = 0; i < parts.length - 2; i++) {
-          if (parts[i] === 'sites' && i <= 1) siteRoots.add(JSON.stringify(parts.slice(0, i)));
-        }
+      archive = await JSZip.loadAsync(content);
+    } catch (caught) {
+      throw new InputValueError((caught as Error).message);
+    }
+    const members = archiveMembers(Object.values(archive.files));
+    if (count + members.length > maxFiles) throw new InputValueError('The XML file-count limit was exceeded');
+    if (members.length === 0) error(label, 'The archive contains no supported XML files');
+    const siteRoots = new Set<string>();
+    for (const member of members) {
+      const parts = posixParts(member.name);
+      for (let i = 0; i < parts.length - 2; i++) {
+        if (parts[i] === 'sites' && i <= 1) siteRoots.add(JSON.stringify(parts.slice(0, i)));
       }
-      for (const member of members) {
-        if (limitReached) break;
-        // Header, encryption and compression problems stop the whole archive.
-        let chunks: AsyncIterable<Buffer> = await archive.openEntry(member);
-        if (member.filename.toLowerCase().endsWith('.gz')) chunks = gunzip(chunks);
-        const parts = posixParts(member.filename);
-        const fileName = (parts.at(-1) ?? '').toLowerCase();
-        const provenance =
-          (fileName === 'sort.xml' || fileName === 'sort.xml.gz') && siteRoots.has(JSON.stringify(parts.slice(0, -1)))
-            ? {scope: 'global', site_id: ''}
-            : null;
-        await parseStream(chunks, `${label}/${member.filename}`, provenance);
-      }
-    } finally {
-      await archive.close();
+    }
+    for (const member of members) {
+      if (limitReached) break;
+      let chunks: AsyncIterable<Buffer> = archiveData(member);
+      if (member.name.toLowerCase().endsWith('.gz')) chunks = gunzip(chunks);
+      const parts = posixParts(member.name);
+      const fileName = (parts.at(-1) ?? '').toLowerCase();
+      const provenance =
+        (fileName === 'sort.xml' || fileName === 'sort.xml.gz') && siteRoots.has(JSON.stringify(parts.slice(0, -1)))
+          ? {scope: 'global', site_id: ''}
+          : null;
+      await parseStream(chunks, `${label}/${member.name}`, provenance);
     }
   };
 
@@ -1690,8 +1710,8 @@ export async function loadInputs(inputs: string[], options: LoadInputsOptions = 
           dirs.splice(dirs.indexOf(name), 1);
         }
       }
-      dirs.splice(0, dirs.length, ...sortedStrings(dirs));
-      for (const name of sortedStrings(files)) {
+      dirs.splice(0, dirs.length, ...[...dirs].sort(compareStrings));
+      for (const name of [...files].sort(compareStrings)) {
         if (limitReached) break;
         if (name.startsWith('._')) continue;
         const lower = name.toLowerCase();

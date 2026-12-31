@@ -225,9 +225,9 @@ describe('search-readiness sorting value checks', () => {
     }
     const result = check(data);
     expect(result.missingInputs).to.deep.equal([
-      "Sorting options have no explicit category assignment; their product populations are not assessed: 'A-unused', 'Z-unused'.",
-      "Categories are not defined in the selected source catalogs: 'a-missing', 'z-missing'.",
-      "Sorting fields are outside supported catalog product-value coverage: 'product.activeData.viewsWeek', 'product.brand'.",
+      'Sorting options have no explicit category assignment; their product populations are not assessed: "A-unused", "Z-unused".',
+      'Categories are not defined in the selected source catalogs: "a-missing", "z-missing".',
+      'Sorting fields are outside supported catalog product-value coverage: "product.activeData.viewsWeek", "product.brand".',
     ]);
     expect(result.status).to.equal(baseline.status);
     expect(result.findings).to.deep.equal(baseline.findings);

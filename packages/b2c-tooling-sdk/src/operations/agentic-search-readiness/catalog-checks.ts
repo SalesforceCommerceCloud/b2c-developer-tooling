@@ -38,7 +38,7 @@ import {
   VARIANT_DEFINITION_MISSING,
   SORT_ATTR_MISSING,
 } from './check-definitions.js';
-import {getOrCreate, isSpace, repr, sorted, sortedStrings, strip, tupleKey, unique} from './compat.js';
+import {compareStrings, repr, sorted} from './utils.js';
 import {DESCRIPTION_FIELDS, descriptionContent, isPlaceholder} from './content-text.js';
 import {
   CheckResult,
@@ -62,7 +62,6 @@ import {
   sourceScopeContentIds,
   type SourceScope,
 } from './source-scope.js';
-import {unicodeName} from './unicode-names.js';
 import {urlSplit} from './url-split.js';
 
 /** Observation modes that review explicit description values without inferring content policy. */
@@ -96,7 +95,7 @@ function sourceDescriptionObservations(catalogs: Catalog[]): CheckResult[] {
   const mediaMetrics = new ScopeMetrics({basis});
   for (const catalog of catalogs) {
     for (const product of catalog.products) {
-      for (const field of sortedStrings(DESCRIPTION_FIELDS)) {
+      for (const field of [...DESCRIPTION_FIELDS].sort(compareStrings)) {
         for (const [loc, values] of localized(product, field)) {
           const itemLabel = `${label(product)}: ${field}, ${loc} (source ${product.source})`;
           if (product.contentConflicts.includes(`${field}:${loc}`)) {
@@ -106,7 +105,7 @@ function sourceDescriptionObservations(catalogs: Catalog[]): CheckResult[] {
             mediaGaps.add(note);
             continue;
           }
-          const raw = values.filter((value) => strip(value));
+          const raw = values.filter((value) => value.trim());
           if (raw.length === 0) continue;
           const observed = raw.map((value) => descriptionContent(value));
           const context: ScopeContext = {
@@ -134,7 +133,7 @@ function sourceDescriptionObservations(catalogs: Catalog[]): CheckResult[] {
             repeatedGaps.add(`Resolve conflicting explicit product names for ${itemLabel}`);
             continue;
           }
-          const name = strip(product.names.get(loc) ?? '');
+          const name = (product.names.get(loc) ?? '').trim();
           const text = new Set(observed.filter((item) => item.text).map((item) => item.text));
           if (name && text.size > 0) {
             repeatedMetrics.inspect(product.productId, context);
@@ -154,8 +153,8 @@ function sourceDescriptionObservations(catalogs: Catalog[]): CheckResult[] {
     [CONTENT_MEDIA_ONLY, mediaExamples, mediaGaps, mediaApplicable, mediaMetrics],
   ];
   return reviews.map(([definition, exampleSet, gapSet, count, metrics]) => {
-    const examples = sortedStrings(exampleSet);
-    const missingInputs = sortedStrings(gapSet);
+    const examples = [...exampleSet].sort(compareStrings);
+    const missingInputs = [...gapSet].sort(compareStrings);
     const status: CheckStatus =
       examples.length > 0
         ? 'review'
@@ -185,7 +184,7 @@ function sourceDescriptionObservations(catalogs: Catalog[]): CheckResult[] {
 /** Turns a result into "not assessed" when something upstream blocks the whole check. */
 function blockResult(check: CheckResult, blocking: string[]): CheckResult {
   if (blocking.length === 0) return check;
-  const missingInputs = sortedStrings(new Set([...check.missingInputs, ...blocking]));
+  const missingInputs = [...new Set([...check.missingInputs, ...blocking])].sort(compareStrings);
   return check.with({
     status: 'not_assessed',
     description: `Not assessed: ${missingInputs.join('; ')}`,
@@ -209,8 +208,8 @@ function createResult(
 ): CheckResult {
   const {applicable = true, metrics, blocking = []} = options;
   const name = definition.title;
-  let examples = sortedStrings(new Set(exampleValues));
-  const missingInputs = unique(options.missingInputs ?? []);
+  let examples = [...new Set(exampleValues)].sort(compareStrings);
+  const missingInputs = [...new Set(options.missingInputs ?? [])];
   let status: CheckStatus = examples.length > 0 ? 'failed' : 'passed';
   if (!applicable) {
     status = 'not_applicable';
@@ -307,13 +306,13 @@ function identifierCompatibilityChecks(products: Product[]): CheckResult[] {
   const occurrences = new Map<string, number>();
   for (const product of products) {
     const raw = product.productId;
-    if (!strip(raw)) continue;
+    if (!raw.trim()) continue;
     const characters = [...raw];
     const emoji = new Set(characters.filter((c) => isEmojiCharacter(c)));
     const controls = new Set(characters.filter((c) => isControlCharacter(c)));
     const joiners = emoji.size > 0 ? '\u200d\ufe0e\ufe0f' : '';
     const found = new Map<string, Set<string>>([
-      ['id_whitespace', new Set([...strip(raw)].filter((c) => ' \t\n\r'.includes(c)))],
+      ['id_whitespace', new Set([...raw.trim()].filter((c) => ' \t\n\r'.includes(c)))],
       ['id_emoji', emoji],
       ['id_control_char', controls],
       [
@@ -337,15 +336,16 @@ function identifierCompatibilityChecks(products: Product[]): CheckResult[] {
       occurrences.set(key, (occurrences.get(key) ?? 0) + 1);
       let description: string;
       if (key === 'id_whitespace') {
-        description = `contains ${sortedStrings(values)
+        description = `contains ${[...values]
+          .sort(compareStrings)
           .map((c) => WHITESPACE_LABELS[c])
           .join(', ')}`;
       } else {
-        const fallback = key === 'id_control_char' ? 'control character' : 'unnamed character';
-        description = sortedStrings(values)
+        description = [...values]
+          .sort(compareStrings)
           .map((c) => {
             const code = c.codePointAt(0)!;
-            return `${unicodeName(code) ?? fallback} (U+${code.toString(16).toUpperCase().padStart(4, '0')})`;
+            return `U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
           })
           .join(', ');
       }
@@ -355,7 +355,7 @@ function identifierCompatibilityChecks(products: Product[]): CheckResult[] {
   }
   return rules.map(([definition, findingState]) => {
     const key = definition.errorCode;
-    const examples = sortedStrings(examplesByErrorCode.get(key)!);
+    const examples = [...examplesByErrorCode.get(key)!].sort(compareStrings);
     const state: CheckStatus =
       examples.length > 0 ? findingState : metrics.get(key)!.assessed.size > 0 ? 'passed' : 'not_applicable';
     const description =
@@ -397,7 +397,8 @@ export function ancestorValues(
 function cycles(products: Product[]): {chains: string[]; members: Set<string>} {
   const graph = new Map<string, Set<string>>();
   for (const product of products) {
-    const edges = getOrCreate(graph, product.productId, () => new Set());
+    if (!graph.has(product.productId)) graph.set(product.productId, new Set());
+    const edges = graph.get(product.productId)!;
     for (const [, target] of refs(product)) if (target !== product.productId) edges.add(target);
   }
   const VISITING = 1;
@@ -405,10 +406,10 @@ function cycles(products: Product[]): {chains: string[]; members: Set<string>} {
   const visitState = new Map<string, number>();
   const members = new Set<string>();
   const chains: string[] = [];
-  for (const start of sortedStrings(graph.keys())) {
+  for (const start of [...graph.keys()].sort(compareStrings)) {
     if (visitState.get(start)) continue;
     const stack: Array<{node: string; edges: string[]; next: number}> = [
-      {node: start, edges: sortedStrings(graph.get(start)!), next: 0},
+      {node: start, edges: [...graph.get(start)!].sort(compareStrings), next: 0},
     ];
     visitState.set(start, VISITING);
     const path = [start];
@@ -431,11 +432,11 @@ function cycles(products: Product[]): {chains: string[]; members: Set<string>} {
         visitState.set(target, VISITING);
         positions.set(target, path.length);
         path.push(target);
-        stack.push({node: target, edges: sortedStrings(graph.get(target) ?? []), next: 0});
+        stack.push({node: target, edges: [...(graph.get(target) ?? [])].sort(compareStrings), next: 0});
       }
     }
   }
-  return {chains: sortedStrings(chains), members};
+  return {chains: [...chains].sort(compareStrings), members};
 }
 
 /** Inspects selected source definitions for explicit or inherited content. */
@@ -449,11 +450,17 @@ export function checkContentField(
   const products = sourceScope.products;
   const contentIds = sourceScopeContentIds(sourceScope);
   const definitionsById = new Map<string, Product[]>();
-  for (const product of products) getOrCreate(definitionsById, product.productId, () => []).push(product);
+  for (const product of products) {
+    if (!definitionsById.has(product.productId)) definitionsById.set(product.productId, []);
+    definitionsById.get(product.productId)!.push(product);
+  }
   const parents = new Map<Product, Product[]>();
   for (const product of products) {
     for (const childId of [...product.variants, ...product.variationGroups]) {
-      for (const child of definitionsById.get(childId) ?? []) getOrCreate(parents, child, () => []).push(product);
+      for (const child of definitionsById.get(childId) ?? []) {
+        if (!parents.has(child)) parents.set(child, []);
+        parents.get(child)!.push(product);
+      }
     }
   }
   const metrics = new ScopeMetrics({
@@ -472,7 +479,7 @@ export function checkContentField(
       source: product.source,
     });
     const values = ancestorValues(product, definitionsById, parents, field);
-    if (!values.some((value) => strip(value))) blank.push([identity, product]);
+    if (!values.some((value) => value.trim())) blank.push([identity, product]);
   });
   for (const [identity, product] of blank) {
     metrics.flag(identity, {
@@ -507,7 +514,7 @@ function checkSortValues(dataset: Dataset): CheckResult {
     catalogs.length > 0
       ? []
       : ['Export catalogs in Business Manager to inspect categories and product assignments for sorting.'];
-  const gaps = unique([...sorting.gaps, ...categoryGaps]);
+  const gaps = [...new Set([...sorting.gaps, ...categoryGaps])];
   const metrics = new ScopeMetrics({
     basis:
       'Unique supplied product IDs checked for catalog-backed sorting fields in explicitly assigned categories only. Category inheritance, campaigns, keyword search, live eligibility and required-field policy are not established.',
@@ -516,13 +523,17 @@ function checkSortValues(dataset: Dataset): CheckResult {
   const missingPairs = new Set<string>();
   const productsById = new Map<string, Product[]>();
   for (const catalog of catalogs) {
-    for (const product of catalog.products) getOrCreate(productsById, product.productId, () => []).push(product);
+    for (const product of catalog.products) {
+      if (!productsById.has(product.productId)) productsById.set(product.productId, []);
+      productsById.get(product.productId)!.push(product);
+    }
   }
   const parents = new Map<string, Set<string>>();
   for (const [productId, definitions] of productsById) {
     for (const product of definitions) {
       for (const childId of [...product.variants, ...product.variationGroups]) {
-        getOrCreate(parents, childId, () => new Set()).add(productId);
+        if (!parents.has(childId)) parents.set(childId, new Set());
+        parents.get(childId)!.add(productId);
       }
     }
   }
@@ -536,10 +547,11 @@ function checkSortValues(dataset: Dataset): CheckResult {
   const assignedProducts = new Map<string, Set<string>>();
   for (const catalog of catalogs) {
     for (const [productId, categoryId] of catalog.assignments) {
-      getOrCreate(assignedProducts, categoryId, () => new Set()).add(productId);
+      if (!assignedProducts.has(categoryId)) assignedProducts.set(categoryId, new Set());
+      assignedProducts.get(categoryId)!.add(productId);
     }
   }
-  /** category ID to its (rule ID, rule context) pairs, keyed by tupleKey */
+  /** category ID to its (rule ID, rule context) pairs, keyed by serialized pairs */
   const assignments = new Map<string, Map<string, [string, string]>>();
   for (const definition of sorting.definitions) {
     if (definition.kind !== 'sorting-rule-assignment') continue;
@@ -548,7 +560,9 @@ function checkSortValues(dataset: Dataset): CheckResult {
       continue;
     }
     const pair: [string, string] = [text(definition, 'rule_id'), text(definition, 'rule_context', 'site')];
-    getOrCreate(assignments, text(definition, 'category_id'), () => new Map()).set(tupleKey(pair), pair);
+    const categoryId = text(definition, 'category_id');
+    if (!assignments.has(categoryId)) assignments.set(categoryId, new Map());
+    assignments.get(categoryId)!.set(JSON.stringify(pair), pair);
   }
   if (assignments.size === 0) gaps.push('Missing sorting-rule assignments in the exported site metadata.');
   const assignedRules = new Set([...assignments.values()].flatMap((rules) => [...rules.keys()]));
@@ -558,7 +572,7 @@ function checkSortValues(dataset: Dataset): CheckResult {
   for (const definition of sorting.definitions) {
     if (
       definition.kind === 'sorting-option' &&
-      !assignedRules.has(tupleKey([text(definition, 'rule_id'), text(definition, 'rule_context', 'site')]))
+      !assignedRules.has(JSON.stringify([text(definition, 'rule_id'), text(definition, 'rule_context', 'site')]))
     ) {
       unassignedOptions.add(text(definition, 'rule_id'));
     }
@@ -567,7 +581,7 @@ function checkSortValues(dataset: Dataset): CheckResult {
   let unknownCriteria = false;
   const resolutions = new Map<string, ReturnType<SortingConfiguration['lookup']>>();
   const lookup = (kind: string, objectId: string, context: string) => {
-    const key = tupleKey([kind, objectId, context]);
+    const key = JSON.stringify([kind, objectId, context]);
     if (!resolutions.has(key)) resolutions.set(key, sorting.lookup(kind, objectId, context));
     return resolutions.get(key)!;
   };
@@ -576,9 +590,11 @@ function checkSortValues(dataset: Dataset): CheckResult {
     const byCategory = new Map<string, Set<string>>();
     for (const definition of snapshot) {
       if (definition.kind === 'sorting-rule-assignment') {
-        getOrCreate(byCategory, text(definition, 'category_id'), () => new Set()).add(
-          tupleKey([text(definition, 'rule_id'), text(definition, 'rule_context', 'site')]),
-        );
+        const categoryId = text(definition, 'category_id');
+        if (!byCategory.has(categoryId)) byCategory.set(categoryId, new Set());
+        byCategory
+          .get(categoryId)!
+          .add(JSON.stringify([text(definition, 'rule_id'), text(definition, 'rule_context', 'site')]));
       }
     }
     assignmentSnapshots.push(byCategory);
@@ -586,7 +602,7 @@ function checkSortValues(dataset: Dataset): CheckResult {
   for (const [categoryId, rules] of sorted(assignments.entries(), ([id]) => id)) {
     if (sorting.gaps.length > 0 || categoryGaps.length > 0) continue;
     const versions = new Set(
-      assignmentSnapshots.map((snapshot) => JSON.stringify(sortedStrings(snapshot.get(categoryId) ?? []))),
+      assignmentSnapshots.map((snapshot) => JSON.stringify([...(snapshot.get(categoryId) ?? [])].sort(compareStrings))),
     );
     if (rules.size !== 1 || versions.size > 1) {
       gaps.push(`Conflicting sorting assignments for category ${repr(categoryId)}.`);
@@ -656,7 +672,7 @@ function checkSortValues(dataset: Dataset): CheckResult {
           `No explicit product assignments supplied for category ${repr(categoryId)} and rule ${repr(ruleId)}.`,
         );
       }
-      for (const productId of sortedStrings(assigned)) {
+      for (const productId of [...assigned].sort(compareStrings)) {
         if (!productsById.has(productId)) {
           gaps.push(`Supply product definition ${repr(productId)} assigned to category ${repr(categoryId)}.`);
           continue;
@@ -688,9 +704,10 @@ function checkSortValues(dataset: Dataset): CheckResult {
                 const explicit = new Map<string, Set<string>>();
                 for (const product of definitions) {
                   for (const [loc, localizedList] of product.customAttributes.get(field) ?? []) {
-                    getOrCreate(explicit, loc, () => new Set()).add(
-                      tupleKey(sortedStrings(localizedList.map((value) => strip(value)))),
-                    );
+                    if (!explicit.has(loc)) explicit.set(loc, new Set());
+                    explicit
+                      .get(loc)!
+                      .add(JSON.stringify([...localizedList.map((value) => value.trim())].sort(compareStrings)));
                   }
                 }
                 conflicting ||= [...explicit.values()].some((choices) => choices.size > 1);
@@ -731,8 +748,8 @@ function checkSortValues(dataset: Dataset): CheckResult {
           source: product.source,
         };
         metrics.inspect(productId, evidence);
-        if (!values.some((value) => strip(value))) {
-          missingPairs.add(tupleKey([productId, path]));
+        if (!values.some((value) => value.trim())) {
+          missingPairs.add(JSON.stringify([productId, path]));
           metrics.flag(productId, evidence);
           examples.add(
             `${productId}: category=${repr(categoryId)}, rule=${context}/${ruleId}, field=${path}, ` +
@@ -753,12 +770,13 @@ function checkSortValues(dataset: Dataset): CheckResult {
   ] as Array<[Set<string>, string]>) {
     if (values.size > 0)
       gaps.push(
-        `${message}${sortedStrings(values)
+        `${message}${[...values]
+          .sort(compareStrings)
           .map((value) => repr(value))
           .join(', ')}.`,
       );
   }
-  const finalGaps = unique(gaps);
+  const finalGaps = [...new Set(gaps)];
   let status: CheckStatus =
     missingPairs.size > 0
       ? 'review'
@@ -783,7 +801,7 @@ function checkSortValues(dataset: Dataset): CheckResult {
     not_assessed: `Not assessed: ${finalGaps.join('; ')}`,
     failed: '',
   }[status];
-  const exampleList = sortedStrings(examples);
+  const exampleList = [...examples].sort(compareStrings);
   return new CheckResult({
     definition: SORT_ATTR_MISSING,
     status,
@@ -804,10 +822,10 @@ function isInvalidImagePath(imagePath: string): {invalid: boolean; url: ReturnTy
   try {
     const url = urlSplit(imagePath);
     const invalid =
-      !strip(imagePath) ||
+      !imagePath.trim() ||
       [...imagePath].some((c) => c.codePointAt(0)! < 32) ||
       Boolean(url.scheme && !['http', 'https'].includes(url.scheme.toLowerCase())) ||
-      Boolean(url.scheme && (!url.netloc || !url.hostname || [...imagePath].some((c) => isSpace(c))));
+      Boolean(url.scheme && (!url.netloc || !url.hostname || [...imagePath].some((c) => /^\s+$/u.test(c))));
     return {invalid, url};
   } catch {
     return {invalid: true, url: null};
@@ -850,7 +868,9 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     );
   }
   const contentPopulation = content.length > 0 || sourceScope.unconfirmedSiteAnchors.size > 0;
-  const ambiguous = sortedStrings([...sourceScope.ambiguousOnline].filter((id) => sourceScope.anchors.includes(id)));
+  const ambiguous = [...[...sourceScope.ambiguousOnline].filter((id) => sourceScope.anchors.includes(id))].sort(
+    compareStrings,
+  );
   const onlineScopeGap =
     ambiguous.length > 0
       ? [
@@ -897,9 +917,10 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
           const parentValues = new Set<string>();
           for (const p of parents) {
             const values = localized(p, field).get(loc);
-            if (values && values.some((v) => strip(v))) parentValues.add(tupleKey(sortedStrings(new Set(values))));
+            if (values && values.some((v) => v.trim()))
+              parentValues.add(JSON.stringify([...new Set(values)].sort(compareStrings)));
           }
-          if (parentValues.size > 1 && !own.some((p) => (localized(p, field).get(loc) ?? []).some((v) => strip(v)))) {
+          if (parentValues.size > 1 && !own.some((p) => (localized(p, field).get(loc) ?? []).some((v) => v.trim()))) {
             affected.push(anchor);
           }
         }
@@ -907,7 +928,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     }
     return affected.length > 0
       ? [
-          `Unambiguous source values or confirmed catalog precedence for ${sortedStrings(affected).slice(0, 20).join(', ')}`,
+          `Unambiguous source values or confirmed catalog precedence for ${[...affected].sort(compareStrings).slice(0, 20).join(', ')}`,
         ]
       : [];
   };
@@ -918,11 +939,9 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
   // ID_DUPLICATE
   const duplicates = new Map<string, {catalogId: string; productId: string; count: number}>();
   for (const p of products) {
-    getOrCreate(duplicates, tupleKey([p.catalogId, p.productId]), () => ({
-      catalogId: p.catalogId,
-      productId: p.productId,
-      count: 0,
-    })).count++;
+    const key = JSON.stringify([p.catalogId, p.productId]);
+    if (!duplicates.has(key)) duplicates.set(key, {catalogId: p.catalogId, productId: p.productId, count: 0});
+    duplicates.get(key)!.count++;
   }
   checks.push(
     create(
@@ -933,7 +952,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
       {
         metrics: definitionMetrics(
           products,
-          products.filter((p) => duplicates.get(tupleKey([p.catalogId, p.productId]))!.count > 1),
+          products.filter((p) => duplicates.get(JSON.stringify([p.catalogId, p.productId]))!.count > 1),
           'product-id',
         ),
       },
@@ -966,7 +985,9 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
     const counts = new Map<string, {kind: string; target: string; count: number}>();
     for (const [kind, target] of refs(p)) {
       if (!VARIANT_KINDS.has(kind)) continue;
-      getOrCreate(counts, tupleKey([kind, target]), () => ({kind, target, count: 0})).count++;
+      const key = JSON.stringify([kind, target]);
+      if (!counts.has(key)) counts.set(key, {kind, target, count: 0});
+      counts.get(key)!.count++;
     }
     const multiple = [...counts.values()].filter(({count}) => count > 1);
     if (multiple.length > 0) repeatedProducts.push(p);
@@ -1213,7 +1234,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
       'Unique nonempty product IDs with explicit source image assignments inspected, across all supplied views, locales and activation states. The selected Agentic Commerce Search image and effective pipeline configuration are not established.',
   });
   for (const p of products) {
-    if (p.images.length > 0 && strip(p.productId)) {
+    if (p.images.length > 0 && p.productId.trim()) {
       imageMetrics.inspect(p.productId, {catalogId: p.catalogId, attributeId: 'images'});
     }
     for (const image of p.images) {
@@ -1222,7 +1243,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
       if (
         !invalid &&
         url &&
-        strip(p.productId) &&
+        p.productId.trim() &&
         url.query &&
         !IMAGE_EXTENSIONS.some((extension) => url.path.toLowerCase().endsWith(extension))
       ) {
@@ -1240,7 +1261,7 @@ export function runCatalogChecks(dataset: Dataset): CheckResult[] {
       }
     }
   }
-  const imageFindings = sortedStrings(compatibilityExamples);
+  const imageFindings = [...compatibilityExamples].sort(compareStrings);
   const imageStatus: CheckStatus =
     imageFindings.length > 0 ? 'review' : imageMetrics.assessed.size > 0 ? 'passed' : 'not_applicable';
   checks.push(

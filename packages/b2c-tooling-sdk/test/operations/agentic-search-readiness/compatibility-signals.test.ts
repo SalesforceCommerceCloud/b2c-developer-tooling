@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {expect} from 'chai';
 import {runCatalogChecks} from '../../../src/operations/agentic-search-readiness/catalog-checks.js';
-import {repr} from '../../../src/operations/agentic-search-readiness/compat.js';
+import {repr} from '../../../src/operations/agentic-search-readiness/utils.js';
 import {
   createCatalog,
   createDataset,
@@ -49,7 +49,7 @@ describe('search-readiness identifier compatibility signals', () => {
     expect(check.priority).to.equal('WARNING');
     expect(check.definition.recommendation).to.include('does not require renaming');
     expect(check.findings[0].examples[0].endsWith('contains regular spaces')).to.equal(true);
-    expect(check.findings[0].examples[0]).to.include("'STYLE RED'");
+    expect(check.findings[0].examples[0]).to.include('"STYLE RED"');
   });
 
   it('does not count surrounding spaces as internal spaces', () => {
@@ -71,17 +71,21 @@ describe('search-readiness identifier compatibility signals', () => {
     }
   });
 
-  it('names other identifier characters and preserves their code points', () => {
+  it('describes other identifier characters using only their code points', () => {
     const cases: Array<[string, string, string]> = [
-      ['\u{1F600}', 'id_emoji', 'grinning face (U+1F600)'],
-      ['é', 'id_non_ascii', 'latin small letter e with acute (U+00E9)'],
-      ['​', 'id_non_ascii', 'zero width space (U+200B)'],
-      ['\x7f', 'id_control_char', 'control character (U+007F)'],
-      ['͸', 'id_non_ascii', 'unnamed character (U+0378)'],
+      ['\u{1F600}', 'id_emoji', 'U+1F600'],
+      ['é', 'id_non_ascii', 'U+00E9'],
+      ['​', 'id_non_ascii', 'U+200B'],
+      ['\x7f', 'id_control_char', 'U+007F'],
+      ['͸', 'id_non_ascii', 'U+0378'],
+      ['éé色', 'id_non_ascii', 'U+00E9, U+8272'],
     ];
     for (const [character, key, description] of cases) {
-      const check = results(product(`STYLE${character}`))[key];
-      expect(check.findings[0].examples[0].endsWith(description), description).to.equal(true);
+      const identifier = `STYLE${character}`;
+      const check = results(product(identifier))[key];
+      expect(check.findings[0].examples[0]).to.equal(
+        `master/${identifier}: raw ID=${repr(identifier)}; ${description}`,
+      );
     }
   });
 

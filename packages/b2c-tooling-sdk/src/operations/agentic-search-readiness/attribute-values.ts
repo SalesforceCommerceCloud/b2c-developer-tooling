@@ -8,7 +8,7 @@
  *
  * @internal
  */
-import {getOrCreate, sorted, strip} from './compat.js';
+import {sorted} from './utils.js';
 import type {ProductCustomAttribute} from './model.js';
 
 /**
@@ -24,14 +24,16 @@ export function selectCustomAttributesBySite(
   const unknownSite = !siteId && records.some((record) => record.siteId !== 'default');
   const byLocale = new Map<string, ProductCustomAttribute[]>();
   for (const record of records) {
-    if (record.siteId === 'default' || record.siteId === siteId)
-      getOrCreate(byLocale, record.locale, () => []).push(record);
+    if (record.siteId === 'default' || record.siteId === siteId) {
+      if (!byLocale.has(record.locale)) byLocale.set(record.locale, []);
+      byLocale.get(record.locale)!.push(record);
+    }
   }
   const selected: ProductCustomAttribute[] = [];
   for (const localeRecords of byLocale.values()) {
     let siteRecords = localeRecords.filter((record) => siteId && record.siteId === siteId);
     // Site records with only empty or whitespace values do not override the default.
-    if (!siteRecords.some((record) => record.values.some((value) => strip(value)))) siteRecords = [];
+    if (!siteRecords.some((record) => record.values.some((value) => value.trim()))) siteRecords = [];
     selected.push(
       ...(siteRecords.length > 0 ? siteRecords : localeRecords.filter((record) => record.siteId === 'default')),
     );

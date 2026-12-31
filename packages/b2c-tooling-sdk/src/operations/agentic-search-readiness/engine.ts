@@ -11,7 +11,7 @@
 import {runActivationChecks} from './activation-checks.js';
 import {runAttributeChecks} from './attribute-checks.js';
 import {runCatalogChecks} from './catalog-checks.js';
-import {repr, sortedStrings} from './compat.js';
+import {compareStrings, repr} from './utils.js';
 import {runInventoryChecks, runPricebookChecks} from './inventory-checks.js';
 import type {
   AffectedEntity,
@@ -147,15 +147,15 @@ function reviewScope(dataset: Dataset, checks: ReportCheck[], gaps: string[]): R
   }
   // Only checks that are registered can be required.
   for (const id of required) if (!available.has(id)) required.delete(id);
-  const incomplete = sortedStrings(
-    [...required].filter((id) => {
+  const incomplete = [
+    ...[...required].filter((id) => {
       const check = available.get(id)!;
       return check.status === 'not_assessed' || check.status === 'partial' || check.missing_inputs.length > 0;
     }),
-  );
+  ].sort(compareStrings);
   return {
     name: 'Business Manager export review',
-    required_check_ids: sortedStrings(required),
+    required_check_ids: [...required].sort(compareStrings),
     incomplete_check_ids: incomplete,
     scope_gaps: [...new Set(gaps)],
     optional_unassessed_count: checks.filter(
@@ -195,7 +195,7 @@ export function prepareDataset(parsed: DatasetParsingResult, options: ScopeOptio
     errors.push({
       source: 'assessment settings',
       code: 'catalog_scope_missing',
-      detail: `Selected catalog IDs not supplied: ${sortedStrings(absent).join(', ')}`,
+      detail: `Selected catalog IDs not supplied: ${[...absent].sort(compareStrings).join(', ')}`,
     });
   }
   if (siteId && data.sites.length > 0 && !data.sites.some((site) => site.siteId === siteId)) {

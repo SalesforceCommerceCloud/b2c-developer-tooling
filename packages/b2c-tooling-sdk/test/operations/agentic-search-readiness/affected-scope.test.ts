@@ -40,6 +40,13 @@ const DEFINITION: CheckDefinition = {
 };
 
 describe('search-readiness affected scope', () => {
+  it('rounds affected percentages to two decimal places with ties up', () => {
+    const metrics = new ScopeMetrics();
+    for (let index = 0; index < 800; index++) metrics.inspect(`p${index}`);
+    metrics.flag('p0');
+    expect(metrics.summary(1).percentage).to.equal(0.13);
+  });
+
   it('does not report an unknown exclusion population as zero', () => {
     const metrics = new ScopeMetrics();
     metrics.flag('p1');

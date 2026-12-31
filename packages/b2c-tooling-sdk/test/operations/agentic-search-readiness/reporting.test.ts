@@ -5,8 +5,10 @@
  */
 import {expect} from 'chai';
 import fs from 'node:fs';
+import fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import sinon from 'sinon';
 import {runCatalogChecks} from '../../../src/operations/agentic-search-readiness/catalog-checks.js';
 import {CHECK_DEFINITIONS} from '../../../src/operations/agentic-search-readiness/check-definitions.js';
 import {
@@ -22,11 +24,7 @@ import {
   type SearchDefinition,
 } from '../../../src/operations/agentic-search-readiness/model.js';
 import * as reporting from '../../../src/operations/agentic-search-readiness/reporting.js';
-import type {
-  OwnedFile,
-  ReportCheckInput,
-  ReportInput,
-} from '../../../src/operations/agentic-search-readiness/reporting.js';
+import type {ReportCheckInput, ReportInput} from '../../../src/operations/agentic-search-readiness/reporting.js';
 import {runSearchConfigChecks} from '../../../src/operations/agentic-search-readiness/search-config-checks.js';
 
 type Extra = Record<string, unknown>;
@@ -134,13 +132,143 @@ function withTemporaryDirectory(run: (directory: string) => Promise<void> | void
   };
 }
 
+async function readCsv(result: ReportInput): Promise<Array<Record<string, string>>> {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'search-readiness-csv-'));
+  try {
+    const file = path.join(directory, 'checks.csv');
+    const handle = await fsPromises.open(file, 'wx');
+    try {
+      await reporting.writeChecksCsv(handle, result);
+    } finally {
+      await handle.close();
+    }
+    return parseCsv(fs.readFileSync(file, 'utf8'));
+  } finally {
+    fs.rmSync(directory, {recursive: true, force: true});
+  }
+}
+
 function steps(output: string): string {
   return output.split('<h3>What to do in Business Manager</h3><ol>', 2)[1].split('</ol>', 1)[0];
 }
 
 describe('operations/agentic-search-readiness/reporting', () => {
+  it('formats percentages with native fixed-point rounding and trims trailing zeros', () => {
+    for (const [percentage, label] of [
+      [0.125, '0.13%'],
+      [0.375, '0.38%'],
+      [2.675, '2.67%'],
+      [12.5, '12.5%'],
+      [100, '100%'],
+      [0, '0%'],
+    ] as const) {
+      expect(reporting.percentageLabel({percentage})).to.equal(label);
+    }
+  });
+
+  describe('escapeHtml', () => {
+    for (const [value, expected] of [
+      [false, 'false'],
+      [0, '0'],
+      [null, ''],
+      [undefined, ''],
+      ['', ''],
+    ] as const) {
+      it(`renders ${String(value)} as ${JSON.stringify(expected)}`, () => {
+        expect(reporting.escapeHtml(value)).to.equal(expected);
+      });
+    }
+  });
+
   describe('ReportingTest', () => {
-    it('renders explicit partial coverage without adding a finding or CSV repair row', () => {
+    it(
+      'writes CSV rows to a caller-owned handle without closing it',
+      withTemporaryDirectory(async (directory) => {
+        const file = path.join(directory, 'checks.csv');
+        const value = resultWith(check('id_emoji', 'failed', {title: 'A "quoted", title\r\nnext line'}));
+        const handle = await fsPromises.open(file, 'wx');
+        let bytes: number;
+        try {
+          bytes = await reporting.writeChecksCsv(handle, value);
+          expect((await handle.stat()).size).to.equal(bytes);
+        } finally {
+          await handle.close();
+        }
+        const content = fs.readFileSync(file, 'utf8');
+        expect(bytes).to.equal(Buffer.byteLength(content, 'utf8'));
+        expect(content).to.contain('"A ""quoted"", title\r\nnext line"');
+        expect(content.endsWith('\r\n')).to.equal(true);
+        expect(parseCsv(content)[0].title).to.equal('A "quoted", title\r\nnext line');
+      }),
+    );
+
+    it(
+      'counts both CSV files against the total report byte budget',
+      withTemporaryDirectory(async (directory) => {
+        const value = resultWith(check());
+        update(value, {
+          padding: '',
+          _affected_entities: [{priority: 'WARNING', product_id: 'Product \u00e9, "quoted"\r\nnext'}],
+        });
+        const baseline = path.join(directory, 'baseline');
+        await reporting.writeReports(value, baseline);
+        const total = fs
+          .readdirSync(baseline)
+          .reduce((sum, file) => sum + fs.statSync(path.join(baseline, file)).size, 0);
+        const output = path.join(directory, 'report');
+        update(value, {padding: 'x'.repeat(reporting.MAX_REPORT_BYTES - total + 1)});
+        let error: Error | undefined;
+        try {
+          await reporting.writeReports(value, output);
+        } catch (caught) {
+          error = caught as Error;
+        }
+        expect(error?.message).to.match(/too large/);
+        expect(fs.existsSync(output)).to.equal(false);
+        update(value, {padding: 'x'.repeat(reporting.MAX_REPORT_BYTES - total)});
+        await reporting.writeReports(value, output);
+        expect(parseCsv(fs.readFileSync(path.join(output, 'affected-products.csv'), 'utf8'))[0].product_id).to.equal(
+          'Product \u00e9, "quoted"\r\nnext',
+        );
+      }),
+    );
+
+    it(
+      'closes and removes a partially written CSV when writing fails',
+      withTemporaryDirectory(async (directory) => {
+        const value = resultWith(check());
+        update(value, {_affected_entities: [{product_id: 'product-1'}]});
+        const output = path.join(directory, 'report');
+        const realOpen = fsPromises.open.bind(fsPromises);
+        const sandbox = sinon.createSandbox();
+        let affectedHandle: fsPromises.FileHandle | undefined;
+        sandbox.stub(fsPromises, 'open').callsFake(async (file, flags, mode) => {
+          const handle = await realOpen(file, flags, mode);
+          if (file === path.join(output, 'affected-products.csv')) {
+            affectedHandle = handle;
+            const write = handle.writeFile.bind(handle);
+            sandbox.stub(handle, 'writeFile').callsFake(async (...args) => {
+              await write(...args);
+              throw new Error('partial CSV failure');
+            });
+          }
+          return handle;
+        });
+        let error: Error | undefined;
+        try {
+          await reporting.writeReports(value, output);
+        } catch (caught) {
+          error = caught as Error;
+        } finally {
+          sandbox.restore();
+        }
+        expect(error?.message).to.equal('partial CSV failure');
+        expect(affectedHandle?.fd).to.equal(-1);
+        expect(fs.existsSync(output)).to.equal(false);
+      }),
+    );
+
+    it('renders explicit partial coverage without adding a finding or CSV repair row', async () => {
       const value = resultWith(
         check('variation_definition_invalid', 'partial', {
           title: 'Partially verified variations',
@@ -158,7 +286,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(output).to.contain('Supply definitions for &lt;unverified&gt;.');
       expect(output).not.to.contain('Start with these actions');
       expect(reporting.findingRows(value)).to.deep.equal([]);
-      expect(parseCsv(reporting.renderCsv(value))).to.deep.equal([]);
+      expect(await readCsv(value)).to.deep.equal([]);
     });
 
     it('keeps optional partial coverage separate from a completed baseline review', () => {
@@ -221,7 +349,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(reporting.renderHtml(value)).not.to.contain('Partially assessed:');
     });
 
-    it('renders required partial coverage as information needed without suppressing findings', () => {
+    it('renders required partial coverage as information needed without suppressing findings', async () => {
       const value = resultWith(
         check('id_control_char', 'partial', {
           title: 'Required identity coverage',
@@ -246,10 +374,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(output).to.contain('Confirm other IDs.');
       expect(output).to.contain('Confirm other catalogs.');
       expect(reporting.findingRows(value).map((row) => row.error_code)).to.have.members(['id_emoji', 'id_duplicate']);
-      expect(parseCsv(reporting.renderCsv(value)).map((row) => row.error_code)).to.have.members([
-        'id_emoji',
-        'id_duplicate',
-      ]);
+      expect((await readCsv(value)).map((row) => row.error_code)).to.have.members(['id_emoji', 'id_duplicate']);
     });
 
     it('serializes the canonical error code without a legacy identifier', () => {
@@ -505,7 +630,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(output).to.contain('Product ID contains emoji');
     });
 
-    it('orders blockers before higher importance warnings by explicit public severity', () => {
+    it('orders blockers before higher importance warnings by explicit public severity', async () => {
       const value = resultWith(
         check('id_emoji', 'failed', {priority: 'WARNING'}),
         check('activation_timing_excluded', 'failed', {priority: 'BLOCKING'}),
@@ -514,7 +639,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(rows.map((row) => row.priority)).to.deep.equal(['BLOCKING', 'WARNING']);
       expect(rows[0].error_code).to.equal('activation_timing_excluded');
       expect(rows.every((row) => !('input_problem' in row))).to.equal(true);
-      const csvRows = parseCsv(reporting.renderCsv(value));
+      const csvRows = await readCsv(value);
       expect(csvRows.map((row) => row.priority)).to.deep.equal(['BLOCKING', 'WARNING']);
       const output = reporting.renderHtml(value);
       expect(output.indexOf('<h2>Blocking findings</h2>')).to.be.lessThan(
@@ -559,7 +684,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(reporting.renderHtml(value)).to.contain('Source products with an applicable');
     });
 
-    it('does not display a small nonzero impact as zero percent', () => {
+    it('does not display a small nonzero impact as zero percent', async () => {
       const value = resultWith(
         check('id_emoji', 'failed', {
           affected_scope: {
@@ -572,7 +697,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
         }),
       );
       expect(reporting.renderSummaryHtml(value)).to.contain('&lt;0.01%');
-      const row = parseCsv(reporting.renderCsv(value))[0];
+      const row = (await readCsv(value))[0];
       expect(row.percentage).to.equal('<0.01%');
     });
 
@@ -650,7 +775,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
         expect(data).to.not.have.property('_affected_entities');
         expect(data.affected_entities_file).to.equal('affected-products.csv');
         const rows = parseCsv(fs.readFileSync(path.join(output, 'affected-products.csv'), 'utf8'));
-        expect(rows[0].product_id).to.equal("'+formula");
+        expect(rows[0].product_id).to.equal('+formula');
         const summary = fs.readFileSync(path.join(output, 'results.html'), 'utf8');
         expect(summary).to.contain('href="affected-products.csv"');
         expect(summary).to.not.contain('product-unique');
@@ -664,15 +789,20 @@ describe('operations/agentic-search-readiness/reporting', () => {
         const value = resultWith(check());
         update(value, {_affected_entities: []});
         const output = path.join(temporary, 'report');
+        const realOpen = fsPromises.open.bind(fsPromises);
+        const openStub = sinon.stub(fsPromises, 'open').callsFake((file, flags, mode) => {
+          if (file === path.join(output, 'affected-products.csv')) {
+            return Promise.reject(new Error('CSV failure'));
+          }
+          return realOpen(file, flags, mode);
+        });
         let error: Error | undefined;
         try {
-          await reporting.writeReports(value, output, {
-            writeAffectedEntities() {
-              return Promise.reject(new Error('CSV failure'));
-            },
-          });
+          await reporting.writeReports(value, output);
         } catch (error_) {
           error = error_ as Error;
+        } finally {
+          openStub.restore();
         }
         expect(error?.message).to.match(/CSV failure/);
         expect(fs.existsSync(output)).to.equal(false);
@@ -778,8 +908,8 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(output).to.contain('share this error code');
     });
 
-    it('labels potential impact in the CSV', () => {
-      const rows = parseCsv(reporting.renderCsv(resultWith(check())));
+    it('labels potential impact in the CSV', async () => {
+      const rows = await readCsv(resultWith(check()));
       expect(rows[0]).to.not.have.property('why');
       expect(rows[0].potential_impact).to.equal(CHECK_DEFINITIONS.get('id_emoji')!.reviewPolicy.potentialImpact);
     });
@@ -832,7 +962,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(reporting.renderHtml(resultWith())).to.not.contain('No issues found');
     });
 
-    it('does not create findings from a coverage only report', () => {
+    it('does not create findings from a coverage only report', async () => {
       const value = resultWith(
         check('inventory_empty_blackout', 'not_assessed', {
           findings: [],
@@ -842,7 +972,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       );
       update(value, {assessment_complete: true, review_scope: {incomplete_check_ids: []}});
       expect(reporting.findingRows(value)).to.deep.equal([]);
-      expect(parseCsv(reporting.renderCsv(value))).to.deep.equal([]);
+      expect(await readCsv(value)).to.deep.equal([]);
       const output = reporting.renderHtml(value);
       expect(output).to.contain('Export review completed');
       expect(output).to.contain('Checks not assessed');
@@ -892,14 +1022,14 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(output).to.not.contain('<script');
     });
 
-    it('neutralizes formulas in customer content in the CSV', () => {
+    it('preserves formula-like customer content in the CSV', async () => {
       const value = resultWith(
         check('id_emoji', 'failed', {title: '=1+1', findings: [{count: 1, examples: ['+formula']}]}),
       );
-      const row = parseCsv(reporting.renderCsv(value))[0];
-      expect(row.title).to.equal("'=1+1");
+      const row = (await readCsv(value))[0];
+      expect(row.title).to.equal('=1+1');
       expect(row).to.not.have.property('owner');
-      expect(row.examples).to.equal("'+formula");
+      expect(row.examples).to.equal('+formula');
     });
 
     it('keeps report links local and lets the detail open evidence', () => {
@@ -1051,7 +1181,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(output).to.not.contain('Validation reference:');
     });
 
-    it('does not fall back to the recommendation when the steps are empty', () => {
+    it('does not fall back to the recommendation when the steps are empty', async () => {
       const value = resultWith(check());
       const definitions = CHECK_DEFINITIONS as Map<string, NonNullable<ReturnType<typeof CHECK_DEFINITIONS.get>>>;
       const original = definitions.get('id_emoji')!;
@@ -1062,7 +1192,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       try {
         row = reporting.findingRows(value)[0];
         output = reporting.renderHtml(value);
-        csvRow = parseCsv(reporting.renderCsv(value))[0];
+        csvRow = (await readCsv(value))[0];
       } finally {
         definitions.set('id_emoji', original);
       }
@@ -1071,7 +1201,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(csvRow.what_to_do).to.equal('');
     });
 
-    it('does not repeat the check recommendation in the detailed steps', () => {
+    it('does not repeat the check recommendation in the detailed steps', async () => {
       const canonicalSteps = [...CHECK_DEFINITIONS.get('id_emoji')!.steps];
       const custom = check('id_emoji', 'failed', {
         steps: canonicalSteps,
@@ -1087,7 +1217,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       for (const step of canonicalSteps) expect(expanded).to.contain(step);
       expect(expanded).to.not.contain(reporting.escapeHtml(row.recommendation));
       expect(output).to.contain(row.recommendation);
-      const csvRow = parseCsv(reporting.renderCsv(value))[0];
+      const csvRow = (await readCsv(value))[0];
       expect(csvRow).to.not.have.property('impact_area');
       expect(csvRow.what_to_do.split('\n')).to.deep.equal(canonicalSteps);
     });
@@ -1095,15 +1225,125 @@ describe('operations/agentic-search-readiness/reporting', () => {
     it(
       'writes one HTML file and diagnostics and preserves the input',
       withTemporaryDirectory(async (directory) => {
-        const value = resultWith(check());
+        const value = resultWith(
+          check('id_emoji', 'failed', {
+            affected_scope: {unit: 'products', assessed_count: 2, affected_count: 1, percentage: 50},
+          }),
+        );
         const original = structuredClone(value);
         const output = path.join(directory, 'new-report');
         expect(await reporting.writeReports(value, output)).to.equal(output);
         expect(new Set(fs.readdirSync(output))).to.deep.equal(new Set(['results.html', 'results.json', 'checks.csv']));
-        expect(JSON.parse(fs.readFileSync(path.join(output, 'results.json'), 'utf8'))).to.deep.equal(value);
+        const json = fs.readFileSync(path.join(output, 'results.json'), 'utf8');
+        expect(JSON.parse(json)).to.deep.equal(value);
+        expect(json).to.equal(JSON.stringify(value, null, 2) + '\n');
         expect(fs.readFileSync(path.join(output, 'results.html'), 'utf8')).to.contain('What to do in Business Manager');
         expect(fs.existsSync(path.join(output, 'results.txt'))).to.equal(false);
         expect(value).to.deep.equal(original);
+      }),
+    );
+
+    it(
+      'writes HTML finding rows separately without changing the rendered document',
+      withTemporaryDirectory(async (directory) => {
+        const value = resultWith(check('id_duplicate'), check('link_duplicate_reference'));
+        update(value, {site_id: 'Site \u00e9 <test>'});
+        const output = path.join(directory, 'streamed-report');
+        const chunks: string[] = [];
+        const realOpen = fsPromises.open.bind(fsPromises);
+        const openStub = sinon.stub(fsPromises, 'open').callsFake(async (file, flags, mode) => {
+          const handle = await realOpen(file, flags, mode);
+          if (file === path.join(output, 'results.html')) {
+            const writeFile = handle.writeFile.bind(handle);
+            sinon.stub(handle, 'writeFile').callsFake(async (data, options) => {
+              chunks.push(String(data));
+              await writeFile(data, options);
+            });
+          }
+          return handle;
+        });
+        try {
+          await reporting.writeReports(value, output);
+        } finally {
+          openStub.restore();
+        }
+        expect(fs.readFileSync(path.join(output, 'results.html'), 'utf8')).to.equal(reporting.renderHtml(value));
+        const rows = chunks.filter((chunk) => chunk.startsWith('<tr><td colspan="4">'));
+        expect(rows).to.have.length(reporting.findingRows(value).length);
+        for (const row of rows) expect(row.match(/<tr>/g)).to.have.length(1);
+      }),
+    );
+
+    it(
+      'closes and removes partially written HTML after a finding row write fails',
+      withTemporaryDirectory(async (directory) => {
+        const output = path.join(directory, 'failed-html');
+        const realOpen = fsPromises.open.bind(fsPromises);
+        let partial = '';
+        let htmlHandle: Awaited<ReturnType<typeof fsPromises.open>> | undefined;
+        const openStub = sinon.stub(fsPromises, 'open').callsFake(async (file, flags, mode) => {
+          const handle = await realOpen(file, flags, mode);
+          if (file === path.join(output, 'results.html')) {
+            htmlHandle = handle;
+            const writeFile = handle.writeFile.bind(handle);
+            sinon.stub(handle, 'writeFile').callsFake(async (data, options) => {
+              if (String(data).startsWith('<tr><td colspan="4">')) {
+                partial = fs.readFileSync(file, 'utf8');
+                throw new Error('simulated HTML row write failure');
+              }
+              await writeFile(data, options);
+            });
+          }
+          return handle;
+        });
+        let error: Error | undefined;
+        try {
+          await reporting.writeReports(resultWith(check('id_duplicate')), output);
+        } catch (caught) {
+          error = caught as Error;
+        } finally {
+          openStub.restore();
+        }
+        expect(error?.message).to.equal('simulated HTML row write failure');
+        expect(partial).to.contain('<tbody>');
+        expect(htmlHandle?.fd).to.equal(-1);
+        expect(fs.existsSync(output)).to.equal(false);
+      }),
+    );
+
+    it(
+      'removes partial HTML when UTF-8 output exceeds the byte budget',
+      withTemporaryDirectory(async (directory) => {
+        const output = path.join(directory, 'oversized-html');
+        const value = resultWith(check());
+        update(value, {
+          affected_entities_omitted_checks: Array.from({length: 4100}, () => ({title: '\u00e9'.repeat(4000)})),
+        });
+        const realOpen = fsPromises.open.bind(fsPromises);
+        let partial = '';
+        const openStub = sinon.stub(fsPromises, 'open').callsFake(async (file, flags, mode) => {
+          const handle = await realOpen(file, flags, mode);
+          if (file === path.join(output, 'results.html')) {
+            const close = handle.close.bind(handle);
+            sinon.stub(handle, 'close').callsFake(async () => {
+              partial = fs.readFileSync(file, 'utf8');
+              await close();
+            });
+          }
+          return handle;
+        });
+        let error: Error | undefined;
+        try {
+          await reporting.writeReports(value, output);
+        } catch (caught) {
+          error = caught as Error;
+        } finally {
+          openStub.restore();
+        }
+        expect(error?.message).to.match(/too large/);
+        expect(partial).to.contain('<!doctype html>');
+        expect(partial).not.to.contain('</html>');
+        expect(fs.existsSync(output)).to.equal(false);
       }),
     );
 
@@ -1134,22 +1374,22 @@ describe('operations/agentic-search-readiness/reporting', () => {
     it(
       'rolls back only its own files after a failed write',
       withTemporaryDirectory(async (directory) => {
-        let count = 0;
         const output = path.join(directory, 'failed-report');
+        const realOpen = fsPromises.open.bind(fsPromises);
+        const openStub = sinon.stub(fsPromises, 'open').callsFake((file, flags, mode) => {
+          if (file === path.join(output, 'results.json')) {
+            fs.writeFileSync(path.join(output, 'unrelated.txt'), 'Keep unrelated concurrent file');
+            return Promise.reject(new Error('simulated write failure'));
+          }
+          return realOpen(file, flags, mode);
+        });
         let error: Error | undefined;
         try {
-          await reporting.writeReports(resultWith(check()), output, {
-            async writeFile(file: string, content: Buffer, owned: OwnedFile[]) {
-              count++;
-              if (count === 2) {
-                fs.writeFileSync(path.join(path.dirname(file), 'unrelated.txt'), 'Keep unrelated concurrent file');
-                throw new Error('simulated write failure');
-              }
-              await reporting.writeNewFile(file, content, owned);
-            },
-          });
+          await reporting.writeReports(resultWith(check()), output);
         } catch (error_) {
           error = error_ as Error;
+        } finally {
+          openStub.restore();
         }
         expect(error?.message).to.match(/simulated write failure/);
         expect(fs.readdirSync(output)).to.deep.equal(['unrelated.txt']);
@@ -1158,12 +1398,42 @@ describe('operations/agentic-search-readiness/reporting', () => {
     );
 
     it(
-      'fails an oversized report before creating the directory',
+      'rolls back report files when the CSV exceeds the remaining byte budget',
+      withTemporaryDirectory(async (directory) => {
+        const value = resultWith(check('id_emoji', 'failed', {title: 'Product \u00e9'}));
+        update(value, {padding: ''});
+        const baseline = path.join(directory, 'baseline');
+        await reporting.writeReports(value, baseline);
+        const total = fs
+          .readdirSync(baseline)
+          .reduce((sum, file) => sum + fs.statSync(path.join(baseline, file)).size, 0);
+        const output = path.join(directory, 'oversized-csv');
+        update(value, {padding: 'x'.repeat(reporting.MAX_REPORT_BYTES - total + 1)});
+        let error: Error | undefined;
+        try {
+          await reporting.writeReports(value, output);
+        } catch (caught) {
+          error = caught as Error;
+        }
+        expect(error?.message).to.match(/too large/);
+        expect(fs.existsSync(output)).to.equal(false);
+        update(value, {padding: 'x'.repeat(reporting.MAX_REPORT_BYTES - total)});
+        await reporting.writeReports(value, output);
+        expect(fs.readFileSync(path.join(output, 'checks.csv'), 'utf8')).to.equal(
+          fs.readFileSync(path.join(baseline, 'checks.csv'), 'utf8'),
+        );
+      }),
+    );
+
+    it(
+      'removes the report directory when rendered data exceeds the size limit',
       withTemporaryDirectory(async (directory) => {
         const output = path.join(directory, 'oversized');
         let error: Error | undefined;
         try {
-          await reporting.writeReports(resultWith(check()), output, {maxReportBytes: 100});
+          const value = resultWith(check());
+          update(value, {padding: 'x'.repeat(reporting.MAX_REPORT_BYTES)});
+          await reporting.writeReports(value, output);
         } catch (error_) {
           error = error_ as Error;
         }

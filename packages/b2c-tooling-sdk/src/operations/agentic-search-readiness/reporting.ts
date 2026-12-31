@@ -15,7 +15,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import {CHECK_DEFINITIONS} from './check-definitions.js';
-import {codePointLength, lstrip, roundHalfEven, sorted, strip, tupleKey, unique, type Comparable} from './compat.js';
+import {sorted, type Comparable} from './utils.js';
 import type {ReviewScope} from './engine.js';
 import {GROUPS, prioritySortKey} from './priorities.js';
 
@@ -102,11 +102,10 @@ export interface FindingRow {
   anchor: string;
 }
 
-/** Python's `str(value or "")`, shortened to `limit` characters. */
+/** Converts a string to readable text, truncated to `limit` characters. If truncated, ellipsis are added. */
 function text(value: unknown, limit = TEXT_LIMIT): string {
-  const value_ = value === undefined || value === null || value === false || value === 0 || value === '' ? '' : value;
-  const result = String(value_);
-  if (codePointLength(result) <= limit) return result;
+  const result = String(value ?? '');
+  if ([...result].length <= limit) return result;
   return Array.from(result).slice(0, limit).join('') + '…';
 }
 
@@ -149,9 +148,11 @@ export function findingRows(result: ReportInput): FindingRow[] {
     if (check.status !== 'failed' && check.status !== 'review') continue;
 
     const findings = check.findings ?? [];
-    const examples = unique(
-      findings.flatMap((finding) => (finding.examples ?? []).filter(Boolean).map((example) => text(example, 800))),
-    );
+    const examples = [
+      ...new Set(
+        findings.flatMap((finding) => (finding.examples ?? []).filter(Boolean).map((example) => text(example, 800))),
+      ),
+    ];
     const count = findings.reduce((total, finding) => total + Math.max(0, Math.trunc(finding.count ?? 0)), 0);
     rows.push({
       error_code: definition.errorCode,
@@ -163,7 +164,7 @@ export function findingRows(result: ReportInput): FindingRow[] {
       recommendation: definition.recommendation,
       advice: check.customer_advice,
       affected_scope: check.affected_scope || {},
-      coverage_notes: unique((check.missing_inputs ?? []).filter(Boolean)),
+      coverage_notes: [...new Set((check.missing_inputs ?? []).filter(Boolean))],
       examples: examples.slice(0, EXAMPLE_LIMIT),
       more_examples: examples.length > EXAMPLE_LIMIT || count > Math.min(examples.length, EXAMPLE_LIMIT),
       affected_count: count,
@@ -322,7 +323,7 @@ export function affectedExtent(row: FindingRow): [string, string] {
   const occurrences = scope.occurrence_count ?? row.affected_count;
   if (occurrences !== affected) note += ` ${grouped(occurrences)} occurrences.`;
   if (assessed === undefined || assessed === null) note += ' The complete applicable population is unknown.';
-  return [title, strip(note)];
+  return [title, note.trim()];
 }
 
 /** The share of assessed entities that are affected, as shown to the reader. */
@@ -332,8 +333,7 @@ export function percentageLabel(scope: ReportScopeInput): string {
   if (scope.affected_count && scope.assessed_count && (scope.affected_count * 100) / scope.assessed_count < 0.01) {
     return '<0.01%';
   }
-  // Python rounds half to even on the exact binary value; toFixed rounds half up.
-  return roundHalfEven(percentage, 2).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + '%';
+  return percentage.toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + '%';
 }
 
 function rowBody(row: FindingRow): string {
@@ -360,7 +360,7 @@ function rowBody(row: FindingRow): string {
     context.push(`${grouped(scope.excluded_count)} source entities were outside this check’s assessed scope.`);
   }
   const scopeDetail = context.length ? '<h4>Scope of these counts</h4>' + htmlList(context) : '';
-  const steps = unique(row.steps);
+  const steps = [...new Set(row.steps)];
   return (
     '<div class="action-body"><div><h3>What to do in Business Manager</h3><ol>' +
     steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('') +
@@ -384,28 +384,23 @@ const ACTION_LABELS: Record<string, string> = {
   check_in_bm: 'Check in Business Manager',
 };
 
-function actionTable(rows: FindingRow[]): string {
-  if (!rows.length) return '';
-  const output = [
-    '<div class="table-wrap"><table class="worklist"><thead><tr><th>Severity</th><th>Finding and next action</th><th>Affected scope</th><th>Potential impact</th></tr></thead><tbody>',
-  ];
+function* actionTable(rows: FindingRow[]): Generator<string> {
+  if (!rows.length) return;
+  yield '<div class="table-wrap"><table class="worklist"><thead><tr><th>Severity</th><th>Finding and next action</th><th>Affected scope</th><th>Potential impact</th></tr></thead><tbody>';
   for (const row of rows) {
     const badge = row.priority === 'BLOCKING' ? 'high' : 'medium';
     const actionLabel = ACTION_LABELS[row.advice.action_kind] ?? 'Review';
     const [extentTitle, extentNote] = affectedExtent(row);
-    output.push(
-      '<tr><td colspan="4"><details id="' +
-        row.anchor +
-        '"><summary><span class="action-row">' +
-        `<span><span class="priority ${badge}">${escapeHtml(row.priority)}</span><small>${escapeHtml(actionLabel)}</small></span>` +
-        `<span class="action-title">${escapeHtml(row.title)}<span class="next-step">${escapeHtml(row.recommendation)}</span><small>Expand for steps and examples</small></span>` +
-        `<span class="extent">${escapeHtml(extentTitle)}<small>${escapeHtml(extentNote)}</small></span><span>${escapeHtml(row.advice.potential_impact)}</span></span></summary>` +
-        rowBody(row) +
-        '</details></td></tr>',
-    );
+    yield '<tr><td colspan="4"><details id="' +
+      row.anchor +
+      '"><summary><span class="action-row">' +
+      `<span><span class="priority ${badge}">${escapeHtml(row.priority)}</span><small>${escapeHtml(actionLabel)}</small></span>` +
+      `<span class="action-title">${escapeHtml(row.title)}<span class="next-step">${escapeHtml(row.recommendation)}</span><small>Expand for steps and examples</small></span>` +
+      `<span class="extent">${escapeHtml(extentTitle)}<small>${escapeHtml(extentNote)}</small></span><span>${escapeHtml(row.advice.potential_impact)}</span></span></summary>` +
+      rowBody(row) +
+      '</details></td></tr>';
   }
-  output.push('</tbody></table></div>');
-  return output.join('');
+  yield '</tbody></table></div>';
 }
 
 function missingSection(result: ReportInput): string {
@@ -413,7 +408,7 @@ function missingSection(result: ReportInput): string {
   const gaps = result.review_scope?.scope_gaps ?? [];
   if (!missing.length && !gaps.length) return '';
   const item = (check: ReportCheckInput): string => {
-    let inputs = unique(check.missing_inputs ?? []);
+    let inputs = [...new Set(check.missing_inputs ?? [])];
     if (!inputs.length) inputs = ['Confirm the complete exports and intended setup for the selected site.'];
     const partial =
       check.status === 'partial' ? `<p>${escapeHtml(partialAssessmentSummary(check.affected_scope ?? {}))}</p>` : '';
@@ -481,7 +476,7 @@ function exportNotes(result: ReportInput): Array<[string, string]> {
     let detail = text(warning.detail === undefined ? 'An export detail needs confirmation.' : warning.detail);
     let action: string;
     if (code === 'site_instance_scope_unknown') {
-      detail = strip(detail.split(' Confirm the intended Business Manager instance')[0]);
+      detail = detail.split(' Confirm the intended Business Manager instance')[0].trim();
       action =
         'Confirm whether you are reviewing development, staging or production. Export matching settings from that Business Manager instance before interpreting the affected checks.';
     } else if (code === 'site_scope_unknown') {
@@ -528,7 +523,7 @@ function nextActions(rows: FindingRow[]): string {
   const tasks = new Map<string, FindingRow[]>();
   for (const row of rows) {
     const kind = row.advice.action_kind;
-    const key = tupleKey([kind, kind === 'verify_exports' ? row.recommendation : row.error_code]);
+    const key = JSON.stringify([kind, kind === 'verify_exports' ? row.recommendation : row.error_code]);
     const members = tasks.get(key);
     if (members) members.push(row);
     else tasks.set(key, [row]);
@@ -583,33 +578,45 @@ a:focus-visible,summary:focus-visible{outline:3px solid #367abe;outline-offset:4
 
 /** Renders the canonical results.html: the summary plus expandable evidence. */
 export function renderHtml(result: ReportInput): string {
+  return [...htmlChunks(result)].join('');
+}
+
+/** Generates the document in order, keeping each finding row in its own chunk. */
+function* htmlChunks(result: ReportInput): Generator<string> {
   const rows = findingRows(result);
   const [title, message] = reviewStatus(result, rows);
   const site = result.site_id;
   const scope = site ? 'Site: ' + String(site) : 'Review of the supplied Business Manager exports';
   const page = 'Catalog Review';
-  let content = nextActions(rows) + '<div id="findings">';
+  yield '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    `<title>${page}</title><style>${STYLE}</style></head><body><main><header><p class="scope">${escapeHtml(scope)}</p>` +
+    `<h1>${page}</h1><nav><a href="#findings">View findings and next steps</a>` +
+    (result.affected_entities_file ? '<a href="affected-products.csv">Download affected items CSV</a>' : '') +
+    '</nav><p class="reading-note">This review assesses only the exports you supplied. The review doesn’t measure model quality or live search performance, which require separate verification. The review doesn’t change files or Business Manager settings.</p>' +
+    '<p class="reading-note">Counts reported in this review cover only the applicable source entities that each check assessed. Different checks can count products, product families, values or settings. Don’t add counts to get a total catalog percentage.</p>' +
+    '<p class="reading-note">A successful completion of this review doesn’t mean that your launch is approved.</p></header>' +
+    '<section class="status" aria-label="Review status">' +
+    `<h2>${escapeHtml(title)}</h2><p>${escapeHtml(message)}</p></section>`;
+  yield nextActions(rows);
+  yield '<div id="findings">';
   for (const [priority, heading] of [
     ['BLOCKING', 'Blocking findings'],
     ['WARNING', 'Warnings to Review'],
   ] as const) {
     const members = rows.filter((row) => row.priority === priority);
     if (!members.length) continue;
-    content += '<section class="finding-severity"><h2>' + heading + '</h2>';
+    yield '<section class="finding-severity"><h2>' + heading + '</h2>';
     for (const [group, groupHeading] of GROUPS) {
       const inGroup = members.filter((row) => row.group === group);
       if (inGroup.length) {
-        content +=
-          '<section class="finding-group"><h3>' +
-          escapeHtml(groupHeading) +
-          '</h3>' +
-          actionTable(inGroup) +
-          '</section>';
+        yield '<section class="finding-group"><h3>' + escapeHtml(groupHeading) + '</h3>';
+        yield* actionTable(inGroup);
+        yield '</section>';
       }
     }
-    content += '</section>';
+    yield '</section>';
   }
-  content += '</div>';
+  yield '</div>';
   const version = String(result.tool_version ?? 'unknown');
   const source = result.source_commit;
   const provenance = `Tool version ${escapeHtml(version)}` + (source ? ` · Source ${escapeHtml(source)}` : '');
@@ -620,28 +627,16 @@ export function renderHtml(result: ReportInput): string {
       omitted.map((check) => escapeHtml(check.title)).join('; ') +
       '.</p>'
     : '';
-  return (
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    `<title>${page}</title><style>${STYLE}</style></head><body><main><header><p class="scope">${escapeHtml(scope)}</p>` +
-    `<h1>${page}</h1><nav><a href="#findings">View findings and next steps</a>` +
-    (result.affected_entities_file ? '<a href="affected-products.csv">Download affected items CSV</a>' : '') +
-    '</nav><p class="reading-note">This review assesses only the exports you supplied. The review doesn’t measure model quality or live search performance, which require separate verification. The review doesn’t change files or Business Manager settings.</p>' +
-    '<p class="reading-note">Counts reported in this review cover only the applicable source entities that each check assessed. Different checks can count products, product families, values or settings. Don’t add counts to get a total catalog percentage.</p>' +
-    '<p class="reading-note">A successful completion of this review doesn’t mean that your launch is approved.</p></header>' +
-    '<section class="status" aria-label="Review status">' +
-    `<h2>${escapeHtml(title)}</h2><p>${escapeHtml(message)}</p></section>` +
-    content +
-    identifierNote +
-    missingSection(result) +
-    exportNotesSection(result) +
-    '<details class="priority-help"><summary>How severity and counts work</summary><p>The severity levels of warnings are assigned as follows:</p><p><strong>BLOCKING:</strong> A defect that prevents processing or reliable product matching and needs correction.</p><p><strong>WARNING:</strong> A compatibility risk or potentially intentional choice. Complete the suggested next steps before changing data.</p></details>' +
+  yield identifierNote;
+  yield missingSection(result);
+  yield exportNotesSection(result);
+  yield '<details class="priority-help"><summary>How severity and counts work</summary><p>The severity levels of warnings are assigned as follows:</p><p><strong>BLOCKING:</strong> A defect that prevents processing or reliable product matching and needs correction.</p><p><strong>WARNING:</strong> A compatibility risk or potentially intentional choice. Complete the suggested next steps before changing data.</p></details>' +
     '<details class="priority-help"><summary>Troubleshooting downloads</summary><nav><a href="checks.csv">Download findings CSV</a><a href="results.json">Download troubleshooting results</a></nav></details>' +
     '<footer><h2>What To Do Next</h2><p>After addressing the issues flagged by this review, export fresh Business Manager files and run the review again. Save a copy of this report, including the tool version indicated below, in case you need it later.</p>' +
     '<p>To save a PDF, open the action details you want to include, then use your browser’s Print → Save as PDF.</p>' +
     `<p>${provenance}` +
     (generated ? ` · Generated ${generated}` : '') +
-    '</p></footer></main></body></html>\n'
-  );
+    '</p></footer></main></body></html>\n';
 }
 
 /** The summary is the same single report. */
@@ -649,13 +644,7 @@ export function renderSummaryHtml(result: ReportInput): string {
   return renderHtml(result);
 }
 
-/** Guards a spreadsheet cell against being read as a formula. */
-function csvCell(value: unknown): string {
-  const cell = text(value, 20_000);
-  return /^[=+\-@\t\r]/.test(lstrip(cell)) ? "'" + cell : cell;
-}
-
-/** One CSV line in the minimal-quoting style of Python's csv module, ended by CRLF. */
+/** One CSV line, with quoting, ended by CRLF. */
 function csvLine(fields: string[]): string {
   return (
     fields.map((field) => (/[",\r\n]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field)).join(',') + '\r\n'
@@ -680,18 +669,26 @@ const CHECKS_CSV_HEADER = [
   'scope_basis',
 ];
 
-/** The findings as CSV text. */
-export function renderCsv(result: ReportInput): string {
-  let output = csvLine(CHECKS_CSV_HEADER);
+/** Writes findings to a caller-owned handle and returns the bytes written. */
+export async function writeChecksCsv(
+  handle: fs.FileHandle,
+  result: ReportInput,
+  maxBytes = MAX_REPORT_BYTES,
+): Promise<number> {
+  let total = 0;
+  let line = csvLine(CHECKS_CSV_HEADER);
+  total += Buffer.byteLength(line, 'utf8');
+  if (total > maxBytes) throw new Error('The report is too large. Review a smaller export scope and try again.');
+  await handle.writeFile(line, 'utf8');
   for (const row of findingRows(result)) {
     const scope = row.affected_scope;
-    output += csvLine(
+    line = csvLine(
       [
         row.priority,
         row.error_code,
         row.title,
         row.advice.potential_impact,
-        unique(row.steps).join('\n'),
+        [...new Set(row.steps)].join('\n'),
         row.affected_count,
         row.examples.join('\n'),
         row.more_examples ? 'Yes' : 'No',
@@ -702,10 +699,13 @@ export function renderCsv(result: ReportInput): string {
         scope.unit,
         percentageLabel(scope),
         scope.basis,
-      ].map((value) => csvCell(value)),
+      ].map((value) => text(value, 20_000)),
     );
+    total += Buffer.byteLength(line, 'utf8');
+    if (total > maxBytes) throw new Error('The report is too large. Review a smaller export scope and try again.');
+    await handle.writeFile(line, 'utf8');
   }
-  return output;
+  return total;
 }
 
 const AFFECTED_FIELDS = [
@@ -722,42 +722,8 @@ const AFFECTED_FIELDS = [
   'source',
 ] as const;
 
-/** Writes `value` as Python's `json.dumps(..., ensure_ascii=False, indent=2)` would. */
-export function pythonJson(value: unknown, indent = ''): string {
-  if (value === null || value === undefined) return 'null';
-  if (typeof value === 'string') return JSON.stringify(value);
-  if (typeof value === 'number' || typeof value === 'boolean') return JSON.stringify(value);
-  const inner = indent + '  ';
-  if (Array.isArray(value)) {
-    if (!value.length) return '[]';
-    return '[\n' + value.map((item) => inner + pythonJson(item, inner)).join(',\n') + '\n' + indent + ']';
-  }
-  const entries = Object.entries(value as Record<string, unknown>).filter(([, item]) => item !== undefined);
-  if (!entries.length) return '{}';
-  const lines = entries.map(([key, item]) => {
-    // Deviation: the only floats in a result are the percentages, which Python
-    // writes with a decimal point even when they are whole numbers.
-    const member =
-      key === 'percentage' && typeof item === 'number' && Number.isInteger(item)
-        ? `${item}.0`
-        : pythonJson(item, inner);
-    return `${inner}${JSON.stringify(key)}: ${member}`;
-  });
-  return '{\n' + lines.join(',\n') + '\n' + indent + '}';
-}
-
-/** File operations that tests replace to simulate failures. */
-export interface ReportWriteOptions {
-  /** The size limit for all files together. */
-  maxReportBytes?: number;
-  /** Writes one new file, recording it in `owned`. */
-  writeFile?: (file: string, content: Buffer, owned: OwnedFile[]) => Promise<void>;
-  /** Writes the affected-identifier CSV, recording it in `owned`. */
-  writeAffectedEntities?: (file: string, rows: AffectedRowInput[], owned: OwnedFile[]) => Promise<void>;
-}
-
 /** A file this run created, identified so cleanup never removes someone else's file. */
-export interface OwnedFile {
+interface OwnedFile {
   path: string;
   device: bigint;
   inode: bigint;
@@ -770,42 +736,33 @@ async function createFile(file: string): Promise<{handle: fs.FileHandle; owned: 
   return {handle, owned: {path: file, device: identity.dev, inode: identity.ino}};
 }
 
-/** Writes one new file without replacing anything, recording it in `owned`. */
-export async function writeNewFile(file: string, content: Buffer, owned: OwnedFile[]): Promise<void> {
-  const created = await createFile(file);
-  owned.push(created.owned);
-  try {
-    await created.handle.writeFile(content);
-  } finally {
-    await created.handle.close();
-  }
-}
-
 const PRIORITY_RANK: Record<string, number> = {BLOCKING: 0, WARNING: 1};
 
-/** Streams the full repair list; the bounded HTML examples stay separate. */
-async function writeAffectedEntities(file: string, rows: AffectedRowInput[], owned: OwnedFile[]): Promise<void> {
-  const created = await createFile(file);
-  owned.push(created.owned);
-  try {
-    await created.handle.write(csvLine([...AFFECTED_FIELDS]), null, 'utf8');
-    const ordered = sorted(rows, (item) => [
-      PRIORITY_RANK[item.priority ?? ''] ?? 2,
-      String(item.title ?? ''),
-      String(item.product_id ?? ''),
-      String(item.attribute_id ?? ''),
-      String(item.locale ?? ''),
-    ]);
-    for (let start = 0; start < ordered.length; start += 1000) {
-      const chunk = ordered
-        .slice(start, start + 1000)
-        .map((row) => csvLine(AFFECTED_FIELDS.map((field) => csvCell(row[field] ?? ''))))
-        .join('');
-      await created.handle.write(chunk, null, 'utf8');
-    }
-  } finally {
-    await created.handle.close();
+/** Writes affected identifiers to a caller-owned handle and returns the bytes written. */
+async function writeAffectedEntitiesCsv(
+  handle: fs.FileHandle,
+  result: ReportInput,
+  maxBytes = MAX_REPORT_BYTES,
+): Promise<number> {
+  let total = 0;
+  let line = csvLine([...AFFECTED_FIELDS]);
+  total += Buffer.byteLength(line, 'utf8');
+  if (total > maxBytes) throw new Error('The report is too large. Review a smaller export scope and try again.');
+  await handle.writeFile(line, 'utf8');
+  const ordered = sorted(result._affected_entities ?? [], (item) => [
+    PRIORITY_RANK[item.priority ?? ''] ?? 2,
+    String(item.title ?? ''),
+    String(item.product_id ?? ''),
+    String(item.attribute_id ?? ''),
+    String(item.locale ?? ''),
+  ]);
+  for (const row of ordered) {
+    line = csvLine(AFFECTED_FIELDS.map((field) => text(row[field] ?? '', 20_000)));
+    total += Buffer.byteLength(line, 'utf8');
+    if (total > maxBytes) throw new Error('The report is too large. Review a smaller export scope and try again.');
+    await handle.writeFile(line, 'utf8');
   }
+  return total;
 }
 
 /** Removes only the files this run created and still owns. */
@@ -825,35 +782,56 @@ async function removeOwned(output: string, owned: OwnedFile[]): Promise<void> {
   }
 }
 
+/** Writes rendered text to a caller-owned handle and returns the bytes written. */
+async function writeText(handle: fs.FileHandle, content: string, maxBytes: number): Promise<number> {
+  const bytes = Buffer.byteLength(content, 'utf8');
+  if (bytes > maxBytes) throw new Error('The report is too large. Review a smaller export scope and try again.');
+  await handle.writeFile(content, 'utf8');
+  return bytes;
+}
+
+/** Writes the HTML report incrementally, with one finding row per chunk. */
+async function writeHtml(handle: fs.FileHandle, result: ReportInput, maxBytes: number): Promise<number> {
+  let total = 0;
+  for (const chunk of htmlChunks(result)) {
+    total += await writeText(handle, chunk, maxBytes - total);
+  }
+  return total;
+}
+
+/** Writes public report data, excluding internal fields. */
+async function writeJson(handle: fs.FileHandle, result: ReportInput, maxBytes: number): Promise<number> {
+  const publicResult = Object.fromEntries(Object.entries(result).filter(([key]) => !key.startsWith('_')));
+  return writeText(handle, JSON.stringify(publicResult, null, 2) + '\n', maxBytes);
+}
+
 /**
  * Creates a new report directory and returns its path. Never replaces inputs or
  * an earlier report.
  */
-export async function writeReports(
-  result: ReportInput,
-  output: string,
-  options: ReportWriteOptions = {},
-): Promise<string> {
-  const publicResult = Object.fromEntries(Object.entries(result).filter(([key]) => !key.startsWith('_')));
-  const files: Array<[string, string]> = [
-    ['results.html', renderHtml(result)],
-    ['results.json', pythonJson(publicResult) + '\n'],
-    ['checks.csv', renderCsv(result)],
+export async function writeReports(result: ReportInput, output: string): Promise<string> {
+  const files: Array<[string, (handle: fs.FileHandle, result: ReportInput, maxBytes: number) => Promise<number>]> = [
+    ['results.html', writeHtml],
+    ['results.json', writeJson],
+    ['checks.csv', writeChecksCsv],
   ];
-  const encoded = files.map(([name, content]) => [name, Buffer.from(content, 'utf8')] as const);
-  const total = encoded.reduce((sum, [, content]) => sum + content.length, 0);
-  if (total > (options.maxReportBytes ?? MAX_REPORT_BYTES)) {
-    throw new Error('The report is too large. Review a smaller export scope and try again.');
+  if (result._affected_entities !== undefined) {
+    files.push(['affected-products.csv', writeAffectedEntitiesCsv]);
   }
-  const writeFile = options.writeFile ?? writeNewFile;
-  const writeAffected = options.writeAffectedEntities ?? writeAffectedEntities;
+
   await fs.mkdir(path.dirname(output), {recursive: true});
   await fs.mkdir(output);
   const owned: OwnedFile[] = [];
+  let usedBytes = 0;
   try {
-    for (const [name, content] of encoded) await writeFile(path.join(output, name), content, owned);
-    if (result._affected_entities !== undefined) {
-      await writeAffected(path.join(output, 'affected-products.csv'), result._affected_entities, owned);
+    for (const [name, write] of files) {
+      const created = await createFile(path.join(output, name));
+      owned.push(created.owned);
+      try {
+        usedBytes += await write(created.handle, result, MAX_REPORT_BYTES - usedBytes);
+      } finally {
+        await created.handle.close();
+      }
     }
   } catch (error) {
     await removeOwned(output, owned);
