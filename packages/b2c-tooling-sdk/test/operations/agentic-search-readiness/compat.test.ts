@@ -5,7 +5,6 @@
  */
 import {expect} from 'chai';
 import {
-  casefold,
   compare,
   compareStrings,
   displayValue,
@@ -20,35 +19,6 @@ import {contentHasValue, descriptionContent} from '../../../src/operations/agent
 
 // Custom compatibility helper expectations follow the equivalent Python 3.14 expressions.
 describe('operations/agentic-search-readiness/compat', () => {
-  describe('casefold', () => {
-    it('matches str.casefold for the common expansions', () => {
-      const cases: Array<[string, string]> = [
-        ['ß', 'ss'],
-        ['STRASSE', 'strasse'],
-        ['\u0130', 'i\u0307'],
-        ['\u01c5', '\u01c6'],
-        ['\ufb01', 'fi'],
-        ['\u1f88', '\u1f00\u03b9'],
-        ['Ω', 'ω'],
-        ['\u0149', '\u02bcn'],
-        ['\u1e9e', 'ss'],
-        ['\u0131', '\u0131'],
-        ['Hello World', 'hello world'],
-        ['', ''],
-      ];
-      for (const [value, expected] of cases) expect(casefold(value), value).to.equal(expected);
-    });
-
-    it('folds every sigma form to the same letter, wherever it stands', () => {
-      // Lower-casing alone gives the final sigma at the end of a word.
-      expect(casefold('Σς')).to.equal('σσ');
-      expect(casefold('ΑΣ')).to.equal('ασ');
-      expect(casefold('ας')).to.equal('ασ');
-      expect(casefold('ΟΔΥΣΣΕΥΣ')).to.equal(casefold('οδυσσευς'));
-      expect(casefold('ΑΣ Β')).to.equal('ασ β');
-    });
-  });
-
   describe('rsplit', () => {
     it('splits from the right, keeping the rest together', () => {
       expect(rsplit('a.b.c.d', '.', 1)).to.deep.equal(['a.b.c', 'd']);

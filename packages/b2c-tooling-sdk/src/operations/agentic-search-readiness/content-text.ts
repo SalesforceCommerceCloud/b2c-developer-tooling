@@ -9,7 +9,6 @@
  * @internal
  */
 import {decodeHTML} from 'entities';
-import {casefold} from './compat.js';
 
 export const DESCRIPTION_FIELDS: ReadonlySet<string> = new Set(['long-description', 'short-description']);
 
@@ -270,7 +269,8 @@ export function contentHasValue(field: string, value: string): boolean {
 /** Exact, narrow review candidates, never a semantic quality verdict. */
 export function isPlaceholder(text: string): boolean {
   return PLACEHOLDERS.has(
-    casefold(text)
+    text
+      .toLowerCase()
       .trim()
       .split(/\s+/u)
       .join(' ')

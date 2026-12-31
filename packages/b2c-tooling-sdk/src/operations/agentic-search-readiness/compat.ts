@@ -27,21 +27,6 @@ export function rsplit(value: string, separator: string, count: number): string[
   return parts;
 }
 
-/**
- * Lower-cases with full case folding for the common expansions (for example, "ß" to "ss").
- *
- * Upper-casing then lower-casing differs from folding in three places that are fixed here: lower-casing picks the
- * final sigma "ς" at the end of a word (folding always gives "σ"), "ẞ" lower-cases to "ß" (folding gives "ss"), and
- * the dotless "ı" upper-cases to "I" (folding keeps it). Unicode data differences for Cherokee and a few recent
- * scripts remain.
- */
-export function casefold(value: string): string {
-  return value
-    .split('ı')
-    .map((part) => part.toUpperCase().toLowerCase().replaceAll('ς', 'σ').replaceAll('ß', 'ss'))
-    .join('ı');
-}
-
 /** Comparable values: strings, numbers, booleans, null, and arrays of those (compared element by element). */
 export type Comparable = boolean | Comparable[] | null | number | readonly Comparable[] | string | undefined;
 
