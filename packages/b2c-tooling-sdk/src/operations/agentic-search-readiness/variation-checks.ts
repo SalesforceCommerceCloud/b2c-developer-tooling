@@ -12,7 +12,7 @@
  *
  * @internal
  */
-import {compareStrings, repr} from './compat.js';
+import {compareStrings, repr} from './utils.js';
 import {
   CHECK_DEFINITIONS,
   VARIATION_ATTRIBUTE_MISSING,

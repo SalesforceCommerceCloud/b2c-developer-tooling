@@ -12,11 +12,11 @@ import {
   sorted,
   stableStringify,
   unique,
-} from '../../../src/operations/agentic-search-readiness/compat.js';
+} from '../../../src/operations/agentic-search-readiness/utils.js';
 import {contentHasValue, descriptionContent} from '../../../src/operations/agentic-search-readiness/content-text.js';
 
 // Custom compatibility helper expectations follow the equivalent Python 3.14 expressions.
-describe('operations/agentic-search-readiness/compat', () => {
+describe('operations/agentic-search-readiness/utils', () => {
   describe('sorting', () => {
     it('sorted preserves nullish ties and passes undefined values through the comparator', () => {
       const values = [2, undefined, 1, null];

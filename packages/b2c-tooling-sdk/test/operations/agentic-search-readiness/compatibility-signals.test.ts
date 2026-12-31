@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {expect} from 'chai';
 import {runCatalogChecks} from '../../../src/operations/agentic-search-readiness/catalog-checks.js';
-import {repr} from '../../../src/operations/agentic-search-readiness/compat.js';
+import {repr} from '../../../src/operations/agentic-search-readiness/utils.js';
 import {
   createCatalog,
   createDataset,

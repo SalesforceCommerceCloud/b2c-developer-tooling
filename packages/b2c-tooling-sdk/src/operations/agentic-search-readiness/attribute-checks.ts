@@ -19,7 +19,7 @@ import {
   ATTRIBUTE_REQUIRED_MISSING,
   ATTRIBUTE_TYPE_MISMATCH,
 } from './check-definitions.js';
-import {compareStrings, repr, sorted} from './compat.js';
+import {compareStrings, repr, sorted} from './utils.js';
 import {parseDecimal} from './decimal.js';
 import {
   CheckResult,

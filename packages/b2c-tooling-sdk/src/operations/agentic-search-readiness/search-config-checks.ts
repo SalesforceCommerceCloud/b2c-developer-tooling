@@ -12,7 +12,7 @@
  * @internal
  */
 
-import {compareStrings, repr, stableStringify} from './compat.js';
+import {compareStrings, repr, stableStringify} from './utils.js';
 import {CONFIG_REFINEMENT_INVALID, CONFIG_SORT_REFERENCE} from './check-definitions.js';
 import {
   CheckResult,

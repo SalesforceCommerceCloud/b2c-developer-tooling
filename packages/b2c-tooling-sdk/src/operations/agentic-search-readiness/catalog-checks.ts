@@ -38,7 +38,7 @@ import {
   VARIANT_DEFINITION_MISSING,
   SORT_ATTR_MISSING,
 } from './check-definitions.js';
-import {compareStrings, repr, sorted} from './compat.js';
+import {compareStrings, repr, sorted} from './utils.js';
 import {DESCRIPTION_FIELDS, descriptionContent, isPlaceholder} from './content-text.js';
 import {
   CheckResult,

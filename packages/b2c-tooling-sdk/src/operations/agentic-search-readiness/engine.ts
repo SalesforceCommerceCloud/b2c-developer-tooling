@@ -11,7 +11,7 @@
 import {runActivationChecks} from './activation-checks.js';
 import {runAttributeChecks} from './attribute-checks.js';
 import {runCatalogChecks} from './catalog-checks.js';
-import {compareStrings, repr} from './compat.js';
+import {compareStrings, repr} from './utils.js';
 import {runInventoryChecks, runPricebookChecks} from './inventory-checks.js';
 import type {
   AffectedEntity,

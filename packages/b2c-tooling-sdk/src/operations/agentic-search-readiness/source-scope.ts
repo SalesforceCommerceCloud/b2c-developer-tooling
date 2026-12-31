@@ -10,7 +10,7 @@
  * @internal
  */
 
-import {sorted, unique} from './compat.js';
+import {sorted, unique} from './utils.js';
 import {contentHasValue} from './content-text.js';
 import {scopeSite, type Catalog, type Dataset, type Product} from './model.js';
 

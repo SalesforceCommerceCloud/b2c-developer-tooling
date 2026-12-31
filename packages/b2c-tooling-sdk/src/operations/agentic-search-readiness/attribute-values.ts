@@ -8,7 +8,7 @@
  *
  * @internal
  */
-import {sorted} from './compat.js';
+import {sorted} from './utils.js';
 import type {ProductCustomAttribute} from './model.js';
 
 /**

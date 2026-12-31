@@ -11,7 +11,7 @@
  *
  * @internal
  */
-import type {Comparable} from './compat.js';
+import type {Comparable} from './utils.js';
 
 export const IMPORTANCE_ORDER: ReadonlyMap<string, number> = new Map([
   ['High', 0],

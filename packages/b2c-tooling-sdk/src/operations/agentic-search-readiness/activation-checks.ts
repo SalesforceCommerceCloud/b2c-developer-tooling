@@ -12,7 +12,7 @@
  *
  * @internal
  */
-import {repr} from './compat.js';
+import {repr} from './utils.js';
 import {
   compareInstants,
   instantFromDate,

@@ -12,7 +12,7 @@
  * @internal
  */
 
-import {repr, sorted, stableStringify} from './compat.js';
+import {repr, sorted, stableStringify} from './utils.js';
 import {scopeSite, type Dataset, type SearchDefinition, type SortInstruction} from './model.js';
 
 const SORT_KINDS = new Set([

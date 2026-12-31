@@ -19,7 +19,7 @@ import {
   PRICE_PARENT_MISSING,
   PRICE_BASE_QTY_ONE_MISSING,
 } from './check-definitions.js';
-import {compareStrings, repr} from './compat.js';
+import {compareStrings, repr} from './utils.js';
 import {parseDecimal} from './decimal.js';
 import {
   CheckResult,

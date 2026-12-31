@@ -23,7 +23,7 @@ import {Readable, pipeline} from 'node:stream';
 import {createGunzip} from 'node:zlib';
 import JSZip from 'jszip';
 import sax from 'sax';
-import {compareStrings, repr, sorted, unique} from './compat.js';
+import {compareStrings, repr, sorted, unique} from './utils.js';
 import {
   createCatalog,
   createInventory,

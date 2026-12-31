@@ -11,7 +11,7 @@
  *
  * @internal
  */
-import {displayValue, sorted} from './compat.js';
+import {displayValue, sorted} from './utils.js';
 import {createAffectedEntity, createAffectedScope, type AffectedEntity, type AffectedScope} from './model.js';
 
 /** A counted entity: an ID, or a tuple of IDs. */

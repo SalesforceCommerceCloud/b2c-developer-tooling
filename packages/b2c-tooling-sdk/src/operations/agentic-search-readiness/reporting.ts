@@ -15,7 +15,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import {CHECK_DEFINITIONS} from './check-definitions.js';
-import {sorted, type Comparable} from './compat.js';
+import {sorted, type Comparable} from './utils.js';
 import type {ReviewScope} from './engine.js';
 import {GROUPS, prioritySortKey} from './priorities.js';
 
