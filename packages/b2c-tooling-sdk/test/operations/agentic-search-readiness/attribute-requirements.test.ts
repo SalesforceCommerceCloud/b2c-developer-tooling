@@ -134,7 +134,7 @@ describe('operations/agentic-search-readiness/attribute-requirements', () => {
             rec('material', 'default', 'default', ['cotton']),
             rec('color', 'default', siteId, ['red']),
           ]),
-        ).to.throw(Error, "Expected only custom attributes with attribute_id='material'");
+        ).to.throw(Error, 'Expected only custom attributes with attribute_id="material"');
       }
     });
 

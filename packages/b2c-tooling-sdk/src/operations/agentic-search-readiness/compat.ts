@@ -129,42 +129,29 @@ export function roundHalfEven(value: number, digits: number): number {
   return negative ? -result : result;
 }
 
-const REPR_ESCAPES: Record<string, string> = {'\t': '\\t', '\n': '\\n', '\r': '\\r', '\\': '\\\\'};
-const NON_PRINTABLE = /^[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]$/u;
+const NON_PRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/gu;
 
 function reprString(value: string): string {
-  const quote = value.includes("'") && !value.includes('"') ? '"' : "'";
-  let result = quote;
-  for (const ch of value) {
-    if (ch === quote) result += `\\${ch}`;
-    else if (REPR_ESCAPES[ch]) result += REPR_ESCAPES[ch];
-    else if (ch !== ' ' && NON_PRINTABLE.test(ch)) {
-      const code = ch.codePointAt(0)!;
-      if (code < 0x100) result += `\\x${code.toString(16).padStart(2, '0')}`;
-      else if (code < 0x10000) result += `\\u${code.toString(16).padStart(4, '0')}`;
-      else result += `\\U${code.toString(16).padStart(8, '0')}`;
-    } else result += ch;
-  }
-  return result + quote;
+  // JSON already escapes control characters; expose remaining invisible characters too.
+  return value.replace(NON_PRINTABLE, (ch) =>
+    ch === ' '
+      ? ch
+      : ch
+          .split('')
+          .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`)
+          .join(''),
+  );
 }
 
 /**
- * Quotes a value for a message, the same way every check quotes IDs: strings in
- * single quotes (double quotes when the value contains only single quotes),
- * with control characters escaped. Arrays print as parenthesized tuples.
+ * Formats a value as JSON for a message, with invisible characters escaped.
+ * Values without a JSON representation fall back to their string form.
  */
 export function repr(value: unknown): string {
-  if (typeof value === 'string') return reprString(value);
-  if (Array.isArray(value)) {
-    const items = value.map((item) => repr(item));
-    return `(${items.join(', ')}${items.length === 1 ? ',' : ''})`;
-  }
-  if (value === null || value === undefined) return 'None';
-  if (typeof value === 'boolean') return value ? 'True' : 'False';
-  return String(value);
+  return reprString(JSON.stringify(value) ?? String(value));
 }
 
-/** Text for a value that a check flags: strings as they are, tuples as `repr`. */
+/** Text for a value that a check flags: strings as they are, other values as `repr`. */
 export function displayValue(value: unknown): string {
   return typeof value === 'string' ? value : repr(value);
 }

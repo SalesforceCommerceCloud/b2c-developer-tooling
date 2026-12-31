@@ -844,9 +844,9 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
 
     it('previews at most five allowed values in an invalid enum message', async () => {
       const cases: Array<[string[], string]> = [
-        [['red'], "'red'"],
-        [['e', 'c', 'a', 'd', 'b'], "'a', 'b', 'c', 'd', 'e'"],
-        [['f', 'e', 'd', 'c', 'b', 'a'], "'a', 'b', 'c', 'd', 'e', ..."],
+        [['red'], '"red"'],
+        [['e', 'c', 'a', 'd', 'b'], '"a", "b", "c", "d", "e"'],
+        [['f', 'e', 'd', 'c', 'b', 'a'], '"a", "b", "c", "d", "e", ...'],
       ];
       for (const [values, expected] of cases) {
         const definitions = values
@@ -858,7 +858,7 @@ describe('operations/agentic-search-readiness/attribute-checks', () => {
         );
         const check = checks['attribute_value_not_allowed'];
         expect(check.status).to.equal('failed');
-        expect(check.findings[0].examples[0].endsWith(`= 'invalid'; expected one of ${expected}`)).to.equal(true);
+        expect(check.findings[0].examples[0].endsWith(`= "invalid"; expected one of ${expected}`)).to.equal(true);
       }
     });
 

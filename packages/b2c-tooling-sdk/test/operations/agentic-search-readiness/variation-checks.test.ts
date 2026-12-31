@@ -172,11 +172,11 @@ describe('search-readiness variation checks', () => {
       ]),
     );
     const expected = [
-      "Base product 'base' appears more than once in supplied catalog 'catalog'. Supply one matching export snapshot with one record per product ID in each catalog.",
-      "Variation group 'group' appears more than once in supplied catalog 'catalog'. Supply one matching export snapshot with one record per product ID in each catalog.",
-      "Supplied records for variation group 'group' list different product relationships. Export matching files with consistent relationships.",
-      "Supplied records for base product 'base' contain different variation attribute definitions. Export matching files with consistent definitions.",
-      "Supplied records for base product 'base' list different product relationships. Export matching files with consistent relationships.",
+      'Base product "base" appears more than once in supplied catalog "catalog". Supply one matching export snapshot with one record per product ID in each catalog.',
+      'Variation group "group" appears more than once in supplied catalog "catalog". Supply one matching export snapshot with one record per product ID in each catalog.',
+      'Supplied records for variation group "group" list different product relationships. Export matching files with consistent relationships.',
+      'Supplied records for base product "base" contain different variation attribute definitions. Export matching files with consistent definitions.',
+      'Supplied records for base product "base" list different product relationships. Export matching files with consistent relationships.',
     ];
     for (const check of Object.values(result)) {
       expect(check.status, check.errorCode).to.equal('not_assessed');
@@ -364,7 +364,7 @@ describe('search-readiness variation checks', () => {
     expect(invalid.affected_scope.assessed_count).to.equal(1);
     expect(invalid.findings).to.deep.equal([]);
     expect(invalid.missing_inputs).to.deep.equal([
-      "Variant 'missing' cannot be checked for invalid variation values because variation attribute 'color' is missing from the supplied exports, even after checking the base product for a fallback value.",
+      'Variant "missing" cannot be checked for invalid variation values because variation attribute "color" is missing from the supplied exports, even after checking the base product for a fallback value.',
     ]);
     expect(invalid.missing_inputs.join(' ')).not.to.include("An exported value for 'missing'");
   });
@@ -851,9 +851,9 @@ describe('search-readiness variation checks', () => {
 
   it('explains definition errors and missing information separately without redundant messages', () => {
     const errorMessage =
-      "Variant and group values cannot be checked because the variation attribute definitions for base product 'base' contain errors.";
+      'Variant and group values cannot be checked because the variation attribute definitions for base product "base" contain errors.';
     const gapMessage =
-      "Variant and group values cannot be checked because information needed to interpret the variation attribute definitions for base product 'base' is missing or conflicting.";
+      'Variant and group values cannot be checked because information needed to interpret the variation attribute definitions for base product "base" is missing or conflicting.';
     const invalid = dimension('', undefined, {variation: 'invalid'});
     const unresolved = dimension('color', [], {shared: true});
     for (const [definitions, expected] of [
@@ -1099,9 +1099,9 @@ describe('search-readiness variation checks', () => {
     for (const id of ['variation_value_missing', 'variation_value_invalid', 'variation_combination_duplicate']) {
       expect(result[id].status, id).to.equal('not_assessed');
       expect(result[id].missingInputs, id).to.include.members([
-        "Referenced product 'missing' is missing from the supplied exports. Supply an export that includes this product.",
-        "Referenced product 'repeated' appears more than once in supplied catalog 'catalog'. Supply one matching export snapshot with one record per product ID in each catalog.",
-        "Referenced product 'repeated' appears more than once in supplied catalog 'overlay'. Supply one matching export snapshot with one record per product ID in each catalog.",
+        'Referenced product "missing" is missing from the supplied exports. Supply an export that includes this product.',
+        'Referenced product "repeated" appears more than once in supplied catalog "catalog". Supply one matching export snapshot with one record per product ID in each catalog.',
+        'Referenced product "repeated" appears more than once in supplied catalog "overlay". Supply one matching export snapshot with one record per product ID in each catalog.',
       ]);
     }
     expect(result['variation_group_mismatch'].status).to.equal('not_applicable');

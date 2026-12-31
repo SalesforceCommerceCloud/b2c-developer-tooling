@@ -49,7 +49,7 @@ describe('search-readiness identifier compatibility signals', () => {
     expect(check.priority).to.equal('WARNING');
     expect(check.definition.recommendation).to.include('does not require renaming');
     expect(check.findings[0].examples[0].endsWith('contains regular spaces')).to.equal(true);
-    expect(check.findings[0].examples[0]).to.include("'STYLE RED'");
+    expect(check.findings[0].examples[0]).to.include('"STYLE RED"');
   });
 
   it('does not count surrounding spaces as internal spaces', () => {

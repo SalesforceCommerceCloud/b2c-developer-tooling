@@ -193,7 +193,7 @@ describe('operations/agentic-search-readiness/native-engine', () => {
         const notes = result.input_warnings.filter((note) => note.code === 'inventory_records_empty');
         expect(notes, section).to.have.length(warningCount);
         if (notes.length > 0) {
-          expect(notes[0].detail).to.include("'empty'");
+          expect(notes[0].detail).to.include('"empty"');
           expect(notes[0].detail).to.not.include('populated');
         }
       }

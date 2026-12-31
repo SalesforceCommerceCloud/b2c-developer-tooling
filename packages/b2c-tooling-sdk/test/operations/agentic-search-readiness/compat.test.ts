@@ -175,46 +175,49 @@ describe('operations/agentic-search-readiness/compat', () => {
   });
 
   describe('repr', () => {
-    it('quotes strings like Python', () => {
-      expect(repr('a')).to.equal("'a'");
+    it('quotes strings as JSON', () => {
+      expect(repr('a')).to.equal('"a"');
       expect(repr("it's")).to.equal('"it\'s"');
-      expect(repr('say "hi"')).to.equal('\'say "hi"\'');
-      expect(repr('both \' and "')).to.equal("'both \\' and \"'");
-      expect(repr('')).to.equal("''");
+      expect(repr('say "hi"')).to.equal('"say \\"hi\\""');
+      expect(repr('both \' and "')).to.equal('"both \' and \\""');
+      expect(repr('')).to.equal('""');
     });
 
     it('escapes control characters, backslashes and non-printable characters', () => {
-      expect(repr('a\tb\nc\r\\')).to.equal("'a\\tb\\nc\\r\\\\'");
-      expect(repr('\u0000\u001f\u007f\u0080\u00a0\u00ad')).to.equal("'\\x00\\x1f\\x7f\\x80\\xa0\\xad'");
-      expect(repr('\u200b\u2028\ufeff')).to.equal("'\\u200b\\u2028\\ufeff'");
-      expect(repr('\u3000')).to.equal("'\\u3000'");
-      expect(repr('\u0378')).to.equal("'\\u0378'");
-      expect(repr('\u{e0001}')).to.equal("'\\U000e0001'");
-      expect(repr('\u{10ffff}')).to.equal("'\\U0010ffff'");
-      expect(repr('\ud800')).to.equal("'\\ud800'");
+      expect(repr('a\tb\nc\r\\')).to.equal('"a\\tb\\nc\\r\\\\"');
+      expect(repr('\u0000\u001f\u007f\u0080\u00a0\u00ad')).to.equal('"\\u0000\\u001f\\u007f\\u0080\\u00a0\\u00ad"');
+      expect(repr('\u200b\u2028\ufeff')).to.equal('"\\u200b\\u2028\\ufeff"');
+      expect(repr('\u3000')).to.equal('"\\u3000"');
+      expect(repr('\u0378')).to.equal('"\\u0378"');
+      expect(repr('\u{e0001}')).to.equal('"\\udb40\\udc01"');
+      expect(repr('\u{10ffff}')).to.equal('"\\udbff\\udfff"');
+      expect(repr('\ud800')).to.equal('"\\ud800"');
+      expect(repr('literal \\u200b')).to.equal('"literal \\\\u200b"');
     });
 
     it('keeps printable non-ASCII characters', () => {
-      expect(repr('\u00e9')).to.equal("'\u00e9'");
-      expect(repr('\u00ff\u0100')).to.equal("'\u00ff\u0100'");
-      expect(repr('\u{1f600}')).to.equal("'\u{1f600}'");
-      expect(repr(' ')).to.equal("' '");
+      expect(repr('\u00e9')).to.equal('"\u00e9"');
+      expect(repr('\u00ff\u0100')).to.equal('"\u00ff\u0100"');
+      expect(repr('\u{1f600}')).to.equal('"\u{1f600}"');
+      expect(repr(' ')).to.equal('" "');
     });
 
-    it('prints tuples, None and booleans', () => {
-      expect(repr(['a', 'b'])).to.equal("('a', 'b')");
-      expect(repr(['a'])).to.equal("('a',)");
-      expect(repr([])).to.equal('()');
-      expect(repr([1, 'x'])).to.equal("(1, 'x')");
-      expect(repr(null)).to.equal('None');
-      expect(repr(true)).to.equal('True');
-      expect(repr(false)).to.equal('False');
+    it('prints JSON values and handles undefined', () => {
+      expect(repr(['a', 'b'])).to.equal('["a","b"]');
+      expect(repr(['a'])).to.equal('["a"]');
+      expect(repr([])).to.equal('[]');
+      expect(repr([1, 'x'])).to.equal('[1,"x"]');
+      expect(repr(null)).to.equal('null');
+      expect(repr(undefined)).to.equal('undefined');
+      expect(repr(true)).to.equal('true');
+      expect(repr(false)).to.equal('false');
       expect(repr(5)).to.equal('5');
+      expect(repr({id: '\u200b'})).to.equal('{"id":"\\u200b"}');
     });
 
     it('displayValue keeps strings and prints everything else with repr', () => {
       expect(displayValue('a b')).to.equal('a b');
-      expect(displayValue(['a', 'b'])).to.equal("('a', 'b')");
+      expect(displayValue(['a', 'b'])).to.equal('["a","b"]');
       expect(displayValue(3)).to.equal('3');
     });
   });
