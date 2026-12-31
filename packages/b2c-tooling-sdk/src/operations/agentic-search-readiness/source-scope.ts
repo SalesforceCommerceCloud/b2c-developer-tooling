@@ -10,7 +10,7 @@
  * @internal
  */
 
-import {roundHalfEven, sorted, unique} from './compat.js';
+import {sorted, unique} from './compat.js';
 import {contentHasValue} from './content-text.js';
 import {scopeSite, type Catalog, type Dataset, type Product} from './model.js';
 
@@ -371,7 +371,7 @@ export function analyzeSourceScope(dataset: Dataset): SourceScopeAnalysis {
           locale: loc,
           nonempty: count,
           total,
-          percentage: total ? roundHalfEven((count / total) * 100, 2) : null,
+          percentage: total ? Math.round((count / total) * 100 * 100) / 100 : null,
         };
       });
   };

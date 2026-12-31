@@ -104,31 +104,6 @@ function normalizeForJson(value: unknown): unknown {
   return value;
 }
 
-/**
- * Rounds half to even at `digits` decimal places, using the exact binary value
- * of `value` (so 0.125 rounds to 0.12 and 0.375 to 0.38).
- */
-export function roundHalfEven(value: number, digits: number): number {
-  if (!Number.isFinite(value)) return value;
-  const negative = value < 0;
-  const exact = Math.abs(value).toFixed(100);
-  const point = exact.indexOf('.');
-  const whole = exact.slice(0, point);
-  const fraction = exact.slice(point + 1);
-  const kept = whole + fraction.slice(0, digits);
-  const next = fraction.slice(digits);
-  let increment = false;
-  if (next[0] > '5') increment = true;
-  else if (next[0] === '5') {
-    increment = /[1-9]/.test(next.slice(1)) || Number(kept.at(-1) ?? '0') % 2 === 1;
-  }
-  let scaled = BigInt(kept);
-  if (increment) scaled += 1n;
-  const text = scaled.toString().padStart(digits + 1, '0');
-  const result = Number(digits ? `${text.slice(0, -digits)}.${text.slice(-digits)}` : text);
-  return negative ? -result : result;
-}
-
 const NON_PRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/gu;
 
 function reprString(value: string): string {

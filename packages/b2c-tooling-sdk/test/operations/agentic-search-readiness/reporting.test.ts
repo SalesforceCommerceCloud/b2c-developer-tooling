@@ -153,6 +153,19 @@ function steps(output: string): string {
 }
 
 describe('operations/agentic-search-readiness/reporting', () => {
+  it('formats percentages with native fixed-point rounding and trims trailing zeros', () => {
+    for (const [percentage, label] of [
+      [0.125, '0.13%'],
+      [0.375, '0.38%'],
+      [2.675, '2.67%'],
+      [12.5, '12.5%'],
+      [100, '100%'],
+      [0, '0%'],
+    ] as const) {
+      expect(reporting.percentageLabel({percentage})).to.equal(label);
+    }
+  });
+
   describe('escapeHtml', () => {
     for (const [value, expected] of [
       [false, 'false'],

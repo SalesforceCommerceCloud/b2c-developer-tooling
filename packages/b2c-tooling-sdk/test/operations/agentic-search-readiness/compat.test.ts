@@ -9,7 +9,6 @@ import {
   compareStrings,
   displayValue,
   repr,
-  roundHalfEven,
   sorted,
   stableStringify,
   unique,
@@ -117,60 +116,6 @@ describe('operations/agentic-search-readiness/compat', () => {
     it('compare refuses to order a string against a number', () => {
       // Python raises TypeError for "a" < 1.
       expect(() => compare('a', 1)).to.throw(TypeError);
-    });
-  });
-
-  describe('roundHalfEven', () => {
-    it('matches round() at each number of digits', () => {
-      // [value, round(value, 0), round(value, 1), round(value, 2), round(value, 3)]
-      const cases: Array<[number, number, number, number, number]> = [
-        [0.5, 0, 0.5, 0.5, 0.5],
-        [1.5, 2, 1.5, 1.5, 1.5],
-        [2.5, 2, 2.5, 2.5, 2.5],
-        [-1.5, -2, -1.5, -1.5, -1.5],
-        [0.125, 0, 0.1, 0.12, 0.125],
-        [0.375, 0, 0.4, 0.38, 0.375],
-        [2.675, 3, 2.7, 2.67, 2.675],
-        [1.005, 1, 1, 1, 1.005],
-        [0.285, 0, 0.3, 0.28, 0.285],
-        [1e-7, 0, 0, 0, 0],
-        [12.345, 12, 12.3, 12.35, 12.345],
-        [100, 100, 100, 100, 100],
-        [0.045, 0, 0, 0.04, 0.045],
-        [5.5, 6, 5.5, 5.5, 5.5],
-        [33.333_333, 33, 33.3, 33.33, 33.333],
-        [66.666_666_6, 67, 66.7, 66.67, 66.667],
-        [99.995, 100, 100, 100, 99.995],
-        [0, 0, 0, 0, 0],
-        [1_234_567.891, 1_234_568, 1_234_567.9, 1_234_567.89, 1_234_567.891],
-      ];
-      for (const [value, ...expected] of cases) {
-        expect(
-          [0, 1, 2, 3].map((digits) => roundHalfEven(value, digits)),
-          String(value),
-        ).to.deep.equal(expected);
-      }
-    });
-
-    it('rounds half to even where the binary value is exactly halfway', () => {
-      expect(roundHalfEven(0.5, 0)).to.equal(0);
-      expect(roundHalfEven(1.5, 0)).to.equal(2);
-      expect(roundHalfEven(2.5, 0)).to.equal(2);
-      expect(roundHalfEven(-2.5, 0)).to.equal(-2);
-      expect(roundHalfEven(0.125, 2)).to.equal(0.12);
-      expect(roundHalfEven(0.375, 2)).to.equal(0.38);
-    });
-
-    it('keeps the sign of a value that rounds to zero', () => {
-      // Python: round(-0.4) is the integer 0, but round(-0.4, 0) and round(-0.5, 0) are -0.0.
-      expect(Object.is(roundHalfEven(-0.4, 0), -0)).to.equal(true);
-      expect(Object.is(roundHalfEven(-0.5, 0), -0)).to.equal(true);
-      expect(Object.is(roundHalfEven(0, 2), 0)).to.equal(true);
-    });
-
-    it('leaves infinities and NaN alone', () => {
-      expect(roundHalfEven(Number.POSITIVE_INFINITY, 1)).to.equal(Number.POSITIVE_INFINITY);
-      expect(roundHalfEven(Number.NaN, 1)).to.be.NaN;
     });
   });
 

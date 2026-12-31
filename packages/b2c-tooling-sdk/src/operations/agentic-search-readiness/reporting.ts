@@ -15,7 +15,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import {CHECK_DEFINITIONS} from './check-definitions.js';
-import {roundHalfEven, sorted, type Comparable} from './compat.js';
+import {sorted, type Comparable} from './compat.js';
 import type {ReviewScope} from './engine.js';
 import {GROUPS, prioritySortKey} from './priorities.js';
 
@@ -333,8 +333,7 @@ export function percentageLabel(scope: ReportScopeInput): string {
   if (scope.affected_count && scope.assessed_count && (scope.affected_count * 100) / scope.assessed_count < 0.01) {
     return '<0.01%';
   }
-  // Python rounds half to even on the exact binary value; toFixed rounds half up.
-  return roundHalfEven(percentage, 2).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + '%';
+  return percentage.toFixed(2).replace(/0+$/, '').replace(/\.$/, '') + '%';
 }
 
 function rowBody(row: FindingRow): string {

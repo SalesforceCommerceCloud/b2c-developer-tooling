@@ -11,7 +11,7 @@
  *
  * @internal
  */
-import {displayValue, roundHalfEven, sorted} from './compat.js';
+import {displayValue, sorted} from './compat.js';
 import {createAffectedEntity, createAffectedScope, type AffectedEntity, type AffectedScope} from './model.js';
 
 /** A counted entity: an ID, or a tuple of IDs. */
@@ -127,7 +127,7 @@ export class ScopeMetrics {
       assessedCount: total,
       occurrenceCount: occurrences,
       excludedCount: this.excluded === null ? null : this.excluded.size,
-      percentage: total ? roundHalfEven((this.affected.size / total) * 100, 2) : null,
+      percentage: total ? Math.round((this.affected.size / total) * 100 * 100) / 100 : null,
       basis: this.basis,
       catalogIds: sorted(this.catalogIds),
       siteIds: sorted(this.siteIds),
