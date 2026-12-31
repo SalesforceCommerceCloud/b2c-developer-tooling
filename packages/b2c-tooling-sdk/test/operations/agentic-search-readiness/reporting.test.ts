@@ -185,7 +185,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       'writes CSV rows to a caller-owned handle without closing it',
       withTemporaryDirectory(async (directory) => {
         const file = path.join(directory, 'checks.csv');
-        const value = resultWith(check('missing_id', 'failed', {title: 'A "quoted", title\r\nnext line'}));
+        const value = resultWith(check('id_emoji', 'failed', {title: 'A "quoted", title\r\nnext line'}));
         const handle = await fsPromises.open(file, 'wx');
         let bytes: number;
         try {
@@ -374,10 +374,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       expect(output).to.contain('Confirm other IDs.');
       expect(output).to.contain('Confirm other catalogs.');
       expect(reporting.findingRows(value).map((row) => row.error_code)).to.have.members(['id_emoji', 'id_duplicate']);
-      expect((await readCsv(value)).map((row) => row.error_code)).to.have.members([
-        'id_emoji',
-        'id_duplicate',
-      ]);
+      expect((await readCsv(value)).map((row) => row.error_code)).to.have.members(['id_emoji', 'id_duplicate']);
     });
 
     it('serializes the canonical error code without a legacy identifier', () => {
@@ -1229,7 +1226,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
       'writes one HTML file and diagnostics and preserves the input',
       withTemporaryDirectory(async (directory) => {
         const value = resultWith(
-          check('missing_id', 'failed', {
+          check('id_emoji', 'failed', {
             affected_scope: {unit: 'products', assessed_count: 2, affected_count: 1, percentage: 50},
           }),
         );
@@ -1403,7 +1400,7 @@ describe('operations/agentic-search-readiness/reporting', () => {
     it(
       'rolls back report files when the CSV exceeds the remaining byte budget',
       withTemporaryDirectory(async (directory) => {
-        const value = resultWith(check('missing_id', 'failed', {title: 'Product \u00e9'}));
+        const value = resultWith(check('id_emoji', 'failed', {title: 'Product \u00e9'}));
         update(value, {padding: ''});
         const baseline = path.join(directory, 'baseline');
         await reporting.writeReports(value, baseline);
