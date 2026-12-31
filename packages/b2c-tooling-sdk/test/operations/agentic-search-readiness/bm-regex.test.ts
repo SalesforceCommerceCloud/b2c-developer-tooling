@@ -69,6 +69,50 @@ describe('operations/agentic-search-readiness/bm-regex', () => {
       expect(results.every((result) => result === true)).to.equal(true);
     });
 
+    it('keeps quoted punctuation literal inside and outside character classes', async () => {
+      expect(
+        await matchedOf([
+          [String.raw`[\Qa-z\E]+`, 'a-z'],
+          [String.raw`[\Qa-z\E]+`, 'm'],
+          [String.raw`\Qab\E+`, 'abbb'],
+          [String.raw`\Qab\E+`, 'abab'],
+          [String.raw`\Q()[]{}?*+-|^$\.&~# \E`, '()[]{}?*+-|^$\\.&~# '],
+        ]),
+      ).to.deep.equal([true, false, true, false, true]);
+    });
+
+    it('supports Java quantified assertions and consecutive counted quantifiers', async () => {
+      expect(
+        await matchedOf([
+          ['^*a', 'a'],
+          [String.raw`\b+a`, 'a'],
+          ['a{2}{3}', 'aa'],
+          ['a{2}{3}', 'aaaaaa'],
+          ['a{1}{0}', 'a'],
+          ['a*{2}', 'aaa'],
+          ['a{1}{3,2}', 'a'],
+          ['a**', 'a'],
+        ]),
+      ).to.deep.equal([true, true, true, false, true, true, null, null]);
+    });
+
+    it('evaluates deeply nested groups within the input budget', async () => {
+      const pattern = '('.repeat(600) + 'a' + ')'.repeat(600);
+      expect(await matchedOf([[pattern, 'a']])).to.deep.equal([true]);
+    });
+
+    it('requires the whole value including its final line terminator to match', async () => {
+      expect(
+        await matchedOf([
+          ['a', 'a\n'],
+          [String.raw`a\z`, 'a\n'],
+          ['a$', 'a\n'],
+          ['(?s).*', 'a\n'],
+          [String.raw`\Aa\z`, 'a'],
+        ]),
+      ).to.deep.equal([false, false, false, true, true]);
+    });
+
     it('treats a literal closing bracket and dot inside a class as characters', async () => {
       expect(
         await matchedOf([
