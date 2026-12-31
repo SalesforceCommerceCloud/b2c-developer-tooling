@@ -344,6 +344,10 @@ entries.
 
 **Returns:** Recent log entries.
 
+**Raises**
+
+- `RuntimeError` — when a Logs directory cannot be listed.
+
 ### list_log_files {#list-log-files}
 
 ```python
@@ -369,6 +373,10 @@ Filters in `ListLogsOptions.prefixes` are matched in one of two ways:
 | `options` | `ListLogsOptions \| None` | Listing options (filters, sorting). |
 
 **Returns:** List of log files.
+
+**Raises**
+
+- `RuntimeError` — when a Logs directory cannot be listed, e.g. because WebDAV refused the credentials. A missing subdirectory is treated as empty.
 
 ### matches_level {#matches-level}
 
@@ -505,3 +513,7 @@ efficiency. Calls the `on_entry` callback for each new log line.
 | `sleep` | `Callable[[float], Awaitable[None]]` | Injectable sleep function (Python-only, see module docstring). |
 
 **Returns:** Tail result with `stop()` control and a `done` awaitable.
+
+**Raises**
+
+- `RuntimeError` — when the Logs directory cannot be listed at startup.

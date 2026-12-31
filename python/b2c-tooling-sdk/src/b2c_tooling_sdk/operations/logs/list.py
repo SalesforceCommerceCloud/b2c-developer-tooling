@@ -12,6 +12,7 @@ import re
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from b2c_tooling_sdk.errors.http_error import HttpError
 from b2c_tooling_sdk.logging import get_logger
 from b2c_tooling_sdk.operations.logs.types import ListLogsOptions, LogFile
 
@@ -84,6 +85,38 @@ def extract_prefix(filename: str) -> str:
     return fallback_match[1] if fallback_match else "unknown"
 
 
+def _log_access_error(instance: B2CInstance, directory: str, error: Exception) -> RuntimeError:
+    """Build the error for a failed Logs listing, naming the refused credential and how to fix it.
+
+    Follows the WebDAV auth precedence in :class:`B2CInstance`: Basic auth when
+    allowed and configured, otherwise OAuth.
+    """
+    message = f"Cannot list {directory}: {error}"
+    if not isinstance(error, HttpError) or error.response.status_code not in (401, 403):
+        return RuntimeError(message)
+
+    auth = instance.auth
+    methods = auth.auth_methods or ["basic", "client-credentials", "jwt"]
+    if auth.basic and "basic" in methods:
+        hint = (
+            f'The Basic auth credentials for user "{auth.basic.username}" were refused. '
+            "Use a WebDAV File Access access key of that Business Manager user as the password, "
+            'not the Account Manager password. Create one with "b2c bm access-key create" or at '
+            f"https://{instance.config.hostname}/on/demandware.store/Sites-Site/default/ViewAccessKeys-List."
+        )
+    elif auth.oauth and (
+        (auth.oauth.client_secret and "client-credentials" in methods)
+        or (auth.oauth.jwt_cert_path and "jwt" in methods)
+    ):
+        hint = (
+            f'API client {auth.oauth.client_id} was refused. Grant it read access to "/logs" in Business Manager '
+            "under Administration > Organization > WebDAV Client Permissions."
+        )
+    else:
+        hint = "Check the WebDAV credentials for this instance."
+    return RuntimeError(f"{message}. {hint}")
+
+
 async def _list_log_files_in_dir(instance: B2CInstance, relative_dir: str) -> list[LogFile]:
     """List the ``.log`` files in a single Logs directory (depth 1, non-recursive).
 
@@ -101,9 +134,14 @@ async def _list_log_files_in_dir(instance: B2CInstance, relative_dir: str) -> li
 
     try:
         entries = await instance.webdav.propfind(propfind_path, "1")
-    except Exception as error:  # noqa: BLE001 - a bad subdirectory should not abort the listing
-        logger.debug("Failed to list log directory: %s (%s)", propfind_path, error)
-        return []
+    except Exception as error:
+        # A missing subdirectory (e.g. a typo in a path filter) should not abort the
+        # whole listing. Anything else (refused credentials, token errors, a missing
+        # top-level Logs directory) must surface.
+        if relative_dir and isinstance(error, HttpError) and error.response.status_code == 404:
+            logger.debug("Log directory not found: %s (%s)", propfind_path, error)
+            return []
+        raise _log_access_error(instance, propfind_path, error) from error
 
     files: list[LogFile] = []
     for entry in entries:
@@ -146,6 +184,8 @@ async def list_log_files(instance: B2CInstance, options: ListLogsOptions | None 
     :param instance: B2C instance to list logs from.
     :param options: Listing options (filters, sorting).
     :returns: List of log files.
+    :raises RuntimeError: when a Logs directory cannot be listed, e.g. because WebDAV
+        refused the credentials. A missing subdirectory is treated as empty.
     """
     logger = get_logger("operations.logs")
     opts = options or ListLogsOptions()
