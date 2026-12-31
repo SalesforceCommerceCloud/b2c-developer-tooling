@@ -670,7 +670,7 @@ function readProduct(element: XmlElement, catalog: Catalog, source: string): Pro
         if (target.has(locale)) {
           const priorValues = new Set(target.get(locale)!);
           const currentValues = new Set(values);
-          if (priorValues.size !== currentValues.size || !priorValues.isSubsetOf(currentValues)) {
+          if (priorValues.size !== currentValues.size || ![...priorValues].every((value) => currentValues.has(value))) {
             product.contentConflicts.push(`${field}:${locale}`);
           }
         }
@@ -1297,7 +1297,7 @@ function merge(result: DatasetParsingResult, parsed: DatasetParsingResult): void
       const siteLocales = new Set(site.locales);
       if (
         existingLocales.size > 0 &&
-        (existingLocales.size !== siteLocales.size || !existingLocales.isSubsetOf(siteLocales))
+        (existingLocales.size !== siteLocales.size || ![...existingLocales].every((locale) => siteLocales.has(locale)))
       ) {
         result.inputErrors.push({
           source: site.source,
@@ -1317,7 +1317,8 @@ function merge(result: DatasetParsingResult, parsed: DatasetParsingResult): void
       const sitePricebooks = new Set(site.pricebookIds);
       if (
         existingPricebooks.size > 0 &&
-        (existingPricebooks.size !== sitePricebooks.size || !existingPricebooks.isSubsetOf(sitePricebooks))
+        (existingPricebooks.size !== sitePricebooks.size ||
+          ![...existingPricebooks].every((pricebook) => sitePricebooks.has(pricebook)))
       ) {
         result.inputErrors.push({
           source: site.source,
