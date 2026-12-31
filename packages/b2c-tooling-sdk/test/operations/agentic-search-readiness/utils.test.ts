@@ -1,0 +1,222 @@
+/*
+ * Copyright (c) 2025, Salesforce, Inc.
+ * SPDX-License-Identifier: Apache-2
+ * For full license text, see the license.txt file in the repo root or http://www.apache.org/licenses/LICENSE-2.0
+ */
+import {expect} from 'chai';
+import {
+  compare,
+  compareStrings,
+  displayValue,
+  repr,
+  sorted,
+  stableStringify,
+  unique,
+} from '../../../src/operations/agentic-search-readiness/utils.js';
+import {contentHasValue, descriptionContent} from '../../../src/operations/agentic-search-readiness/content-text.js';
+
+// Custom compatibility helper expectations follow the equivalent Python 3.14 expressions.
+describe('operations/agentic-search-readiness/utils', () => {
+  describe('sorting', () => {
+    it('sorted preserves nullish ties and passes undefined values through the comparator', () => {
+      const values = [2, undefined, 1, null];
+      expect(sorted(values)).to.deep.equal([undefined, null, 1, 2]);
+      expect(sorted(values, undefined, true)).to.deep.equal([2, 1, undefined, null]);
+    });
+
+    it('compareStrings orders by code point, not by UTF-16 code unit or locale', () => {
+      const values = ['b', 'a', 'B', '\u00e9', 'z', '\u{1f600}', '\uffff', 'A', '10', '9', ''];
+      expect([...values].sort(compareStrings)).to.deep.equal([
+        '',
+        '10',
+        '9',
+        'A',
+        'B',
+        'a',
+        'b',
+        'z',
+        '\u00e9',
+        '\uffff',
+        '\u{1f600}',
+      ]);
+      // The surrogate pair of an astral character sorts below U+FFFF as UTF-16, but above it as code points.
+      const astralValues = ['\uffff', '\u{10000}', '\ud7ff'];
+      expect([...astralValues].sort(compareStrings)).to.deep.equal(['\ud7ff', '\uffff', '\u{10000}']);
+    });
+
+    it('sorted orders tuples element by element and shorter prefixes first', () => {
+      const tuples: Array<Array<number | string>> = [['b', 1], ['a', 2], ['a', 1], ['a'], ['b', 0], []];
+      expect(sorted(tuples)).to.deep.equal([[], ['a'], ['a', 1], ['a', 2], ['b', 0], ['b', 1]]);
+    });
+
+    it('sorted uses a key function, reverse and a stable order for ties', () => {
+      const rows = [
+        {id: 'x', rank: 2},
+        {id: 'y', rank: 1},
+        {id: 'z', rank: 2},
+        {id: 'w', rank: 1},
+      ];
+      expect(sorted(rows, (row) => row.rank).map((row) => row.id)).to.deep.equal(['y', 'w', 'x', 'z']);
+      // Python's reverse=True keeps equal items in their original order.
+      expect(sorted(rows, (row) => row.rank, true).map((row) => row.id)).to.deep.equal(['x', 'z', 'y', 'w']);
+      expect(sorted(rows, (row) => [row.rank, row.id]).map((row) => row.id)).to.deep.equal(['w', 'y', 'x', 'z']);
+    });
+
+    it('sorted does not change its input and accepts any iterable', () => {
+      const input = ['b', 'a'];
+      expect(sorted(input)).to.deep.equal(['a', 'b']);
+      expect(input).to.deep.equal(['b', 'a']);
+      expect(sorted(new Set([3, 1, 2]))).to.deep.equal([1, 2, 3]);
+      expect(
+        sorted(
+          new Map([
+            ['b', 1],
+            ['a', 2],
+          ]).keys(),
+        ),
+      ).to.deep.equal(['a', 'b']);
+    });
+
+    it('sorted evaluates the key function once per item, including ties and reverse order', () => {
+      const rows = [
+        {id: 'x', rank: 2},
+        {id: 'y', rank: 1},
+        {id: 'z', rank: 2},
+        {id: 'w', rank: 1},
+      ];
+      for (const reverse of [false, true]) {
+        const calls: string[] = [];
+        const result = sorted(
+          rows,
+          (row) => {
+            calls.push(row.id);
+            return row.rank;
+          },
+          reverse,
+        );
+        expect(result.map((row) => row.id)).to.deep.equal(reverse ? ['x', 'z', 'y', 'w'] : ['y', 'w', 'x', 'z']);
+        expect(calls).to.deep.equal(['x', 'y', 'z', 'w']);
+      }
+    });
+
+    it('compare orders numbers, booleans and null', () => {
+      expect(compare(1, 2)).to.equal(-1);
+      expect(compare(2, 1)).to.equal(1);
+      expect(compare(2, 2)).to.equal(0);
+      expect(compare(false, true)).to.equal(-1);
+      expect(compare(true, 1)).to.equal(0);
+      expect(compare(null, 'a')).to.equal(-1);
+      expect(compare('a', null)).to.equal(1);
+      expect(compare(null, undefined)).to.equal(0);
+      expect(compare([1, 'a'], [1, 'b'])).to.equal(-1);
+      expect(compare(['a'], ['a', 1])).to.equal(-1);
+      expect(compare([], [])).to.equal(0);
+    });
+
+    it('compare refuses to order a string against a number', () => {
+      // Python raises TypeError for "a" < 1.
+      expect(() => compare('a', 1)).to.throw(TypeError);
+    });
+  });
+
+  describe('repr', () => {
+    it('quotes strings as JSON', () => {
+      expect(repr('a')).to.equal('"a"');
+      expect(repr("it's")).to.equal('"it\'s"');
+      expect(repr('say "hi"')).to.equal('"say \\"hi\\""');
+      expect(repr('both \' and "')).to.equal('"both \' and \\""');
+      expect(repr('')).to.equal('""');
+    });
+
+    it('escapes control characters, backslashes and non-printable characters', () => {
+      expect(repr('a\tb\nc\r\\')).to.equal('"a\\tb\\nc\\r\\\\"');
+      expect(repr('\u0000\u001f\u007f\u0080\u00a0\u00ad')).to.equal('"\\u0000\\u001f\\u007f\\u0080\\u00a0\\u00ad"');
+      expect(repr('\u200b\u2028\ufeff')).to.equal('"\\u200b\\u2028\\ufeff"');
+      expect(repr('\u3000')).to.equal('"\\u3000"');
+      expect(repr('\u0378')).to.equal('"\\u0378"');
+      expect(repr('\u{e0001}')).to.equal('"\\udb40\\udc01"');
+      expect(repr('\u{10ffff}')).to.equal('"\\udbff\\udfff"');
+      expect(repr('\ud800')).to.equal('"\\ud800"');
+      expect(repr('literal \\u200b')).to.equal('"literal \\\\u200b"');
+    });
+
+    it('keeps printable non-ASCII characters', () => {
+      expect(repr('\u00e9')).to.equal('"\u00e9"');
+      expect(repr('\u00ff\u0100')).to.equal('"\u00ff\u0100"');
+      expect(repr('\u{1f600}')).to.equal('"\u{1f600}"');
+      expect(repr(' ')).to.equal('" "');
+    });
+
+    it('prints JSON values and handles undefined', () => {
+      expect(repr(['a', 'b'])).to.equal('["a","b"]');
+      expect(repr(['a'])).to.equal('["a"]');
+      expect(repr([])).to.equal('[]');
+      expect(repr([1, 'x'])).to.equal('[1,"x"]');
+      expect(repr(null)).to.equal('null');
+      expect(repr(undefined)).to.equal('undefined');
+      expect(repr(true)).to.equal('true');
+      expect(repr(false)).to.equal('false');
+      expect(repr(5)).to.equal('5');
+      expect(repr({id: '\u200b'})).to.equal('{"id":"\\u200b"}');
+    });
+
+    it('displayValue keeps strings and prints everything else with repr', () => {
+      expect(displayValue('a b')).to.equal('a b');
+      expect(displayValue(['a', 'b'])).to.equal('["a","b"]');
+      expect(displayValue(3)).to.equal('3');
+    });
+  });
+
+  describe('collections', () => {
+    it('unique keeps the first occurrence of each key in place', () => {
+      expect(
+        unique(
+          [
+            {k: 1, v: 'first'},
+            {k: 2, v: 'x'},
+            {k: 1, v: 'second'},
+          ],
+          (item) => item.k,
+        ).map((i) => i.v),
+      ).to.deep.equal(['first', 'x']);
+    });
+
+    it('stableStringify sorts keys at every level and reads Maps and Sets', () => {
+      expect(stableStringify({b: 1, a: {d: 1, c: [2, {z: 1, y: 2}]}})).to.equal(
+        '{"a":{"c":[2,{"y":2,"z":1}],"d":1},"b":1}',
+      );
+      expect(
+        stableStringify(
+          new Map([
+            ['b', 1],
+            ['a', 2],
+          ]),
+        ),
+      ).to.equal('{"a":2,"b":1}');
+      expect(stableStringify(new Set(['b', 'a']))).to.equal('["b","a"]');
+      expect(stableStringify({a: undefined, b: 1})).to.equal('{"b":1}');
+    });
+  });
+});
+
+describe('operations/agentic-search-readiness native whitespace integration', () => {
+  it('descriptionContent preserves U+0085 and U+001C around visible text but removes FEFF', () => {
+    for (const char of ['\u0085', '\u001c']) {
+      expect(descriptionContent(`<p>${char}text${char}</p>`)).to.deep.equal({
+        text: `${char}text${char}`,
+        hasMedia: false,
+      });
+    }
+    expect(descriptionContent('<p>\ufefftext\ufeff</p>')).to.deep.equal({text: 'text', hasMedia: false});
+  });
+
+  it('contentHasValue keeps U+0085 and U+001C literal outside descriptions but trims FEFF', () => {
+    for (const char of ['\u0085', '\u001c']) {
+      expect(contentHasValue('display-name', ` ${char} `)).to.equal(true);
+      expect(contentHasValue('long-description', `<p>${char}</p>`)).to.equal(false);
+    }
+    for (const field of ['display-name', 'long-description', 'short-description']) {
+      expect(contentHasValue(field, ' \ufeff ')).to.equal(false);
+    }
+  });
+});

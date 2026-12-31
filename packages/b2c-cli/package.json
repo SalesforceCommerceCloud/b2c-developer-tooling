@@ -436,6 +436,9 @@
         "subtopics": {
           "questionnaire": {
             "description": "[BETA] Check and complete the Agentic Commerce Search discovery questionnaire\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html"
+          },
+          "readiness": {
+            "description": "[BETA] Review downloaded Business Manager exports for Agentic Commerce Search\n\nDocs: https://salesforcecommercecloud.github.io/b2c-developer-tooling/cli/agentic-search.html"
           }
         }
       },
