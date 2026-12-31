@@ -10,7 +10,7 @@
  * @internal
  */
 
-import {getOrCreate, roundHalfEven, rsplit, sorted, strip, unique} from './compat.js';
+import {roundHalfEven, rsplit, sorted, unique} from './compat.js';
 import {contentHasValue} from './content-text.js';
 import {scopeSite, type Catalog, type Dataset, type Product} from './model.js';
 
@@ -60,7 +60,10 @@ export function relationshipScopeGap(products: Product[]): string[] {
   const definitions = new Map<string, Set<string>>();
   for (const product of products) {
     const refs = sorted(unique(productRelationships(product), (pair) => JSON.stringify(pair)));
-    if (refs.length > 0) getOrCreate(definitions, product.productId, () => new Set()).add(JSON.stringify(refs));
+    if (refs.length > 0) {
+      if (!definitions.has(product.productId)) definitions.set(product.productId, new Set());
+      definitions.get(product.productId)!.add(JSON.stringify(refs));
+    }
   }
   if ([...definitions.values()].some((variants) => variants.size > 1)) {
     return ['Exported files have conflicting relationship definitions. Export the files again.'];
@@ -74,21 +77,25 @@ export function conflictingFields(products: Product[]): Map<string, Set<string>>
   const result = new Map<string, Set<string>>();
   for (const product of products) {
     for (const conflict of product.contentConflicts) {
-      getOrCreate(result, product.productId, () => new Set()).add(rsplit(conflict, ':', 1)[0]);
+      if (!result.has(product.productId)) result.set(product.productId, new Set());
+      result.get(product.productId)!.add(rsplit(conflict, ':', 1)[0]);
     }
     for (const field of productFields(product)) {
       for (const [loc, values] of fieldValues(product, field)) {
-        const entry = getOrCreate(observed, JSON.stringify([product.productId, field, loc]), () => ({
-          field,
-          productId: product.productId,
-          values: new Set<string>(),
-        }));
-        entry.values.add(JSON.stringify(sorted(new Set(values.map((value) => strip(value))))));
+        const key = JSON.stringify([product.productId, field, loc]);
+        if (!observed.has(key)) {
+          observed.set(key, {field, productId: product.productId, values: new Set<string>()});
+        }
+        const entry = observed.get(key)!;
+        entry.values.add(JSON.stringify(sorted(new Set(values.map((value) => value.trim())))));
       }
     }
   }
   for (const {field, productId, values} of observed.values()) {
-    if (values.size > 1) getOrCreate(result, productId, () => new Set()).add(field);
+    if (values.size > 1) {
+      if (!result.has(productId)) result.set(productId, new Set());
+      result.get(productId)!.add(field);
+    }
   }
   return result;
 }
@@ -96,7 +103,10 @@ export function conflictingFields(products: Product[]): Map<string, Set<string>>
 /** Product IDs that are explicitly offline, and those whose online flags disagree, for a site. */
 export function onlineStates(products: Product[], siteId: string): {ambiguous: Set<string>; offline: Set<string>} {
   const byId = new Map<string, Product[]>();
-  for (const product of products) getOrCreate(byId, product.productId, () => []).push(product);
+  for (const product of products) {
+    if (!byId.has(product.productId)) byId.set(product.productId, []);
+    byId.get(product.productId)!.push(product);
+  }
   const offline = new Set<string>();
   const ambiguous = new Set<string>();
   for (const [productId, definitions] of byId) {
@@ -105,7 +115,7 @@ export function onlineStates(products: Product[], siteId: string): {ambiguous: S
       explicit.length > 0
         ? explicit
         : definitions.flatMap((p) => (p.online.has('default') ? [p.online.get('default')!] : []));
-    const normalized = new Set(values.map((value) => strip(value).toLowerCase()));
+    const normalized = new Set(values.map((value) => value.trim().toLowerCase()));
     const falsy = [...normalized].filter((value) => value === 'false' || value === '0');
     if (normalized.size > 0 && falsy.length === normalized.size) offline.add(productId);
     else if (falsy.length > 0) ambiguous.add(productId);
@@ -152,13 +162,17 @@ export function buildSourceScope(dataset: Dataset): SourceScope {
   const groups = new Map<string, Set<string>>();
   const parentMasters = new Map<string, Set<string>>();
   for (const product of products) {
-    getOrCreate(definitions, product.productId, () => []).push(product);
-    const productVariants = getOrCreate(variants, product.productId, () => new Set());
+    if (!definitions.has(product.productId)) definitions.set(product.productId, []);
+    definitions.get(product.productId)!.push(product);
+    if (!variants.has(product.productId)) variants.set(product.productId, new Set());
+    const productVariants = variants.get(product.productId)!;
     for (const variant of product.variants) productVariants.add(variant);
-    const productGroups = getOrCreate(groups, product.productId, () => new Set());
+    if (!groups.has(product.productId)) groups.set(product.productId, new Set());
+    const productGroups = groups.get(product.productId)!;
     for (const group of product.variationGroups) {
       productGroups.add(group);
-      getOrCreate(parentMasters, group, () => new Set()).add(product.productId);
+      if (!parentMasters.has(group)) parentMasters.set(group, new Set());
+      parentMasters.get(group)!.add(product.productId);
     }
   }
   const variantsOf = (id: string): ReadonlySet<string> => variants.get(id) ?? EMPTY;
@@ -364,8 +378,10 @@ export function analyzeSourceScope(dataset: Dataset): SourceScopeAnalysis {
   const known = new Set(scope.catalogs.flatMap((catalog) => catalog.categoryIds));
   const parentValues = new Map<string, Set<string>>();
   for (const catalog of scope.catalogs) {
-    for (const [category, parent] of catalog.categoryParents)
-      getOrCreate(parentValues, category, () => new Set()).add(parent);
+    for (const [category, parent] of catalog.categoryParents) {
+      if (!parentValues.has(category)) parentValues.set(category, new Set());
+      parentValues.get(category)!.add(parent);
+    }
   }
   const parents = new Map<string, string>();
   for (const [category, values] of parentValues) if (values.size === 1) parents.set(category, [...values][0]);
@@ -400,7 +416,8 @@ export function analyzeSourceScope(dataset: Dataset): SourceScopeAnalysis {
   const productCategories = new Map<string, Set<string>>();
   for (const catalog of scope.catalogs) {
     for (const [productId, category] of catalog.assignments) {
-      const target = getOrCreate(productCategories, productId, () => new Set());
+      if (!productCategories.has(productId)) productCategories.set(productId, new Set());
+      const target = productCategories.get(productId)!;
       for (const id of ancestors.get(category) ?? [category]) target.add(id);
     }
   }
@@ -409,11 +426,12 @@ export function analyzeSourceScope(dataset: Dataset): SourceScopeAnalysis {
     const ids = new Set([...members, ...(scope.contentDefinitions.get(anchor) ?? []).map((p) => p.productId)]);
     for (const productId of ids) {
       for (const category of productCategories.get(productId) ?? []) {
-        getOrCreate(categoryAnchors, category, () => new Set()).add(anchor);
+        if (!categoryAnchors.has(category)) categoryAnchors.set(category, new Set());
+        categoryAnchors.get(category)!.add(anchor);
       }
     }
   }
-  const missingInputs = unique(hierarchyGaps);
+  const missingInputs = [...new Set(hierarchyGaps)];
   const categoryRows = sorted(known)
     .filter((category) => (categoryAnchors.get(category)?.size ?? 0) > 0)
     .map((category) => {

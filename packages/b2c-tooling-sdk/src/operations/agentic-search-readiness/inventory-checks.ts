@@ -19,7 +19,7 @@ import {
   PRICE_PARENT_MISSING,
   PRICE_BASE_QTY_ONE_MISSING,
 } from './check-definitions.js';
-import {repr, sortedStrings, strip, tupleKey, unique} from './compat.js';
+import {compareStrings, repr} from './compat.js';
 import {parseDecimal} from './decimal.js';
 import {
   CheckResult,
@@ -44,7 +44,7 @@ export function priceEntryKey(entry: Partial<PricebookEntry>): {display: string;
   const numeric = parseDecimal(quantity);
   const productId = entry.product_id ?? '';
   return {
-    key: tupleKey([
+    key: JSON.stringify([
       productId,
       numeric !== null ? ['number', String(numeric)] : ['text', quantity],
       entry.online_from ?? '',
@@ -80,8 +80,8 @@ export function createResult(
     metrics?: ScopeMetrics;
   } = {},
 ): CheckResult {
-  const distinctExamples = unique(examples);
-  const missingInputs = unique(options.missingInputs ?? []);
+  const distinctExamples = [...new Set(examples)];
+  const missingInputs = [...new Set(options.missingInputs ?? [])];
   const available = options.available ?? true;
   const status: CheckStatus = !available ? 'not_assessed' : distinctExamples.length > 0 ? 'failed' : 'passed';
   const descriptions: Record<string, string> = {
@@ -139,7 +139,7 @@ export function runInventoryChecks(dataset: Dataset): CheckResult[] {
       counts.set(productId, (counts.get(productId) ?? 0) + 1);
     }
     for (const [productId, count] of counts) {
-      if (strip(productId)) duplicateMetrics.inspect([inventory.source, inventory.listId, productId]);
+      if (productId.trim()) duplicateMetrics.inspect([inventory.source, inventory.listId, productId]);
       if (productId && count > 1) {
         duplicates.push(`${inventory.listId}: ${productId} (${count} records in ${inventory.source})`);
         duplicateMetrics.flag([inventory.source, inventory.listId, productId], {
@@ -276,7 +276,7 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
   for (const book of priceBooks) idCounts.set(book.pricebookId, (idCounts.get(book.pricebookId) ?? 0) + 1);
   const byId = new Map<string, Pricebook>();
   for (const book of priceBooks) if (idCounts.get(book.pricebookId) === 1) byId.set(book.pricebookId, book);
-  const ambiguous = sortedStrings([...idCounts].filter(([, count]) => count > 1).map(([id]) => id));
+  const ambiguous = [...[...idCounts].filter(([, count]) => count > 1).map(([id]) => id)].sort(compareStrings);
   const cycleMissing =
     missing.length > 0
       ? missing
@@ -297,18 +297,18 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
     }
   }
   checks.push(
-    createResult(PRICE_PARENT_CYCLE, sortedStrings(cycles), {
+    createResult(PRICE_PARENT_CYCLE, [...cycles].sort(compareStrings), {
       missingInputs: cycleMissing,
       available: present && (ambiguous.length === 0 || cycles.size > 0),
     }),
   );
 
   // price_parent_missing
-  const unresolved = sortedStrings(
-    priceBooks
+  const unresolved = [
+    ...priceBooks
       .filter((book) => book.parentId && !idCounts.has(book.parentId))
       .map((book) => `${book.pricebookId}: parent ${book.parentId}`),
-  );
+  ].sort(compareStrings);
   checks.push(createResult(PRICE_PARENT_MISSING, unresolved, {missingInputs: missing, available: present}));
 
   // price_base_qty_one_missing
@@ -334,7 +334,7 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
     const keys = counter(entries.map(priceEntryKey), (entry) => entry.key);
     for (const entry of entries) {
       const productId = entry.product_id ?? '';
-      if (!strip(productId)) {
+      if (!productId.trim()) {
         coverageMissing.push(`${bookId}: price entries without a product ID cannot establish a product population`);
         continue;
       }
@@ -406,8 +406,8 @@ export function runPricebookChecks(dataset: Dataset, options: {startedAt: Date})
     }
     const population = new Set(chain.flatMap((parent) => [...productGaps.get(parent)!.keys()]));
     const currentProducts = new Set(chain.flatMap((parent) => [...validProducts.get(parent)!]));
-    for (const productId of sortedStrings(population)) {
-      const gaps = unique(chain.flatMap((parent) => productGaps.get(parent)!.get(productId) ?? []));
+    for (const productId of [...population].sort(compareStrings)) {
+      const gaps = [...new Set(chain.flatMap((parent) => productGaps.get(parent)!.get(productId) ?? []))];
       if (gaps.length > 0) {
         coverageMissing.push(...gaps.map((gap) => `${bookId}/${productId}: ${gap}`));
         continue;

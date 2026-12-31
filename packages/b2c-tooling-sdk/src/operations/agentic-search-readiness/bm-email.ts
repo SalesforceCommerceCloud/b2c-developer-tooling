@@ -12,7 +12,6 @@
  *
  * @internal
  */
-import {codePointLength} from './compat.js';
 
 /** One result per email: always unknown, with the reason it could not be assessed. */
 export interface EmailAnswer {
@@ -61,7 +60,7 @@ export function validateEmails(
   const answers: EmailAnswer[] = [];
   let inputBytes = 0;
   for (const [index, value] of values.entries()) {
-    if (index >= limits.maxValues || typeof value !== 'string' || codePointLength(value) > limits.maxValue) {
+    if (index >= limits.maxValues || typeof value !== 'string' || [...value].length > limits.maxValue) {
       answers.push({valid: null, reason: 'The exported email or input count exceeds the local validation limit.'});
       continue;
     }

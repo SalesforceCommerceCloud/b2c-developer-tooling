@@ -15,7 +15,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import {CHECK_DEFINITIONS} from './check-definitions.js';
-import {codePointLength, roundHalfEven, sorted, strip, tupleKey, unique, type Comparable} from './compat.js';
+import {roundHalfEven, sorted, type Comparable} from './compat.js';
 import type {ReviewScope} from './engine.js';
 import {GROUPS, prioritySortKey} from './priorities.js';
 
@@ -105,7 +105,7 @@ export interface FindingRow {
 /** Converts a string to readable text, truncated to `limit` characters. If truncated, ellipsis are added. */
 function text(value: unknown, limit = TEXT_LIMIT): string {
   const result = String(value ?? '');
-  if (codePointLength(result) <= limit) return result;
+  if ([...result].length <= limit) return result;
   return Array.from(result).slice(0, limit).join('') + '…';
 }
 
@@ -148,9 +148,11 @@ export function findingRows(result: ReportInput): FindingRow[] {
     if (check.status !== 'failed' && check.status !== 'review') continue;
 
     const findings = check.findings ?? [];
-    const examples = unique(
-      findings.flatMap((finding) => (finding.examples ?? []).filter(Boolean).map((example) => text(example, 800))),
-    );
+    const examples = [
+      ...new Set(
+        findings.flatMap((finding) => (finding.examples ?? []).filter(Boolean).map((example) => text(example, 800))),
+      ),
+    ];
     const count = findings.reduce((total, finding) => total + Math.max(0, Math.trunc(finding.count ?? 0)), 0);
     rows.push({
       error_code: definition.errorCode,
@@ -162,7 +164,7 @@ export function findingRows(result: ReportInput): FindingRow[] {
       recommendation: definition.recommendation,
       advice: check.customer_advice,
       affected_scope: check.affected_scope || {},
-      coverage_notes: unique((check.missing_inputs ?? []).filter(Boolean)),
+      coverage_notes: [...new Set((check.missing_inputs ?? []).filter(Boolean))],
       examples: examples.slice(0, EXAMPLE_LIMIT),
       more_examples: examples.length > EXAMPLE_LIMIT || count > Math.min(examples.length, EXAMPLE_LIMIT),
       affected_count: count,
@@ -321,7 +323,7 @@ export function affectedExtent(row: FindingRow): [string, string] {
   const occurrences = scope.occurrence_count ?? row.affected_count;
   if (occurrences !== affected) note += ` ${grouped(occurrences)} occurrences.`;
   if (assessed === undefined || assessed === null) note += ' The complete applicable population is unknown.';
-  return [title, strip(note)];
+  return [title, note.trim()];
 }
 
 /** The share of assessed entities that are affected, as shown to the reader. */
@@ -359,7 +361,7 @@ function rowBody(row: FindingRow): string {
     context.push(`${grouped(scope.excluded_count)} source entities were outside this check’s assessed scope.`);
   }
   const scopeDetail = context.length ? '<h4>Scope of these counts</h4>' + htmlList(context) : '';
-  const steps = unique(row.steps);
+  const steps = [...new Set(row.steps)];
   return (
     '<div class="action-body"><div><h3>What to do in Business Manager</h3><ol>' +
     steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('') +
@@ -407,7 +409,7 @@ function missingSection(result: ReportInput): string {
   const gaps = result.review_scope?.scope_gaps ?? [];
   if (!missing.length && !gaps.length) return '';
   const item = (check: ReportCheckInput): string => {
-    let inputs = unique(check.missing_inputs ?? []);
+    let inputs = [...new Set(check.missing_inputs ?? [])];
     if (!inputs.length) inputs = ['Confirm the complete exports and intended setup for the selected site.'];
     const partial =
       check.status === 'partial' ? `<p>${escapeHtml(partialAssessmentSummary(check.affected_scope ?? {}))}</p>` : '';
@@ -475,7 +477,7 @@ function exportNotes(result: ReportInput): Array<[string, string]> {
     let detail = text(warning.detail === undefined ? 'An export detail needs confirmation.' : warning.detail);
     let action: string;
     if (code === 'site_instance_scope_unknown') {
-      detail = strip(detail.split(' Confirm the intended Business Manager instance')[0]);
+      detail = detail.split(' Confirm the intended Business Manager instance')[0].trim();
       action =
         'Confirm whether you are reviewing development, staging or production. Export matching settings from that Business Manager instance before interpreting the affected checks.';
     } else if (code === 'site_scope_unknown') {
@@ -522,7 +524,7 @@ function nextActions(rows: FindingRow[]): string {
   const tasks = new Map<string, FindingRow[]>();
   for (const row of rows) {
     const kind = row.advice.action_kind;
-    const key = tupleKey([kind, kind === 'verify_exports' ? row.recommendation : row.error_code]);
+    const key = JSON.stringify([kind, kind === 'verify_exports' ? row.recommendation : row.error_code]);
     const members = tasks.get(key);
     if (members) members.push(row);
     else tasks.set(key, [row]);
@@ -687,7 +689,7 @@ export async function writeChecksCsv(
         row.error_code,
         row.title,
         row.advice.potential_impact,
-        unique(row.steps).join('\n'),
+        [...new Set(row.steps)].join('\n'),
         row.affected_count,
         row.examples.join('\n'),
         row.more_examples ? 'Yes' : 'No',

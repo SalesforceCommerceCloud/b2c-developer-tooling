@@ -18,12 +18,12 @@ import {createHash, type Hash} from 'node:crypto';
 import type {Stats} from 'node:fs';
 import {lstat, open, readdir, readFile as readFileContent, stat} from 'node:fs/promises';
 import nodePath from 'node:path';
-import {TextDecoder} from 'node:util';
+import {isDeepStrictEqual, TextDecoder} from 'node:util';
 import {Readable, pipeline} from 'node:stream';
 import {createGunzip} from 'node:zlib';
 import JSZip from 'jszip';
 import sax from 'sax';
-import {WS_CLASS, deepEqual, repr, sameMembers, sorted, sortedStrings, strip, unique} from './compat.js';
+import {compareStrings, repr, sorted, unique} from './compat.js';
 import {
   createCatalog,
   createInventory,
@@ -107,7 +107,7 @@ function collectText(element: XmlElement, parts: string[]): void {
 function text(element: XmlElement): string {
   const parts: string[] = [];
   collectText(element, parts);
-  return strip(parts.join(''));
+  return parts.join('').trim();
 }
 
 function clear(element: XmlElement): void {
@@ -123,7 +123,7 @@ function setOwn(target: object, key: string, value: unknown): void {
 }
 
 function normalizeLocale(value: string): string {
-  const result = strip(value).replaceAll('_', '-').toLowerCase();
+  const result = value.trim().replaceAll('_', '-').toLowerCase();
   return result === '' || result === 'default' || result === 'x-default' ? 'default' : result;
 }
 
@@ -667,8 +667,12 @@ function readProduct(element: XmlElement, catalog: Catalog, source: string): Pro
           target = new Map();
           product.customAttributes.set(field, target);
         }
-        if (target.has(locale) && !sameMembers(target.get(locale)!, values)) {
-          product.contentConflicts.push(`${field}:${locale}`);
+        if (target.has(locale)) {
+          const priorValues = new Set(target.get(locale)!);
+          const currentValues = new Set(values);
+          if (priorValues.size !== currentValues.size || !priorValues.isSubsetOf(currentValues)) {
+            product.contentConflicts.push(`${field}:${locale}`);
+          }
         }
         target.set(locale, values);
       }
@@ -812,10 +816,10 @@ function definition(
   return result as SearchDefinition;
 }
 
-const LIST_SEPARATOR = new RegExp(`[:,${WS_CLASS}]+`, 'u');
+const LIST_SEPARATOR = /[:,\s]+/u;
 
 function setKey(values: string[]): string {
-  return JSON.stringify(sortedStrings(new Set(values)));
+  return JSON.stringify([...new Set(values)].sort(compareStrings));
 }
 
 function readSite(element: XmlElement, source: string): Site {
@@ -863,16 +867,16 @@ function readSite(element: XmlElement, source: string): Site {
       } else if (key === 'SiteInventoryList') {
         inventories.push(value);
       } else if (key === 'SitePriceBooks') {
-        pricebookSets.push(unique((values.length > 0 ? values : value.split(LIST_SEPARATOR)).filter(Boolean)));
+        pricebookSets.push([...new Set((values.length > 0 ? values : value.split(LIST_SEPARATOR)).filter(Boolean))]);
       } else if (key === 'SiteLocales') {
-        localeSets.push(
-          unique(
+        localeSets.push([
+          ...new Set(
             value
               .split(LIST_SEPARATOR)
               .filter(Boolean)
               .map((item) => normalizeLocale(item)),
           ),
-        );
+        ]);
       } else if (key === 'DefaultLocale' || key === 'SiteDefaultLocale') {
         defaultLocales.push(value ? normalizeLocale(value) : '');
       }
@@ -880,8 +884,8 @@ function readSite(element: XmlElement, source: string): Site {
       defaultLocales.push(normalizeLocale(text(node)));
     }
   }
-  const uniqueCatalogs = unique(catalogs);
-  const uniqueInventories = unique(inventories);
+  const uniqueCatalogs = [...new Set(catalogs)];
+  const uniqueInventories = [...new Set(inventories)];
   // An ambiguous assignment is deliberately not resolved by choosing a value.
   site.catalogId = uniqueCatalogs.length === 1 ? uniqueCatalogs[0] : '';
   site.inventoryListId = uniqueInventories.length === 1 ? uniqueInventories[0] : '';
@@ -999,7 +1003,7 @@ async function parse(
                 'do not change product data based on this file.',
             );
           }
-          if (!strip(get(element, 'catalog-id'))) {
+          if (!get(element, 'catalog-id').trim()) {
             throw new InputValueError(
               'This catalog is not a supported native Business Manager catalog export ' +
                 'with a catalog-id. ' +
@@ -1078,7 +1082,11 @@ async function parse(
           const prior = catalog.attributeDefinitions.get(attributeId);
           const withoutSource = (item: SearchDefinition): Record<string, unknown> =>
             Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'source'));
-          if (prior && Object.keys(prior).length > 0 && !deepEqual(withoutSource(prior), withoutSource(value))) {
+          if (
+            prior &&
+            Object.keys(prior).length > 0 &&
+            !isDeepStrictEqual(withoutSource(prior), withoutSource(value))
+          ) {
             throw new InputValueError(`Conflicting attribute definitions for ${attributeId}`);
           }
           catalog.attributeDefinitions.set(attributeId, value);
@@ -1285,7 +1293,12 @@ function merge(result: DatasetParsingResult, parsed: DatasetParsingResult): void
     if (unresolved.has('locales')) {
       existing.locales = [];
     } else if (site.locales.length > 0) {
-      if (existing.locales.length > 0 && !sameMembers(existing.locales, site.locales)) {
+      const existingLocales = new Set(existing.locales);
+      const siteLocales = new Set(site.locales);
+      if (
+        existingLocales.size > 0 &&
+        (existingLocales.size !== siteLocales.size || !existingLocales.isSubsetOf(siteLocales))
+      ) {
         result.inputErrors.push({
           source: site.source,
           code: 'conflicting_site_settings',
@@ -1300,7 +1313,12 @@ function merge(result: DatasetParsingResult, parsed: DatasetParsingResult): void
     if (unresolved.has('pricebook_ids')) {
       existing.pricebookIds = [];
     } else if (site.pricebookIds.length > 0) {
-      if (existing.pricebookIds.length > 0 && !sameMembers(existing.pricebookIds, site.pricebookIds)) {
+      const existingPricebooks = new Set(existing.pricebookIds);
+      const sitePricebooks = new Set(site.pricebookIds);
+      if (
+        existingPricebooks.size > 0 &&
+        (existingPricebooks.size !== sitePricebooks.size || !existingPricebooks.isSubsetOf(sitePricebooks))
+      ) {
         result.inputErrors.push({
           source: site.source,
           code: 'conflicting_site_settings',
@@ -1312,7 +1330,7 @@ function merge(result: DatasetParsingResult, parsed: DatasetParsingResult): void
         existing.pricebookIds = site.pricebookIds;
       }
     }
-    existing.unresolvedSettings = sortedStrings(unresolved);
+    existing.unresolvedSettings = [...unresolved].sort(compareStrings);
     for (const [key, value] of site.preferences) existing.preferences.set(key, value);
   }
 }
@@ -1691,8 +1709,8 @@ export async function loadInputs(inputs: string[], options: LoadInputsOptions = 
           dirs.splice(dirs.indexOf(name), 1);
         }
       }
-      dirs.splice(0, dirs.length, ...sortedStrings(dirs));
-      for (const name of sortedStrings(files)) {
+      dirs.splice(0, dirs.length, ...[...dirs].sort(compareStrings));
+      for (const name of [...files].sort(compareStrings)) {
         if (limitReached) break;
         if (name.startsWith('._')) continue;
         const lower = name.toLowerCase();

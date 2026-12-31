@@ -19,7 +19,7 @@ import {
   ATTRIBUTE_REQUIRED_MISSING,
   ATTRIBUTE_TYPE_MISMATCH,
 } from './check-definitions.js';
-import {getOrCreate, repr, sorted, sortedStrings, strip, unique} from './compat.js';
+import {compareStrings, repr, sorted} from './compat.js';
 import {parseDecimal} from './decimal.js';
 import {
   CheckResult,
@@ -83,7 +83,7 @@ function truthy(value: unknown): boolean {
  * null when the type or the value format is outside the supported comparison rules.
  */
 export function typeValid(rawValue: string, rawKind: string): boolean | null {
-  const value = strip(rawValue);
+  const value = rawValue.trim();
   let kind = rawKind;
   if (kind.startsWith('set-of-') || kind.startsWith('enum-of-')) kind = kind.split('-').slice(2).join('-');
   if (['string', 'text', 'html', 'image', 'password'].includes(kind)) {
@@ -134,11 +134,11 @@ export function isSameAttributeDefinition(first: AttributeDefinition, second: At
   // Allowed IDs affect validation; display ordering, enum default markers,
   // field-length and numeric scale do not affect stored Product values.
   const allowedIds = (definition: AttributeDefinition): string[] =>
-    sortedStrings(
-      ((lookup(definition, 'value_definitions', []) ?? []) as Array<Record<string, unknown>>).map((item) =>
+    [
+      ...((lookup(definition, 'value_definitions', []) ?? []) as Array<Record<string, unknown>>).map((item) =>
         pyStr(lookup(item, 'value', '')),
       ),
-    );
+    ].sort(compareStrings);
   const left = allowedIds(first);
   const right = allowedIds(second);
   return left.length === right.length && left.every((value, index) => value === right[index]);
@@ -168,10 +168,11 @@ export function prepareAttributeRelationships(scope: SourceScope): AttributeRela
     if (product.variants.length > 0 || product.variationGroups.length > 0) {
       // A signature of the variants and variation groups, to find conflicting definitions later.
       const signature = JSON.stringify([
-        sortedStrings(new Set(product.variants)),
-        sortedStrings(new Set(product.variationGroups)),
+        [...new Set(product.variants)].sort(compareStrings),
+        [...new Set(product.variationGroups)].sort(compareStrings),
       ]);
-      getOrCreate(relationshipSignatures, product.productId, () => new Set()).add(signature);
+      if (!relationshipSignatures.has(product.productId)) relationshipSignatures.set(product.productId, new Set());
+      relationshipSignatures.get(product.productId)!.add(signature);
     }
   }
 
@@ -181,10 +182,12 @@ export function prepareAttributeRelationships(scope: SourceScope): AttributeRela
   for (const product of scope.products) {
     if (!variationGroupIds.has(product.productId)) {
       // base_groups for "shirt" may be {"red-shirts", "blue-shirts"}
-      const groups = getOrCreate(baseGroups, product.productId, () => new Set());
+      if (!baseGroups.has(product.productId)) baseGroups.set(product.productId, new Set());
+      const groups = baseGroups.get(product.productId)!;
       for (const group of product.variationGroups) groups.add(group);
       for (const child of [...product.variants, ...product.variationGroups]) {
-        getOrCreate(parents, child, () => new Set()).add(product.productId);
+        if (!parents.has(child)) parents.set(child, new Set());
+        parents.get(child)!.add(product.productId);
       }
     }
   }
@@ -192,9 +195,11 @@ export function prepareAttributeRelationships(scope: SourceScope): AttributeRela
   for (const product of scope.products) {
     if (variationGroupIds.has(product.productId)) {
       for (const child of product.variants) {
-        const childParents = getOrCreate(parents, child, () => new Set());
+        if (!parents.has(child)) parents.set(child, new Set());
+        const childParents = parents.get(child)!;
         for (const parent of parents.get(product.productId) ?? EMPTY) childParents.add(parent);
-        getOrCreate(groupsForChild, child, () => new Set()).add(product.productId);
+        if (!groupsForChild.has(child)) groupsForChild.set(child, new Set());
+        groupsForChild.get(child)!.add(product.productId);
       }
     }
   }
@@ -206,7 +211,10 @@ export function prepareAttributeRelationships(scope: SourceScope): AttributeRela
 
   const children = new Map<string, Set<string>>();
   for (const [child, thisParents] of parents) {
-    for (const parent of thisParents) getOrCreate(children, parent, () => new Set()).add(child);
+    for (const parent of thisParents) {
+      if (!children.has(parent)) children.set(parent, new Set());
+      children.get(parent)!.add(child);
+    }
   }
 
   const pending = [...badRelationships];
@@ -241,7 +249,10 @@ function buildGroups(attributeGroups: AttributeGroup[]): {groups: Map<string, At
   const gaps: string[] = [];
   const byId = new Map<string, AttributeGroup[]>();
   for (const attributeGroup of attributeGroups) {
-    if (attributeGroup.groupId) getOrCreate(byId, attributeGroup.groupId, () => []).push(attributeGroup);
+    if (attributeGroup.groupId) {
+      if (!byId.has(attributeGroup.groupId)) byId.set(attributeGroup.groupId, []);
+      byId.get(attributeGroup.groupId)!.push(attributeGroup);
+    }
   }
   for (const [groupId, definitions] of byId) {
     const signatures = new Set(
@@ -310,7 +321,8 @@ export function resolveMandatoryAttributes(
     const [[catalogId, categoryId]] = classifications.values();
     const catalogs = scope.catalogs.filter((catalog) => catalog.catalogId === catalogId);
     if (catalogs.length === 0) {
-      getOrCreate(missingCatalogProducts, catalogId, () => new Set()).add(product.productId);
+      if (!missingCatalogProducts.has(catalogId)) missingCatalogProducts.set(catalogId, new Set());
+      missingCatalogProducts.get(catalogId)!.add(product.productId);
       return [new Set(), [], new Set()];
     }
     const ancestry: string[] = [];
@@ -406,9 +418,11 @@ export function prepareAttributeValues(
   const byProductAndAttribute = new Map<string, Map<string, ProductCustomAttribute[]>>();
   // Group all records by product ID and attribute once.
   for (const product of scope.products) {
-    const byAttribute = getOrCreate(byProductAndAttribute, product.productId, () => new Map());
+    if (!byProductAndAttribute.has(product.productId)) byProductAndAttribute.set(product.productId, new Map());
+    const byAttribute = byProductAndAttribute.get(product.productId)!;
     for (const record of product.customAttributeRecords) {
-      getOrCreate(byAttribute, record.attributeId, () => []).push(record);
+      if (!byAttribute.has(record.attributeId)) byAttribute.set(record.attributeId, []);
+      byAttribute.get(record.attributeId)!.push(record);
     }
   }
   const contexts: AttributeContexts = new Map();
@@ -440,7 +454,7 @@ export interface PresenceInputs {
 
 const hasDefaultValue = (attribute: ProductCustomAttribute): boolean =>
   (attribute.locale === 'default' || attribute.locale === 'x-default') &&
-  attribute.values.some((value) => strip(value) !== '');
+  attribute.values.some((value) => value.trim() !== '');
 
 /**
  * Checks whether a product attribute has a nonblank value, either on the product itself or through
@@ -507,7 +521,7 @@ export function resolveAttributePresence(
           continue;
         }
         for (const attribute of groupContext.attributes) {
-          if (hasDefaultValue(attribute)) groupValues.add(JSON.stringify(sortedStrings(attribute.values)));
+          if (hasDefaultValue(attribute)) groupValues.add(JSON.stringify([...attribute.values].sort(compareStrings)));
         }
       } else {
         groupGaps.push(`Include source inheritance product ${group} for ${current}.`);
@@ -530,7 +544,7 @@ export function resolveAttributePresence(
         }
       }
     }
-    for (const group of sortedStrings(possibleGroups)) {
+    for (const group of [...possibleGroups].sort(compareStrings)) {
       uncertainGroups.push(
         scope.definitions.has(group)
           ? `Confirm variation-group applicability for ${group} before resolving ${current}/${attributeId}.`
@@ -603,7 +617,7 @@ export function requiredCheck(
   );
 
   const missingCatalogProducts = new Map<string, Set<string>>();
-  for (const productId of sortedStrings(allProductIds)) {
+  for (const productId of [...allProductIds].sort(compareStrings)) {
     const products = scope.definitions.get(productId) ?? [];
     if (products.length === 0) continue;
 
@@ -622,7 +636,7 @@ export function requiredCheck(
     );
     gaps.push(...applicabilityGaps);
     for (const attributeId of thisUnknownAttributeIds) allUnknownAttributeIds.add(attributeId);
-    for (const attributeId of sortedStrings(applicableAttributeIds)) {
+    for (const attributeId of [...applicableAttributeIds].sort(compareStrings)) {
       if (
         products.some(
           (product) =>
@@ -668,7 +682,7 @@ export function requiredCheck(
   }
   for (const [catalogId, productIds] of sorted(missingCatalogProducts)) {
     gaps.push(
-      `Export catalog "${catalogId}" from Business Manager and include it in the data set. Products reference this missing catalog: ${sortedStrings(productIds).join(', ')}`,
+      `Export catalog "${catalogId}" from Business Manager and include it in the data set. Products reference this missing catalog: ${[...productIds].sort(compareStrings).join(', ')}`,
     );
   }
   return createResult(
@@ -690,20 +704,20 @@ export function createResult(
   unknownAttributeIds: Set<string>,
   options: {review?: boolean; metrics?: ScopeMetrics | null; scopeNotes?: string[]} = {},
 ): CheckResult {
-  const examples = sortedStrings(new Set(rawExamples));
-  const missing = unique(gaps);
+  const examples = [...new Set(rawExamples)].sort(compareStrings);
+  const missing = [...new Set(gaps)];
   const metrics = options.metrics ?? null;
 
   if (!hasAttributeDefinitions) {
     let request =
       'Export product custom attribute definitions in the Business Manager by selecting "Global Data" in the "Data Units to Export".';
     if (unknownAttributeIds.size > 0) {
-      request += ` Missing definitions for the following attributes: ${sortedStrings(unknownAttributeIds).join(', ')}.`;
+      request += ` Missing definitions for the following attributes: ${[...unknownAttributeIds].sort(compareStrings).join(', ')}.`;
     }
     missing.unshift(request);
   } else if (unknownAttributeIds.size > 0) {
     missing.unshift(
-      `The site metadata doesn't contain definitions for these product custom attributes: ${sortedStrings(unknownAttributeIds).join(', ')}.`,
+      `The site metadata doesn't contain definitions for these product custom attributes: ${[...unknownAttributeIds].sort(compareStrings).join(', ')}.`,
     );
   }
 
@@ -757,7 +771,7 @@ export function resolveAttributeDefinitions(
     else if (!isSameAttributeDefinition(existing, definition)) conflicting.add(attributeId);
   }
   const resolved = new Map([...definitionsById].filter(([attributeId]) => !conflicting.has(attributeId)));
-  return [resolved, sortedStrings(conflicting)];
+  return [resolved, [...conflicting].sort(compareStrings)];
 }
 
 /** One product's selected values of one defined attribute, by locale. */
@@ -804,7 +818,10 @@ function prepareAttributeComparisons(
   const allGaps = [gaps, requiredGaps];
   const products = scope.products.filter((product) => productIds.has(product.productId));
   const productsById = new Map<string, Product[]>();
-  for (const product of products) getOrCreate(productsById, product.productId, () => []).push(product);
+  for (const product of products) {
+    if (!productsById.has(product.productId)) productsById.set(product.productId, []);
+    productsById.get(product.productId)!.push(product);
+  }
 
   if (definitionsById.size > 0 && scope.products.length === 0) {
     for (const missing of allGaps) missing.push('Include the exported product data for the selected catalogs.');
@@ -821,7 +838,8 @@ function prepareAttributeComparisons(
     const customAttrsById = new Map<string, ProductCustomAttribute[]>();
     for (const definition of sameId) {
       for (const customAttr of definition.customAttributeRecords) {
-        getOrCreate(customAttrsById, customAttr.attributeId, () => []).push(customAttr);
+        if (!customAttrsById.has(customAttr.attributeId)) customAttrsById.set(customAttr.attributeId, []);
+        customAttrsById.get(customAttr.attributeId)!.push(customAttr);
       }
     }
 
@@ -996,7 +1014,7 @@ export async function runAttributeChecks(
       continue;
     }
     const allowed = new Set(valueDefinitions!.map((item) => item.value));
-    const sortedAllowed = sortedStrings(allowed);
+    const sortedAllowed = [...allowed].sort(compareStrings);
     let allowedValues = sortedAllowed
       .slice(0, 5)
       .map((value) => repr(value))
@@ -1024,7 +1042,7 @@ export async function runAttributeChecks(
   const enumScopeNotes = [...scopeNotes];
   if (enumsWithoutChoices.size > 0) {
     enumScopeNotes.push(
-      `Enum membership was not compared for attributes with no configured choices in the export: ${sortedStrings(enumsWithoutChoices).join(', ')}. This does not establish an incomplete export.`,
+      `Enum membership was not compared for attributes with no configured choices in the export: ${[...enumsWithoutChoices].sort(compareStrings).join(', ')}. This does not establish an incomplete export.`,
     );
   }
   let enumCheck = createResult(ATTRIBUTE_VALUE_NOT_ALLOWED, invalidEnums, enumGaps, available, unknownAttributeIds, {

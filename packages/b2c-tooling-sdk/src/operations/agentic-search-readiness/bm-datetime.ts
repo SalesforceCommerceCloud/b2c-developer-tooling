@@ -8,7 +8,6 @@
  *
  * @internal
  */
-import {strip} from './compat.js';
 
 /**
  * A point in time with microsecond precision. `aware` values carry a UTC
@@ -143,7 +142,7 @@ function zoneOffsetMicros(zone: string): bigint {
 export function parseDateTime(value: unknown): ParsedDateTime {
   if (!value) return {value: null, malformed: false, unsupported: ''};
   if (typeof value !== 'string') return {value: null, malformed: true, unsupported: ''};
-  let text = strip(value);
+  let text = value.trim();
   const match = text.match(DATE_TIME);
   if (!match?.groups) return {value: null, malformed: true, unsupported: ''};
   const g = match.groups;

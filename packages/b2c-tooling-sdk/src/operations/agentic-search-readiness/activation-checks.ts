@@ -12,7 +12,7 @@
  *
  * @internal
  */
-import {getOrCreate, repr, strip, unique} from './compat.js';
+import {repr} from './compat.js';
 import {
   compareInstants,
   instantFromDate,
@@ -58,7 +58,7 @@ export function activationDate(value: unknown): ActivationDate {
   const parsed = parseDateTime(value);
   let offsetMicros = 0n;
   if (parsed.value && typeof value === 'string') {
-    const zone = strip(value).match(TRAILING_ZONE)?.[1];
+    const zone = value.trim().match(TRAILING_ZONE)?.[1];
     if (zone && zone !== 'Z') {
       const sign = zone[0] === '-' ? -1n : 1n;
       offsetMicros = BigInt(Number(zone.slice(1, 3)) * 3600 + Number(zone.slice(4, 6)) * 60) * 1_000_000n * sign;
@@ -110,8 +110,8 @@ function createResult(
   examples: string[],
   options: {missingInputs: string[]; review?: boolean; applicable?: boolean; metrics?: ScopeMetrics},
 ): CheckResult {
-  const distinctExamples = unique(examples);
-  const missingInputs = unique(options.missingInputs);
+  const distinctExamples = [...new Set(examples)];
+  const missingInputs = [...new Set(options.missingInputs)];
   let status: CheckStatus;
   if (distinctExamples.length > 0) status = options.review ? 'review' : 'failed';
   else if (missingInputs.length > 0) status = 'not_assessed';
@@ -155,7 +155,7 @@ function effective(rows: Product[], field: ActivationField, siteId: string): {va
       gaps: ['Resolve conflicting same-scope activation values or confirm which catalog snapshot applies.'],
     };
   }
-  const values = new Set(mappings.filter((mapping) => mapping.has(key)).map((mapping) => strip(mapping.get(key)!)));
+  const values = new Set(mappings.filter((mapping) => mapping.has(key)).map((mapping) => mapping.get(key)!.trim()));
   if (values.size > 1) {
     return {value: null, gaps: ['Confirm catalog precedence for conflicting activation settings on the same product.']};
   }
@@ -250,12 +250,19 @@ function productChecks(dataset: Dataset, assessmentTime: BmInstant): CheckResult
   const parents = new Map<string, Set<string>>();
   for (const product of products) {
     for (const child of [...product.variants, ...product.variationGroups]) {
-      getOrCreate(parents, child, () => new Set()).add(product.productId);
+      if (!parents.has(child)) parents.set(child, new Set());
+      parents.get(child)!.add(product.productId);
     }
   }
-  for (const product of selected) getOrCreate(grouped, product.productId, () => []).push(product);
+  for (const product of selected) {
+    if (!grouped.has(product.productId)) grouped.set(product.productId, []);
+    grouped.get(product.productId)!.push(product);
+  }
   const byId = new Map<string, Product[]>();
-  for (const product of products) getOrCreate(byId, product.productId, () => []).push(product);
+  for (const product of products) {
+    if (!byId.has(product.productId)) byId.set(product.productId, []);
+    byId.get(product.productId)!.push(product);
+  }
   const site = scopeSite(dataset);
   const siteId = dataset.selectedSiteId || (site ? site.siteId : '');
   const inverted: string[] = [];

@@ -6,80 +6,20 @@
 import {expect} from 'chai';
 import {
   casefold,
-  codePointLength,
   compare,
-  deepEqual,
+  compareStrings,
   displayValue,
-  getOrCreate,
-  isSpace,
-  lstrip,
   repr,
   roundHalfEven,
   rsplit,
-  rstrip,
-  sameMembers,
   sorted,
-  sortedStrings,
-  splitWhitespace,
   stableStringify,
-  strip,
-  tupleKey,
   unique,
 } from '../../../src/operations/agentic-search-readiness/compat.js';
+import {contentHasValue, descriptionContent} from '../../../src/operations/agentic-search-readiness/content-text.js';
 
-// Expected values in this file come from running the equivalent Python 3.14 expression.
+// Custom compatibility helper expectations follow the equivalent Python 3.14 expressions.
 describe('operations/agentic-search-readiness/compat', () => {
-  describe('whitespace', () => {
-    it('isSpace follows str.isspace', () => {
-      const spaces = [
-        '\t',
-        '\n',
-        '\u000b',
-        '\u000c',
-        '\r',
-        '\u001c',
-        '\u001d',
-        '\u001e',
-        '\u001f',
-        ' ',
-        '\u0085',
-        '\u00a0',
-        '\u1680',
-        '\u2000',
-        '\u200a',
-        '\u2007',
-        '\u2028',
-        '\u2029',
-        '\u202f',
-        '\u205f',
-        '\u3000',
-      ];
-      for (const char of spaces) expect(isSpace(char), JSON.stringify(char)).to.equal(true);
-      // Zero-width space, byte order mark and the Mongolian vowel separator are not whitespace in Python.
-      for (const char of ['\u200b', '\ufeff', '\u180e', 'a', '']) {
-        expect(isSpace(char), JSON.stringify(char)).to.equal(false);
-      }
-      expect(isSpace(' \t\u00a0\u3000')).to.equal(true);
-      expect(isSpace(' a ')).to.equal(false);
-    });
-
-    it('strip, lstrip and rstrip remove the whole Python whitespace set', () => {
-      expect(strip('  \u0085 x y \u3000\n')).to.equal('x y');
-      expect(lstrip('\u00a0 x\u00a0 ')).to.equal('x\u00a0 ');
-      expect(rstrip('\u00a0 x\u00a0 ')).to.equal('\u00a0 x');
-      expect(strip('')).to.equal('');
-      expect(strip(' \t\n')).to.equal('');
-      expect(strip('\u200bx\u200b')).to.equal('\u200bx\u200b');
-    });
-
-    it('splitWhitespace ignores leading, trailing and repeated whitespace', () => {
-      expect(splitWhitespace(' a b\u001cc\u00a0 d ')).to.deep.equal(['a', 'b', 'c', 'd']);
-      expect(splitWhitespace('')).to.deep.equal([]);
-      expect(splitWhitespace('  ')).to.deep.equal([]);
-      expect(splitWhitespace('one')).to.deep.equal(['one']);
-    });
-  });
-
   describe('casefold', () => {
     it('matches str.casefold for the common expansions', () => {
       const cases: Array<[string, string]> = [
@@ -109,16 +49,6 @@ describe('operations/agentic-search-readiness/compat', () => {
     });
   });
 
-  describe('codePointLength', () => {
-    it('counts code points, not UTF-16 code units', () => {
-      expect(codePointLength('a\u{1f600}b')).to.equal(3);
-      expect(codePointLength('')).to.equal(0);
-      expect(codePointLength('\u00e9')).to.equal(1);
-      expect(codePointLength('e\u0301')).to.equal(2);
-      expect(codePointLength('\u{1f600}\u{1f600}')).to.equal(2);
-    });
-  });
-
   describe('rsplit', () => {
     it('splits from the right, keeping the rest together', () => {
       expect(rsplit('a.b.c.d', '.', 1)).to.deep.equal(['a.b.c', 'd']);
@@ -132,9 +62,15 @@ describe('operations/agentic-search-readiness/compat', () => {
   });
 
   describe('sorting', () => {
-    it('sortedStrings orders by code point, not by UTF-16 code unit or locale', () => {
+    it('sorted preserves nullish ties and passes undefined values through the comparator', () => {
+      const values = [2, undefined, 1, null];
+      expect(sorted(values)).to.deep.equal([undefined, null, 1, 2]);
+      expect(sorted(values, undefined, true)).to.deep.equal([2, 1, undefined, null]);
+    });
+
+    it('compareStrings orders by code point, not by UTF-16 code unit or locale', () => {
       const values = ['b', 'a', 'B', '\u00e9', 'z', '\u{1f600}', '\uffff', 'A', '10', '9', ''];
-      expect(sortedStrings(values)).to.deep.equal([
+      expect([...values].sort(compareStrings)).to.deep.equal([
         '',
         '10',
         '9',
@@ -148,7 +84,8 @@ describe('operations/agentic-search-readiness/compat', () => {
         '\u{1f600}',
       ]);
       // The surrogate pair of an astral character sorts below U+FFFF as UTF-16, but above it as code points.
-      expect(sortedStrings(['\uffff', '\u{10000}', '\ud7ff'])).to.deep.equal(['\ud7ff', '\uffff', '\u{10000}']);
+      const astralValues = ['\uffff', '\u{10000}', '\ud7ff'];
+      expect([...astralValues].sort(compareStrings)).to.deep.equal(['\ud7ff', '\uffff', '\u{10000}']);
     });
 
     it('sorted orders tuples element by element and shorter prefixes first', () => {
@@ -182,6 +119,28 @@ describe('operations/agentic-search-readiness/compat', () => {
           ]).keys(),
         ),
       ).to.deep.equal(['a', 'b']);
+    });
+
+    it('sorted evaluates the key function once per item, including ties and reverse order', () => {
+      const rows = [
+        {id: 'x', rank: 2},
+        {id: 'y', rank: 1},
+        {id: 'z', rank: 2},
+        {id: 'w', rank: 1},
+      ];
+      for (const reverse of [false, true]) {
+        const calls: string[] = [];
+        const result = sorted(
+          rows,
+          (row) => {
+            calls.push(row.id);
+            return row.rank;
+          },
+          reverse,
+        );
+        expect(result.map((row) => row.id)).to.deep.equal(reverse ? ['x', 'z', 'y', 'w'] : ['y', 'w', 'x', 'z']);
+        expect(calls).to.deep.equal(['x', 'y', 'z', 'w']);
+      }
     });
 
     it('compare orders numbers, booleans and null', () => {
@@ -304,15 +263,7 @@ describe('operations/agentic-search-readiness/compat', () => {
   });
 
   describe('collections', () => {
-    it('tupleKey distinguishes tuples that a plain join would merge', () => {
-      expect(tupleKey(['a', 'b'])).to.equal(tupleKey(['a', 'b']));
-      expect(tupleKey(['a,b', 'c'])).to.not.equal(tupleKey(['a', 'b,c']));
-      expect(tupleKey(['1', 2])).to.not.equal(tupleKey([1, '2']));
-      expect(tupleKey([])).to.not.equal(tupleKey(['']));
-    });
-
-    it('unique keeps the first occurrence in place', () => {
-      expect(unique(['b', 'a', 'b', 'c', 'a'])).to.deep.equal(['b', 'a', 'c']);
+    it('unique keeps the first occurrence of each key in place', () => {
       expect(
         unique(
           [
@@ -340,39 +291,27 @@ describe('operations/agentic-search-readiness/compat', () => {
       expect(stableStringify(new Set(['b', 'a']))).to.equal('["b","a"]');
       expect(stableStringify({a: undefined, b: 1})).to.equal('{"b":1}');
     });
+  });
+});
 
-    it('deepEqual compares arrays by order and objects, Maps and Sets without order', () => {
-      expect(deepEqual([1, 2], [1, 2])).to.equal(true);
-      expect(deepEqual([1, 2], [2, 1])).to.equal(false);
-      expect(deepEqual({a: 1, b: 2}, {b: 2, a: 1})).to.equal(true);
-      expect(deepEqual({a: 1}, {a: 1, b: undefined})).to.equal(true);
-      expect(deepEqual({a: 1}, {a: 2})).to.equal(false);
-      expect(deepEqual(new Set(['a', 'b']), new Set(['b', 'a']))).to.equal(true);
-      expect(deepEqual(new Set(['a']), new Set(['a', 'b']))).to.equal(false);
-      expect(deepEqual(new Map([['a', [1]]]), new Map([['a', [1]]]))).to.equal(true);
-      expect(deepEqual(new Map([['a', 1]]), new Map([['b', 1]]))).to.equal(false);
-      expect(deepEqual(null, null)).to.equal(true);
-      expect(deepEqual(null, {})).to.equal(false);
-      expect(deepEqual([], {})).to.equal(false);
-    });
+describe('operations/agentic-search-readiness native whitespace integration', () => {
+  it('descriptionContent preserves U+0085 and U+001C around visible text but removes FEFF', () => {
+    for (const char of ['\u0085', '\u001c']) {
+      expect(descriptionContent(`<p>${char}text${char}</p>`)).to.deep.equal({
+        text: `${char}text${char}`,
+        hasMedia: false,
+      });
+    }
+    expect(descriptionContent('<p>\ufefftext\ufeff</p>')).to.deep.equal({text: 'text', hasMedia: false});
+  });
 
-    it('sameMembers compares distinct values and ignores order and repeats', () => {
-      expect(sameMembers(['a', 'b', 'a'], ['b', 'a'])).to.equal(true);
-      expect(sameMembers(['a'], ['a', 'b'])).to.equal(false);
-      expect(sameMembers([], new Set())).to.equal(true);
-    });
-
-    it('getOrCreate creates a missing value once', () => {
-      const map = new Map<string, string[]>();
-      let calls = 0;
-      const make = (): string[] => {
-        calls += 1;
-        return [];
-      };
-      getOrCreate(map, 'a', make).push('x');
-      getOrCreate(map, 'a', make).push('y');
-      expect(map.get('a')).to.deep.equal(['x', 'y']);
-      expect(calls).to.equal(1);
-    });
+  it('contentHasValue keeps U+0085 and U+001C literal outside descriptions but trims FEFF', () => {
+    for (const char of ['\u0085', '\u001c']) {
+      expect(contentHasValue('display-name', ` ${char} `)).to.equal(true);
+      expect(contentHasValue('long-description', `<p>${char}</p>`)).to.equal(false);
+    }
+    for (const field of ['display-name', 'long-description', 'short-description']) {
+      expect(contentHasValue(field, ' \ufeff ')).to.equal(false);
+    }
   });
 });

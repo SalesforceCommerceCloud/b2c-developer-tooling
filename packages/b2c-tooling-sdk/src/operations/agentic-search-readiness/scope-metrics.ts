@@ -11,7 +11,7 @@
  *
  * @internal
  */
-import {displayValue, roundHalfEven, sorted, unique} from './compat.js';
+import {displayValue, roundHalfEven, sorted} from './compat.js';
 import {createAffectedEntity, createAffectedScope, type AffectedEntity, type AffectedScope} from './model.js';
 
 /** A counted entity: an ID, or a tuple of IDs. */
@@ -134,7 +134,7 @@ export class ScopeMetrics {
       locales: sorted(this.locales),
       attributeIds: sorted(this.attributeIds),
       affectedAttributeIds: sorted(this.affectedAttributeIds),
-      scopeNotes: unique(options.scopeNotes ?? []),
+      scopeNotes: [...new Set(options.scopeNotes ?? [])],
     });
   }
 }

@@ -24,8 +24,6 @@
  */
 import {Worker} from 'node:worker_threads';
 
-import {codePointLength} from './compat.js';
-
 /** One result per pattern and value pair: whether the value matches in full, or `null` with the reason it is unknown. */
 export interface PatternAnswer {
   matched: boolean | null;
@@ -601,7 +599,7 @@ export async function validatePatterns(
       continue;
     }
     const [pattern, value] = pair;
-    if (codePointLength(pattern) > limits.maxPattern || codePointLength(value) > limits.maxValue) {
+    if ([...pattern].length > limits.maxPattern || [...value].length > limits.maxValue) {
       answers[index] = {matched: null, reason: 'The exported pattern or value exceeds the local validation limit.'};
       continue;
     }
