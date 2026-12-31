@@ -13,20 +13,6 @@
  * @internal
  */
 
-/** Splits on the last `count` occurrences of `separator`, keeping the rest together. */
-export function rsplit(value: string, separator: string, count: number): string[] {
-  const parts: string[] = [];
-  let rest = value;
-  while (parts.length < count) {
-    const index = rest.lastIndexOf(separator);
-    if (index < 0) break;
-    parts.unshift(rest.slice(index + separator.length));
-    rest = rest.slice(0, index);
-  }
-  parts.unshift(rest);
-  return parts;
-}
-
 /** Comparable values: strings, numbers, booleans, null, and arrays of those (compared element by element). */
 export type Comparable = boolean | Comparable[] | null | number | readonly Comparable[] | string | undefined;
 

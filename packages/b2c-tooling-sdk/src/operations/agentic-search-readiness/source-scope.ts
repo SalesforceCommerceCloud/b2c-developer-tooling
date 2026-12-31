@@ -10,7 +10,7 @@
  * @internal
  */
 
-import {roundHalfEven, rsplit, sorted, unique} from './compat.js';
+import {roundHalfEven, sorted, unique} from './compat.js';
 import {contentHasValue} from './content-text.js';
 import {scopeSite, type Catalog, type Dataset, type Product} from './model.js';
 
@@ -78,7 +78,8 @@ export function conflictingFields(products: Product[]): Map<string, Set<string>>
   for (const product of products) {
     for (const conflict of product.contentConflicts) {
       if (!result.has(product.productId)) result.set(product.productId, new Set());
-      result.get(product.productId)!.add(rsplit(conflict, ':', 1)[0]);
+      const separator = conflict.lastIndexOf(':');
+      result.get(product.productId)!.add(separator < 0 ? conflict : conflict.slice(0, separator));
     }
     for (const field of productFields(product)) {
       for (const [loc, values] of fieldValues(product, field)) {

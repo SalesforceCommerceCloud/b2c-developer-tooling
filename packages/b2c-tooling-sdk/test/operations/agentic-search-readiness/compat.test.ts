@@ -10,7 +10,6 @@ import {
   displayValue,
   repr,
   roundHalfEven,
-  rsplit,
   sorted,
   stableStringify,
   unique,
@@ -19,18 +18,6 @@ import {contentHasValue, descriptionContent} from '../../../src/operations/agent
 
 // Custom compatibility helper expectations follow the equivalent Python 3.14 expressions.
 describe('operations/agentic-search-readiness/compat', () => {
-  describe('rsplit', () => {
-    it('splits from the right, keeping the rest together', () => {
-      expect(rsplit('a.b.c.d', '.', 1)).to.deep.equal(['a.b.c', 'd']);
-      expect(rsplit('a.b.c.d', '.', 2)).to.deep.equal(['a.b', 'c', 'd']);
-      expect(rsplit('abc', '.', 1)).to.deep.equal(['abc']);
-      expect(rsplit('a..b', '.', 1)).to.deep.equal(['a.', 'b']);
-      expect(rsplit('.a', '.', 5)).to.deep.equal(['', 'a']);
-      expect(rsplit('a--b--c', '--', 1)).to.deep.equal(['a--b', 'c']);
-      expect(rsplit('a.b', '.', 0)).to.deep.equal(['a.b']);
-    });
-  });
-
   describe('sorting', () => {
     it('sorted preserves nullish ties and passes undefined values through the comparator', () => {
       const values = [2, undefined, 1, null];
