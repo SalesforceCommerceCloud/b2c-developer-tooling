@@ -190,6 +190,7 @@ async def tail_logs(
     :param options: Tailing options (filters, callbacks, polling interval).
     :param sleep: Injectable sleep function (Python-only, see module docstring).
     :returns: Tail result with ``stop()`` control and a ``done`` awaitable.
+    :raises RuntimeError: when the Logs directory cannot be listed at startup.
     """
     logger = get_logger("operations.logs")
     opts = options or TailLogsOptions()
@@ -447,6 +448,11 @@ async def tail_logs(
         if not done_future.done():
             done_future.set_result(None)
 
+    # Fail fast if the Logs directory can't be listed at all (refused credentials,
+    # missing WebDAV permissions) instead of polling silently. Later discovery
+    # failures are reported through on_error and polling continues.
+    await list_log_files(instance, ListLogsOptions(prefixes=prefixes))
+
     # Start polling (fire-and-forget - runs in the background).
     poll_task = asyncio.ensure_future(poll())
     poll_task.add_done_callback(_on_poll_task_done)
@@ -464,6 +470,7 @@ async def get_recent_logs(instance: B2CInstance, options: GetRecentLogsOptions |
     :param instance: B2C instance to get logs from.
     :param options: Retrieval options.
     :returns: Recent log entries.
+    :raises RuntimeError: when a Logs directory cannot be listed.
     """
     logger = get_logger("operations.logs")
     opts = options or GetRecentLogsOptions()

@@ -23,8 +23,10 @@ from typing import Any
 import httpx
 import pytest
 
+from b2c_tooling_sdk.auth.types import AuthConfig, BasicAuthConfig, OAuthAuthConfig
 from b2c_tooling_sdk.clients.middleware_registry import MiddlewareRegistry
 from b2c_tooling_sdk.clients.webdav import WebDavClient
+from b2c_tooling_sdk.errors.http_error import HttpError
 from b2c_tooling_sdk.operations.code.cartridges import CartridgeMapping
 from b2c_tooling_sdk.operations.logs import (
     GetRecentLogsOptions,
@@ -248,6 +250,87 @@ async def test_list_log_files_missing_subdirectory_is_tolerated() -> None:
     files = await list_log_files(instance, ListLogsOptions(prefixes=["typo/server"]))  # type: ignore[arg-type]
 
     assert files == []
+
+
+def _refusing_instance(status: int, auth: AuthConfig) -> _FakeInstance:
+    """Instance whose WebDAV server answers every request with ``status``."""
+    instance = _FakeInstance(lambda method, path, headers: httpx.Response(status))
+    instance.auth = auth  # type: ignore[assignment]
+    return instance
+
+
+async def test_list_log_files_refused_basic_auth_raises_with_access_key_hint() -> None:
+    instance = _refusing_instance(401, AuthConfig(basic=BasicAuthConfig(username="jdoe@example.com", password="x")))
+
+    with pytest.raises(RuntimeError) as exc_info:
+        await list_log_files(instance)  # type: ignore[arg-type]
+
+    message = str(exc_info.value)
+    assert message.startswith("Cannot list Logs: PROPFIND failed: 401")
+    assert '"jdoe@example.com"' in message
+    assert f"https://{HOSTNAME}/on/demandware.store/Sites-Site/default/ViewAccessKeys-List" in message
+    assert isinstance(exc_info.value.__cause__, HttpError)
+
+
+@pytest.mark.parametrize(
+    "auth",
+    [
+        AuthConfig(oauth=OAuthAuthConfig(client_id="my-client", client_secret="x")),
+        # Basic auth is configured but not allowed, so WebDAV uses the API client.
+        AuthConfig(
+            auth_methods=["client-credentials"],
+            basic=BasicAuthConfig(username="jdoe@example.com", password="x"),
+            oauth=OAuthAuthConfig(client_id="my-client", client_secret="x"),
+        ),
+    ],
+)
+async def test_list_log_files_refused_api_client_raises_with_permissions_hint(auth: AuthConfig) -> None:
+    instance = _refusing_instance(403, auth)
+
+    with pytest.raises(RuntimeError, match="API client my-client was refused.*WebDAV Client Permissions") as exc_info:
+        await list_log_files(instance)  # type: ignore[arg-type]
+
+    assert "jdoe@example.com" not in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "auth",
+    [
+        AuthConfig(oauth=OAuthAuthConfig(client_id="my-client")),
+        AuthConfig(auth_methods=["user"], oauth=OAuthAuthConfig(client_id="my-client", client_secret="x")),
+    ],
+)
+async def test_list_log_files_refused_user_login_does_not_blame_api_client(auth: AuthConfig) -> None:
+    instance = _refusing_instance(403, auth)
+
+    with pytest.raises(RuntimeError, match="Check the WebDAV credentials"):
+        await list_log_files(instance)  # type: ignore[arg-type]
+
+
+async def test_list_log_files_missing_top_level_directory_raises() -> None:
+    instance = _refusing_instance(404, AuthConfig())
+
+    with pytest.raises(RuntimeError, match="^Cannot list Logs: PROPFIND failed: 404"):
+        await list_log_files(instance)  # type: ignore[arg-type]
+
+
+async def test_list_log_files_token_error_raises() -> None:
+    def handler(method: str, path: str, headers: dict[str, str]) -> httpx.Response:
+        raise RuntimeError("Failed to get access token: 401 Unauthorized")
+
+    with pytest.raises(RuntimeError, match="Cannot list Logs: .*Failed to get access token: 401 Unauthorized"):
+        await list_log_files(_FakeInstance(handler))  # type: ignore[arg-type]
+
+
+async def test_list_log_files_refused_subdirectory_raises() -> None:
+    def handler(method: str, path: str, headers: dict[str, str]) -> httpx.Response:
+        return httpx.Response(207, content=_propfind_xml([])) if path == "Logs" else httpx.Response(403)
+
+    instance = _FakeInstance(handler)
+    instance.auth = AuthConfig()  # type: ignore[assignment]
+
+    with pytest.raises(RuntimeError, match="^Cannot list Logs/internal: PROPFIND failed: 403"):
+        await list_log_files(instance, ListLogsOptions(prefixes=["internal/server"]))  # type: ignore[arg-type]
 
 
 async def test_list_log_files_sort_by_name_ascending() -> None:
@@ -699,11 +782,23 @@ async def test_tail_logs_applies_path_normalizer() -> None:
     assert received[0].message == "BOOM"
 
 
-async def test_tail_logs_reports_errors_via_on_error() -> None:
+async def test_tail_logs_raises_when_logs_directory_is_refused() -> None:
+    instance = _refusing_instance(401, AuthConfig())
+
+    with pytest.raises(RuntimeError, match="^Cannot list Logs: PROPFIND failed: 401"):
+        await tail_logs(instance, TailLogsOptions(prefixes=["error"]), sleep=_noop_sleep)  # type: ignore[arg-type]
+
+
+async def test_tail_logs_reports_later_errors_via_on_error() -> None:
+    listings = 0
+
     def handler(method: str, path: str, headers: dict[str, str]) -> httpx.Response:
-        if method == "PROPFIND":
-            raise RuntimeError("boom")
-        raise AssertionError(f"unexpected {method} {path}")
+        nonlocal listings
+        assert method == "PROPFIND"
+        listings += 1
+        if listings == 1:  # the startup check succeeds
+            return httpx.Response(207, content=_propfind_xml([]))
+        raise RuntimeError("boom")
 
     instance = _FakeInstance(handler)
     errors: list[Exception] = []
@@ -715,8 +810,8 @@ async def test_tail_logs_reports_errors_via_on_error() -> None:
     await result.stop()
     await result.done
 
-    # discover_files catches and reports via on_error rather than propagating,
-    # so tailing should not have crashed and files stay empty.
+    # Once tailing has started, a failed listing is reported and does not stop it.
+    assert "boom" in str(errors[0])
     assert result.files == []
 
 
